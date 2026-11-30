@@ -54,6 +54,8 @@ test("actual payment submission requires physical-payment confirmation and limit
   assert.match(html, /idempotency_key:idempotencyKey/);
   assert.match(html, /reconcilePaymentIdempotencyKey\(currentSale\.id,payments\)/);
   assert.match(html, /idempotency_key===saved\.key/);
+  assert.match(html, /restorePendingPaymentInputs\(currentSale\.id\)/);
+  assert.match(html, /JSON\.parse\(saved\.fingerprint\)/);
   assert.match(html, /paymentSaved=true/);
   assert.match(html, /remaining<=0\|\|!\$\("confirmActualPayment"\)\.checked/);
   assert.match(html, /amount>methodRemaining/);
