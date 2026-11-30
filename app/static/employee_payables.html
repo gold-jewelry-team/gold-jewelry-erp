@@ -370,7 +370,7 @@
     }
     function applyPurchaseSelection(){
       const selected=purchases.find(p=>p.id===$("billPurchase").value);
-      if(!selected)return;
+      if(!selected){clearPurchaseSelectionLocks();return;}
       $("billSite").value=selected.site_id;
       $("billSupplier").value=selected.supplier_id;
       $("billCurrency").value=selected.currency_code||"TWD";
@@ -383,14 +383,14 @@
       $("billSupplier").disabled=false;
       $("billCurrency").disabled=false;
     }
-    function billStatusInfo(status){
-      const labels={
-        OPEN:["未付款","badge"],
-        PARTIALLY_PAID:["部分付款","badge partial"],
-        PAID:["已付清","badge"],
-        VOID:["已作廢","badge void"]
-      };
-      return labels[status]||["其他狀態","badge"];
+    const billStatusMap={
+      OPEN:{label:"未付款",cls:"badge"},
+      PARTIALLY_PAID:{label:"部分付款",cls:"badge partial"},
+      PAID:{label:"已付清",cls:"badge"},
+      VOID:{label:"已作廢",cls:"badge void"}
+    };
+    function billStatusInfo(bill){
+      return billStatusMap[bill.status]||{label:bill.status?"其他狀態":"狀態未設定",cls:"badge"};
     }
     function detail(label,value){
       const box=node("div","detail");
@@ -431,8 +431,8 @@
         const supplier=suppliersById.get(bill.supplier_id);
         title.append(node("div","record-sub",supplier?"供應商："+supplier.code+"　"+supplier.name:"供應商名稱尚未授權顯示"));
         head.append(title);
-        const state=billStatusInfo(bill.status);
-        head.append(node("span",state[1],state[0]));
+        const state=billStatusInfo(bill);
+        head.append(node("span",state.cls,state.label));
         card.append(head);
         card.append(node("div","amount",money(bill.total_amount,bill.currency_code)));
         const details=node("div","details");
@@ -498,7 +498,7 @@
       return rows.filter(p=>[p.payment_no,p.payment_method,p.note,p.reference_no].some(v=>String(v||"").toLocaleLowerCase().includes(q)));
     }
     const paymentLabels={CASH:"現金",CARD:"刷卡",TRANSFER:"銀行轉帳",OTHER:"其他"};
-    function paymentMethodLabel(value){return paymentLabels[value]||"其他付款方式";}
+    function paymentMethodLabel(value){return paymentLabels[value]||(value?"其他付款方式":"付款方式未設定");}
     function renderPayments(rows){
       const list=$("paymentsList");
       list.replaceChildren();
