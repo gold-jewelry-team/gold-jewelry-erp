@@ -186,6 +186,7 @@
         </div>
         <div class="actions">
           <button id="completeButton" class="gold" type="button" disabled>確認成交並扣除庫存</button>
+          <button id="backToSelection" class="secondary" type="button">返回修改草稿</button>
         </div>
       </section>
 
@@ -226,7 +227,7 @@
     const REQUIRED_ALL=[
       "company_settings.view","products.view","inventory.view","inventory.create",
       "gold_prices.view","sales.view","sales.create","sales.update",
-      "payments.view","payments.create"
+      "payments.view","payments.create","payments.update"
     ];
     let membership=null;
     let sites=[];
@@ -432,6 +433,7 @@
       const list=$("cartList");
       list.replaceChildren();
       $("cartCount").textContent="（"+cart.length+" 件）";
+      $("site").disabled=cart.length>0;
       if(!cart.length){
         list.append(node("div","empty","尚未選擇商品。"));
         $("createDraftButton").disabled=true;
@@ -474,6 +476,7 @@
         list.append(card);
       });
       $("createDraftButton").disabled=false;
+      if(products.length)renderProducts(products);
     }
     function buildSalePayload(){
       const method=$("paymentMethod").value;
@@ -534,6 +537,9 @@
       });
       $("completeButton").disabled=sale.status!=="DRAFT"||!$("confirmStock").checked;
       $("completeButton").textContent=sale.status==="COMPLETED"?"已完成成交":"確認成交並扣除庫存";
+      $("backToSelection").hidden=sale.status!=="DRAFT";
+      $("createDraftButton").textContent="儲存草稿修改並重新試算";
+      $("createDraftButton").disabled=false;
       showPane("draft");
     }
     async function createDraft(){
@@ -543,14 +549,17 @@
         return;
       }
       $("createDraftButton").disabled=true;
-      setStatus("正在建立銷售草稿，金額由伺服器依目前有效金價計算…");
+      const editing=Boolean(currentSale&&currentSale.status==="DRAFT");
+      setStatus(editing?"正在更新銷售草稿並重新試算…":"正在建立銷售草稿，金額由伺服器依目前有效金價計算…");
       try{
-        const sale=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales",{
-          method:"POST",body:JSON.stringify(payload)
+        const path="/companies/"+encodeURIComponent(companyId)+"/sales"+(editing?"/"+encodeURIComponent(currentSale.id):"");
+        const sale=await fetchJson(path,{
+          method:editing?"PATCH":"POST",body:JSON.stringify(payload)
         });
         renderDraft(sale);
-        setStatus("銷售草稿已建立，尚未扣除庫存。請核對試算結果後再確認成交。");
+        setStatus(editing?"銷售草稿已更新，尚未扣除庫存。請重新核對試算結果。":"銷售草稿已建立，尚未扣除庫存。請核對試算結果後再確認成交。");
       }catch(error){
+        $("createDraftButton").disabled=false;
         setStatus((error.message||"建立銷售草稿失敗。")+
           " 若剛才發生連線中斷，請先到銷售紀錄查詢此單號，不要直接另建新單。","error");
         $("createDraftButton").disabled=false;
@@ -680,22 +689,30 @@
       try{idempotencyKey=getPaymentIdempotencyKey(currentSale.id,payload);}
       catch(error){setPaymentStatus(error.message,"warning");return;}
       $("recordPaymentButton").disabled=true;
+      let paymentSaved=false;
       try{
         await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(currentSale.id)+"/payments",{
           method:"POST",body:JSON.stringify({...payload,idempotency_key:idempotencyKey})
         });
+        paymentSaved=true;
         clearPaymentIdempotencyKey(currentSale.id,idempotencyKey);
         $("paymentReference").value="";
         $("paymentNote").value="";
         $("confirmActualPayment").checked=false;
-        await loadPayments();
+        try{
+          await loadPayments();
+        }catch(refreshError){
+          setPaymentStatus("收付款已收到伺服器成功回應，但流水明細暫時無法更新。請重新整理查詢，不要再送出相同款項。","warning");
+        }
       }catch(error){
         if(error.status===422)clearPaymentIdempotencyKey(currentSale.id,idempotencyKey);
         setPaymentStatus((error.message||"收付款登記結果尚未確認。")+
-          " 若連線中斷，請先用原本相同內容重試或重新整理查詢流水；不要改金額另送一筆。","error");
+          " 若連線中斷，請先用原本相同內容重試；不要改金額另送一筆。","error");
       }finally{
-        $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||
-          Number($("actualPaymentAmount").value)<=0;
+        if(!paymentSaved){
+          $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||
+            Number($("actualPaymentAmount").value)<=0;
+        }
       }
     }
     function resetForNewSale(){
@@ -785,6 +802,12 @@
       $("completeButton").disabled=!currentSale||currentSale.status!=="DRAFT"||!$("confirmStock").checked;
     });
     $("completeButton").addEventListener("click",completeSale);
+    $("backToSelection").addEventListener("click",()=>{
+      if(!currentSale||currentSale.status!=="DRAFT")return;
+      showPane("selection");
+      $("createDraftButton").textContent="儲存草稿修改並重新試算";
+      setStatus("正在編輯原銷售草稿。儲存後會更新同一張草稿，不會額外新增一張銷售單。","warning");
+    });
     $("paymentForm").addEventListener("submit",recordPayment);
     $("confirmActualPayment").addEventListener("change",()=>{
       $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||Number($("actualPaymentAmount").value)<=0;
