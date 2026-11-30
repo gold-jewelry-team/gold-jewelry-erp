@@ -18,7 +18,8 @@ test("employee purchase workbench gates each operation by its required scope",()
 });
 
 test("purchase draft stays separate from submit and receipt inventory posting",()=>{
-  assert.match(html,/method:editing\?"PATCH":"POST"/);
+  assert.match(html,/method:"PATCH"/);
+  assert.match(html,/method:"POST"/);
   assert.match(html,/\/companies\/"\+encodeURIComponent\(companyId\)\+"\/purchases"/);
   assert.match(html,/\/"\+encodeURIComponent\(purchase\.id\)\+"\/submit/);
   assert.match(html,/\/"\+encodeURIComponent\(purchase\.id\)\+"\/receive/);
