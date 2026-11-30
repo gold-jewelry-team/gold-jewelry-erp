@@ -109,7 +109,12 @@ def _validate_customer_order_lines(order: CustomerOrder, sale_lines: list[SaleLi
         if item.get("trade_in_source") != line.trade_in_source:
             raise ValueError(f"第 {index} 項舊金來源與客訂明細不一致。")
         stored_weight_unit = item.get("weight_unit_code")
-        if stored_weight_unit and stored_weight_unit != line.weight_unit_code:
+        if not stored_weight_unit:
+            raise ValueError(
+                f"第 {index} 項舊客訂明細沒有重量單位快照，無法安全判斷原始重量；"
+                "請先人工核對商品與舊金折抵的實際單位，再依實際收付處理訂金、取消舊客訂並重新報價。"
+            )
+        if stored_weight_unit != line.weight_unit_code:
             unit_labels = {"QIAN": "錢", "GRAM": "公克", "TAEL": "兩"}
             stored_label = unit_labels.get(stored_weight_unit, stored_weight_unit)
             current_label = unit_labels.get(line.weight_unit_code, line.weight_unit_code)
