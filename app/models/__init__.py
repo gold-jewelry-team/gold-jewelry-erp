@@ -20,7 +20,7 @@ __all__ = [
     "InventoryOperationRequest", "User", "AuthIdentity", "CompanyMembership",
     "UserSession", "Permission", "CompanyRole", "CompanyRolePermission", "CompanyMembershipRole", "RecordActor", "Supplier", "Purchase", "PurchaseLine",
     "SaleReturn", "SaleReturnLine", "DailyClosing", "DailyClosingPaymentSummary", "DailyClosingAdjustment",
-    "PaymentTransaction", "SupplierBill", "SupplierPayment", "SupplierPaymentAllocation",
+    "PaymentTransaction", "PostClosePaymentEntry", "SupplierBill", "SupplierPayment", "SupplierPaymentAllocation",
     "OperatingExpense", "DailyCashCount", "CashDrawerMovement", "BankAccount",
     "BankTransaction", "BankStatementImport", "BankStatementLine",
     "BankReconciliationSnapshot", "LaborCodeSetting", "LaborCodeMapping",
@@ -33,6 +33,7 @@ from app.models.sale_return import SaleReturn, SaleReturnLine
 from app.models.daily_closing import DailyClosing, DailyClosingPaymentSummary
 from app.models.daily_closing_adjustment import DailyClosingAdjustment
 from app.models.payment_transaction import PaymentTransaction
+from app.models.post_close_payment_entry import PostClosePaymentEntry
 from app.models.supplier_payable import (
     SupplierBill, SupplierPayment, SupplierPaymentAllocation,
     SupplierPaymentReversal, SupplierPaymentReversalAllocation,
