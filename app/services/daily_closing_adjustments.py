@@ -1,0 +1,236 @@
+"""Append-only post-close accounting adjustments and independent approval."""
+from datetime import datetime, time, timedelta, timezone
+from decimal import Decimal
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.actor_context import current_actor
+from app.models.daily_closing import DailyClosing
+from app.models.daily_closing_adjustment import DailyClosingAdjustment
+from app.models.user_identity import User
+
+BUSINESS_TIMEZONE = ZoneInfo("Asia/Taipei")
+ZERO = Decimal("0.00")
+PAYMENT_METHODS = {"CASH", "CARD", "MIXED", "TRANSFER", "OTHER"}
+ADJUSTMENT_METRICS = {
+    "gross_sales_amount",
+    "return_reversal_amount",
+    "collected_amount",
+    "refunded_amount",
+    "supplier_paid_amount",
+    "supplier_payment_reversed_amount",
+    "expenses_paid_amount",
+    "cash_drawer_in_amount",
+    "cash_drawer_out_amount",
+}
+
+
+class DailyClosingAdjustmentIdempotencyConflict(ValueError):
+    """Raised when a retry key is reused for a different correction."""
+
+
+def _actor_identity(session: Session, *, company_id: UUID) -> tuple[str, UUID | None, str | None, str]:
+    actor = current_actor.get()
+    if actor is None:
+        raise ValueError("無法確認目前登入者，請重新登入後再操作。")
+
+    if actor.actor_type == "ADMIN":
+        username = (actor.admin_username or "").strip()
+        if not username:
+            raise ValueError("無法確認管理員身分，請重新登入後再操作。")
+        return "ADMIN", None, username, username
+
+    if actor.actor_type != "GOOGLE" or actor.user_id is None or actor.company_id != company_id:
+        raise ValueError("目前登入者不屬於此公司，無法建立或覆核結帳更正。")
+    user = session.scalar(select(User).where(
+        User.id == actor.user_id,
+        User.is_active.is_(True),
+    ))
+    if user is None:
+        raise ValueError("找不到有效的登入成員，請重新登入後再操作。")
+    name = (user.display_name or "").strip()
+    if not name:
+        raise ValueError("登入成員缺少顯示名稱，無法建立稽核紀錄。")
+    return "GOOGLE", user.id, None, name
+
+
+def _same_actor(
+    left_type: str,
+    left_user_id: UUID | None,
+    left_admin_username: str | None,
+    right_type: str,
+    right_user_id: UUID | None,
+    right_admin_username: str | None,
+) -> bool:
+    if left_type != right_type:
+        return False
+    if left_type == "GOOGLE":
+        return left_user_id == right_user_id
+    return (left_admin_username or "").casefold() == (right_admin_username or "").casefold()
+
+
+def create_daily_closing_adjustment(
+    session: Session,
+    *,
+    company_id: UUID,
+    site_id: UUID,
+    closing_id: UUID,
+    target_metric: str,
+    payment_method: str,
+    delta_amount: Decimal,
+    effective_at: datetime,
+    reason: str,
+    reference_no: str | None = None,
+    idempotency_key: UUID | None = None,
+) -> tuple[DailyClosingAdjustment, bool]:
+    """Append a proposed delta to a closed-day metric without editing its snapshot."""
+    if target_metric not in ADJUSTMENT_METRICS:
+        raise ValueError("不支援的結帳調整欄位。")
+    if payment_method not in PAYMENT_METHODS:
+        raise ValueError("不支援的收付款方式。")
+    if not isinstance(delta_amount, Decimal) or delta_amount == 0 or delta_amount.quantize(Decimal("0.01")) != delta_amount:
+        raise ValueError("調整金額不可為零，且最多只能有小數點後兩位。")
+    if target_metric in {"cash_drawer_in_amount", "cash_drawer_out_amount"} and payment_method != "CASH":
+        raise ValueError("現金櫃流入／流出只能使用現金方式調整。")
+    normalized_reason = (reason or "").strip()
+    if not normalized_reason:
+        raise ValueError("更正原因不可空白。")
+    normalized_reference = (reference_no or "").strip() or None
+    if normalized_reference and len(normalized_reference) > 100:
+        raise ValueError("參考單號不可超過 100 個字元。")
+    if effective_at.tzinfo is None or effective_at.utcoffset() is None:
+        raise ValueError("更正有效時間必須包含時區。")
+    effective_utc = effective_at.astimezone(timezone.utc)
+
+    closing = session.execute(select(DailyClosing).where(
+        DailyClosing.id == closing_id,
+        DailyClosing.company_id == company_id,
+        DailyClosing.site_id == site_id,
+    ).with_for_update()).scalar_one_or_none()
+    if closing is None:
+        raise ValueError("找不到指定的每日結帳快照。")
+
+    start_local = datetime.combine(closing.business_date, time.min, tzinfo=BUSINESS_TIMEZONE)
+    end_local = start_local + timedelta(days=1)
+    if not (start_local.astimezone(timezone.utc) <= effective_utc < end_local.astimezone(timezone.utc)):
+        raise ValueError("更正有效時間必須落在原結帳日的台灣時間範圍內。")
+
+    actor_type, actor_user_id, actor_admin, actor_name = _actor_identity(
+        session, company_id=company_id
+    )
+
+    if idempotency_key is not None:
+        existing = session.scalar(select(DailyClosingAdjustment).where(
+            DailyClosingAdjustment.closing_id == closing_id,
+            DailyClosingAdjustment.idempotency_key == idempotency_key,
+        ).with_for_update())
+        if existing is not None:
+            matches = (
+                existing.company_id == company_id
+                and existing.site_id == site_id
+                and existing.target_metric == target_metric
+                and existing.payment_method == payment_method
+                and existing.delta_amount == delta_amount
+                and existing.effective_at == effective_utc
+                and existing.reference_no == normalized_reference
+                and existing.reason == normalized_reason
+                and _same_actor(
+                    existing.created_by_actor_type,
+                    existing.created_by_user_id,
+                    existing.created_by_admin_username,
+                    actor_type,
+                    actor_user_id,
+                    actor_admin,
+                )
+            )
+            if not matches:
+                raise DailyClosingAdjustmentIdempotencyConflict(
+                    "此更正識別碼已用於不同內容，請先查閱原更正紀錄。"
+                )
+            return existing, False
+
+    row = DailyClosingAdjustment(
+        company_id=company_id,
+        site_id=site_id,
+        closing_id=closing_id,
+        target_metric=target_metric,
+        payment_method=payment_method,
+        delta_amount=delta_amount,
+        effective_at=effective_utc,
+        reference_no=normalized_reference,
+        reason=normalized_reason,
+        idempotency_key=idempotency_key,
+        status="PENDING",
+        created_by_actor_type=actor_type,
+        created_by_user_id=actor_user_id,
+        created_by_admin_username=actor_admin,
+        created_by_name=actor_name,
+    )
+    session.add(row)
+    session.flush()
+    return row, True
+
+
+def review_daily_closing_adjustment(
+    session: Session,
+    *,
+    company_id: UUID,
+    site_id: UUID,
+    closing_id: UUID,
+    adjustment_id: UUID,
+    decision: str,
+    review_note: str,
+) -> DailyClosingAdjustment:
+    """Approve or reject a pending correction by an actor other than its creator."""
+    if decision not in {"APPROVE", "REJECT"}:
+        raise ValueError("更正決定只能是核准或退回。")
+    normalized_note = (review_note or "").strip()
+    if not normalized_note:
+        raise ValueError("覆核備註不可空白，請記錄核准或退回原因。")
+
+    row = session.execute(select(DailyClosingAdjustment).where(
+        DailyClosingAdjustment.id == adjustment_id,
+        DailyClosingAdjustment.company_id == company_id,
+        DailyClosingAdjustment.site_id == site_id,
+        DailyClosingAdjustment.closing_id == closing_id,
+    ).with_for_update()).scalar_one_or_none()
+    if row is None:
+        raise ValueError("找不到指定的結帳更正紀錄。")
+    if row.status != "PENDING":
+        raise ValueError("此更正紀錄已完成覆核，不可再次變更。")
+
+    actor_type, actor_user_id, actor_admin, actor_name = _actor_identity(
+        session, company_id=company_id
+    )
+    if _same_actor(
+        row.created_by_actor_type,
+        row.created_by_user_id,
+        row.created_by_admin_username,
+        actor_type,
+        actor_user_id,
+        actor_admin,
+    ):
+        raise ValueError("更正建立者不可覆核自己的更正，必須由另一位登入者處理。")
+
+    row.status = "APPROVED" if decision == "APPROVE" else "REJECTED"
+    row.reviewed_by_actor_type = actor_type
+    row.reviewed_by_user_id = actor_user_id
+    row.reviewed_by_admin_username = actor_admin
+    row.reviewed_by_name = actor_name
+    row.reviewed_at = datetime.now(timezone.utc)
+    row.review_note = normalized_note
+    session.flush()
+    return row
+
+
+def list_daily_closing_adjustments(
+    session: Session, *, company_id: UUID, site_id: UUID, closing_id: UUID
+) -> list[DailyClosingAdjustment]:
+    return list(session.scalars(select(DailyClosingAdjustment).where(
+        DailyClosingAdjustment.company_id == company_id,
+        DailyClosingAdjustment.site_id == site_id,
+        DailyClosingAdjustment.closing_id == closing_id,
+    ).order_by(DailyClosingAdjustment.created_at, DailyClosingAdjustment.id)).all())
