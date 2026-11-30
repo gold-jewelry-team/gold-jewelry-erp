@@ -983,3 +983,49 @@ def test_return_refund_without_original_receipt_is_rejected_without_ledger_write
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_customer_topup_on_one_return_can_fund_refund_on_another_return():
+    engine, TestSession, ids, _ = _payment_context()
+    company_id, _, _, _, refund_return_id, topup_return_id = ids
+    try:
+        client = TestClient(app)
+        base = f"/companies/{company_id}"
+
+        # The original sale has no receipt. A positive return first collects
+        # NT$50 from the customer; that real inflow can fund another return's
+        # NT$50 refund on the same original sale.
+        topup = client.post(
+            f"{base}/sales/returns/{topup_return_id}/payments",
+            json={"payment_method": "CASH", "amount": "50.00"},
+        )
+        assert topup.status_code == 201, topup.text
+        assert topup.json()["direction"] == "IN"
+
+        refund = client.post(
+            f"{base}/sales/returns/{refund_return_id}/payments",
+            json={"payment_method": "TRANSFER", "amount": "50.00"},
+        )
+        assert refund.status_code == 201, refund.text
+        assert refund.json()["direction"] == "OUT"
+
+        # After the NT$50 inflow is fully offset by the refund, there is no
+        # remaining net customer money available to refund from this sale.
+        excess = client.post(
+            f"{base}/sales/returns/{refund_return_id}/payments",
+            json={"payment_method": "CARD", "amount": "0.01"},
+        )
+        assert excess.status_code == 422, excess.text
+        assert "實際淨收款" in excess.json()["detail"]
+
+        check = TestSession()
+        payments = list(check.query(PaymentTransaction).all())
+        assert len(payments) == 2
+        assert sum(
+            (row.amount if row.direction == "IN" else -row.amount for row in payments),
+            Decimal("0"),
+        ) == Decimal("0.00")
+        check.close()
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
