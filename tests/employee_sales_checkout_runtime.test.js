@@ -40,6 +40,13 @@ test("non-mixed sales keep actual receipts on the tender selected in the sale dr
   assert.match(html, /methodSelect\.disabled=remaining<=0\|\|isFixedReceipt/);
 });
 
+test("old-gold trade-in fields stay collapsed until explicitly enabled per item", () => {
+  assert.match(html, /tradeInToggle\.type="checkbox"/);
+  assert.match(html, /tradeInFields\.hidden=!tradeInToggle\.checked/);
+  assert.match(html, /if\(!tradeInToggle\.checked\)\{line\.old_gold_weight="0";line\.trade_in_source="";/);
+  assert.match(html, /tradeInFields\.append\(sourceWrap\)/);
+});
+
 test("actual payment submission requires physical-payment confirmation and limits amount to remaining balance", () => {
   assert.match(html, /currentSale\.status!=="COMPLETED"\|\|!\$\("confirmActualPayment"\)\.checked/);
   assert.match(html, /amount>remaining/);
@@ -107,13 +114,21 @@ test("payment retries reuse the exact key and reject edited payloads until resol
   assert.notEqual(context.getPaymentIdempotencyKey("sale-1",payload),first);
 });
 
-test("payment retry guard remains active when browser storage is unavailable", () => {
+test("payment submission fails closed when durable browser storage is unavailable", () => {
   const {context}=setup(new MemoryStorage({failReads:true,failWrites:true}));
   const payload={payment_method:"TRANSFER",amount:"500.00",reference_no:"12345",note:null};
-  const first=context.getPaymentIdempotencyKey("sale-2",payload);
-  assert.ok(first);
   assert.throws(
-    ()=>context.getPaymentIdempotencyKey("sale-2",{...payload,amount:"400.00"}),
-    /上一筆收付款尚未確認結果/,
+    ()=>context.getPaymentIdempotencyKey("sale-2",payload),
+    /無法讀取安全重試紀錄/,
   );
+});
+
+test("payment submission verifies the idempotency key was durably stored before sending", () => {
+  const storage=new MemoryStorage();
+  const {context}=setup(storage);
+  const payload={payment_method:"TRANSFER",amount:"500.00",reference_no:"12345",note:null};
+  const first=context.getPaymentIdempotencyKey("sale-3",payload);
+  assert.ok(first);
+  assert.equal(JSON.parse(storage.getItem(context.paymentStorageKey("sale-3"))).key,first);
+  assert.equal(context.getPaymentIdempotencyKey("sale-3",payload),first);
 });
