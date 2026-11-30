@@ -692,6 +692,24 @@
         .some(payment=>payment&&payment.idempotency_key===saved.key);
       return confirmed?clearPaymentIdempotencyKey(saleId,saved.key):false;
     }
+    function restorePendingPaymentInputs(saleId){
+      try{
+        const saved=JSON.parse(localStorage.getItem(paymentStorageKey(saleId))||"null");
+        if(!saved||!saved.key||saved.resolved===true||!saved.fingerprint)return false;
+        const payload=JSON.parse(saved.fingerprint);
+        if(!payload||typeof payload!=="object")return false;
+        const method=$("actualPaymentMethod");
+        if(!Array.from(method.options).some(option=>option.value===payload.payment_method))return false;
+        method.value=payload.payment_method;
+        $("actualPaymentAmount").value=String(payload.amount??"");
+        $("paymentReference").value=payload.reference_no||"";
+        $("paymentNote").value=payload.note||"";
+        // The original payment must be reconfirmed by the operator after reload.
+        $("confirmActualPayment").checked=false;
+        $("recordPaymentButton").disabled=true;
+        return true;
+      }catch(_error){return false;}
+    }
     function paymentMethodRemaining(method){
       if(!currentSale)return 0;
       const direction=Number(currentSale.final_amount)<0?"OUT":"IN";
@@ -778,8 +796,9 @@
       payments=Array.isArray(payments)?payments:[];
       // Reconcile a request whose server commit succeeded but whose browser
       // never received the response before disconnecting or refreshing.
-      reconcilePaymentIdempotencyKey(currentSale.id,payments);
+      const paymentWasConfirmed=reconcilePaymentIdempotencyKey(currentSale.id,payments);
       renderPayments();
+      if(!paymentWasConfirmed)restorePendingPaymentInputs(currentSale.id);
     }
     async function recordPayment(event){
       event.preventDefault();
