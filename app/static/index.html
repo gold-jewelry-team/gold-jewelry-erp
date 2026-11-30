@@ -1289,6 +1289,7 @@ button.secondary:disabled{opacity:.42}
 <div class="field"><label for="supplierPaymentReversalNo">沖銷單號</label><input id="supplierPaymentReversalNo" maxlength="50" required></div>
 <div class="field"><label for="supplierPaymentReversalAllocation">原付款分攤帳單</label><select id="supplierPaymentReversalAllocation" required></select></div>
 <div class="field"><label for="supplierPaymentReversalAmount">本次沖銷金額（TWD）</label><input id="supplierPaymentReversalAmount" type="number" min="0.01" step="0.01" required></div>
+<div class="field"><label for="supplierPaymentReversalMethod">實際退回方式</label><select id="supplierPaymentReversalMethod"><option value="CASH">現金</option><option value="CARD">刷卡退刷</option><option value="TRANSFER">銀行轉帳</option><option value="OTHER">其他</option></select></div>
 <div class="field wide"><label for="supplierPaymentReversalReason">沖銷／退回原因</label><input id="supplierPaymentReversalReason" maxlength="500" required></div>
 </div>
 <div class="actions"><button type="submit">確認沖銷／退回</button><button id="cancelSupplierPaymentReversal" class="secondary" type="button">取消</button></div>
@@ -3709,12 +3710,14 @@ $("supplierPaymentHistory").addEventListener("click",event=>{
  $("supplierPaymentReversalAmount").max=String(allocation.reversible_amount||allocation.amount);
  $("supplierPaymentReversalAmount").value=pendingItem?.amount||Number(allocation.reversible_amount||0).toFixed(2);
  $("supplierPaymentReversalReason").value=pending?.payload?.reason||"";
+ $("supplierPaymentReversalMethod").value=pending?.payload?.payment_method||payment.payment_method;
  const locked=Boolean(pending);
  $("supplierPaymentReversalAllocation").disabled=locked;
  $("supplierPaymentReversalNo").disabled=locked;
  $("supplierPaymentReversalAmount").disabled=locked;
+ $("supplierPaymentReversalMethod").disabled=locked;
  $("supplierPaymentReversalReason").disabled=locked;
- message("supplierPaymentReversalStatus",pending?"已恢復上一筆尚未確認結果的沖銷內容，請按相同內容重送。":"請確認原付款分攤與本次沖銷金額；沖銷原因會保留在紀錄中。");
+ message("supplierPaymentReversalStatus",pending?"已恢復上一筆尚未確認結果的沖銷內容，請按相同內容重送。":"請選擇供應商實際退回的方式；原付款方式不會自動代表本次退款方式。");
  $("supplierPaymentReversalPanel").classList.remove("hidden");
  $("supplierPaymentReversalPanel").scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
 });
@@ -3744,6 +3747,7 @@ $("supplierPaymentReversalForm").addEventListener("submit",async event=>{
   }
   payload={
    reversal_no:$("supplierPaymentReversalNo").value.trim(),
+   payment_method:$("supplierPaymentReversalMethod").value,
    reason:$("supplierPaymentReversalReason").value.trim(),
    allocations:[{payment_allocation_id:allocationId,amount}]
   };
@@ -3759,7 +3763,7 @@ $("supplierPaymentReversalForm").addEventListener("submit",async event=>{
   }catch(error){
    if(error.status===409||error.status===422){
     clearPendingSupplierPaymentReversal(companyId,selectedSupplierPayment.site_id,selectedSupplierPayment.id);
-    ["supplierPaymentReversalAllocation","supplierPaymentReversalNo","supplierPaymentReversalAmount","supplierPaymentReversalReason"].forEach(id=>$(id).disabled=false);
+    ["supplierPaymentReversalAllocation","supplierPaymentReversalNo","supplierPaymentReversalAmount","supplierPaymentReversalMethod","supplierPaymentReversalReason"].forEach(id=>$(id).disabled=false);
    }
    message("supplierPaymentReversalStatus",error.message,true);return;
   }
