@@ -431,3 +431,26 @@ def test_post_close_idempotency_key_cannot_be_reused_for_another_amount():
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+def test_post_close_payment_rejects_source_currency_different_from_closing_currency():
+    engine, Session, ids = _context()
+    try:
+        with Session() as db:
+            sale = db.get(Sale, ids["sale_id"])
+            sale.currency_code = "USD"
+            db.commit()
+
+        with Session() as db, bind_actor(_actor_admin("owner-a")):
+            with pytest.raises(ValueError, match="幣別不同"):
+                create_post_close_payment_entry(
+                    db,
+                    **_create_payload(ids, amount=Decimal("100.00"), idempotency_key=uuid4()),
+                )
+            db.rollback()
+
+        with Session() as db:
+            assert db.query(PostClosePaymentEntry).count() == 0
+            assert db.query(PaymentTransaction).count() == 1
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
