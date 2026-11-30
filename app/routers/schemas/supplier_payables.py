@@ -72,6 +72,18 @@ class SupplierPaymentAllocationRead(BaseModel):
     created_at: datetime
 
 
+class SupplierPaymentReversalSummaryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    payment_id: UUID
+    reversal_no: str
+    total_amount: Decimal
+    payment_method: str
+    currency_code: str
+    reversed_at: datetime
+    reason: str
+
+
 class SupplierPaymentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -87,6 +99,7 @@ class SupplierPaymentRead(BaseModel):
     note: str | None
     created_at: datetime
     allocations: list[SupplierPaymentAllocationRead]
+    reversals: list[SupplierPaymentReversalSummaryRead] = Field(default_factory=list)
     reversed_amount: Decimal
     reversible_amount: Decimal
     status: str
