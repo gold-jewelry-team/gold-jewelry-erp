@@ -297,7 +297,9 @@ def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent
         page.reload(wait_until="domcontentloaded")
         page.get_by_role("button", name="安全重試沖銷").wait_for()
         page.get_by_role("button", name="安全重試沖銷").click()
-        page.get_by_text("原付款紀錄仍保留", exact=False).wait_for()
+        page.locator("#pendingArea").wait_for(state="hidden")
+        page.get_by_role("button", name="付款紀錄").click()
+        page.get_by_text("測試部分退款", exact=False).wait_for()
 
         assert len(reversal_attempts) == 2
         assert reversal_attempts[1] == reversal_attempts[0]
