@@ -1220,7 +1220,7 @@ def test_employee_customer_order_page_hides_when_payments_all_scope_is_missing(s
         browser.close()
 
 
-def employee_checkout_workspace_payload(*, missing_permission=None):
+def employee_checkout_workspace_payload(*, missing_permission=None, denied_permission=None):
     required = [
         ("company_settings.view", "公司設定－查看", "company_settings", "view"),
         ("products.view", "商品－查看", "products", "view"),
@@ -1247,7 +1247,7 @@ def employee_checkout_workspace_payload(*, missing_permission=None):
             "status": "ACTIVE",
             "roles": [{"code": "SALES", "name": "銷售人員"}],
             "permissions": [
-                permission(code, name, resource, action, True, "ALL")
+                permission(code, name, resource, action, code != denied_permission, "ALL")
                 for code, name, resource, action in required
                 if code != missing_permission
             ],
@@ -1256,8 +1256,15 @@ def employee_checkout_workspace_payload(*, missing_permission=None):
 
 
 def test_employee_home_shows_checkout_only_with_all_required_grants(static_server):
-    for missing_permission, expected_count in [(None, 1), ("payments.update", 0)]:
-        workspace = employee_checkout_workspace_payload(missing_permission=missing_permission)
+    cases = [
+        (None, None, 1),
+        ("payments.update", None, 0),
+        (None, "inventory.create", 0),
+    ]
+    for missing_permission, denied_permission, expected_count in cases:
+        workspace = employee_checkout_workspace_payload(
+            missing_permission=missing_permission, denied_permission=denied_permission
+        )
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             page = browser.new_page(viewport={"width": 390, "height": 844})
