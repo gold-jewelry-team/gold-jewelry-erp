@@ -24,6 +24,7 @@ def test_post_close_payment_routes_require_all_scope_for_closing_and_sources():
     expected = [
         "customer_orders.view",
         "daily_closing.view",
+        "payments.view",
         "sales.view",
         "sales_returns.view",
     ]
