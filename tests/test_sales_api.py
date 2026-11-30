@@ -131,6 +131,41 @@ def test_sale_api_prices_snapshots_and_deducts_inventory_atomically():
         assert line["sell_gold_price_unit_code"] == "TWD_PER_QIAN"
         assert line["pricing_rule_version"] == "legacy-v1"
 
+        # Historical prices quoted per qian must price gram-denominated
+        # temporary estimates at the equivalent rate, including trade-in.
+        gram_sale = client.post(f"/companies/{company_id}/sales", json={
+            "site_id": str(site_id),
+            "sale_no": "SO-API-GRAM-001",
+            "payment_method": "CASH",
+            "lines": [{
+                "product_name": "公克臨時估價",
+                "net_weight": "3.7500",
+                "weight_unit_code": "GRAM",
+                "labor_fee": "300",
+            }],
+        })
+        assert gram_sale.status_code == 201, gram_sale.text
+        assert gram_sale.json()["subtotal"] == "12300.00"
+        assert gram_sale.json()["lines"][0]["sell_gold_price_unit_code"] == "TWD_PER_QIAN"
+
+        gram_trade_in_sale = client.post(f"/companies/{company_id}/sales", json={
+            "site_id": str(site_id),
+            "sale_no": "SO-API-GRAM-TRADE-001",
+            "payment_method": "CASH",
+            "lines": [{
+                "product_name": "公克舊金折抵估價",
+                "net_weight": "3.7500",
+                "weight_unit_code": "GRAM",
+                "labor_fee": "300",
+                "old_gold_weight": "1.2500",
+                "trade_in_source": "LOCAL",
+            }],
+        })
+        assert gram_trade_in_sale.status_code == 201, gram_trade_in_sale.text
+        assert gram_trade_in_sale.json()["subtotal"] == "8300.00"
+        assert gram_trade_in_sale.json()["lines"][0]["adjusted_old_gold_weight"] == "1.2500"
+        assert gram_trade_in_sale.json()["lines"][0]["weight_unit_code"] == "GRAM"
+
         history = client.get(
             f"/companies/{company_id}/sales",
             params={"site_id": str(site_id), "q": "SALE-BAR-001", "status": "DRAFT"},
