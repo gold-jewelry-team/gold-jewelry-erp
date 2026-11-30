@@ -2422,7 +2422,7 @@ function formatGoldPriceDate(value){
  return value?new Date(value).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"—";
 }
 
-const GOLD_UNIT_GRAMS={QIAN:3.75,GRAM:1,TAEL:37.5};
+const GOLD_UNIT_GRAMS={QIAN:3.75,GRAM:1,TAEL:37.5,TWD_PER_QIAN:3.75,TWD_PER_GRAM:1,TWD_PER_TAEL:37.5};
 const GOLD_UNIT_LABELS={QIAN:"錢",GRAM:"公克",TAEL:"兩"};
 function goldUnitLabel(unit){return GOLD_UNIT_LABELS[unit]||"單位";}
 function convertGoldPrice(value,fromUnit,toUnit){
