@@ -680,8 +680,24 @@ def test_return_refund_exact_retry_is_idempotent_and_survives_daily_closing():
     from zoneinfo import ZoneInfo
 
     engine, TestSession, ids, now = _payment_context()
-    company_id, site_id, _, _, return_id, _ = ids
+    company_id, site_id, sale_id, _, return_id, _ = ids
     try:
+        # Refund authorization is based on actual original receipts, not only
+        # the return obligation snapshot.
+        db = TestSession()
+        db.add(PaymentTransaction(
+            company_id=company_id,
+            site_id=site_id,
+            sale_id=sale_id,
+            direction="IN",
+            payment_method="CASH",
+            amount=Decimal("1000.00"),
+            currency_code="TWD",
+            paid_at=now,
+        ))
+        db.commit()
+        db.close()
+
         client = TestClient(app)
         base = f"/companies/{company_id}"
         url = f"{base}/sales/returns/{return_id}/payments"
