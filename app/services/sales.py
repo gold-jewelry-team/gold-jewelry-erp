@@ -395,6 +395,37 @@ def update_sale_draft(
     if not lines:
         raise ValueError("銷售明細不可空白。")
 
+    previous_lines = list(session.scalars(
+        select(SaleLine).where(SaleLine.sale_id == sale.id).order_by(SaleLine.line_no)
+    ).all())
+    previous_units_by_product: dict[UUID, set[str]] = {}
+    for previous_line in previous_lines:
+        if previous_line.product_id is not None:
+            previous_units_by_product.setdefault(previous_line.product_id, set()).add(
+                previous_line.weight_unit_code
+            )
+    for item in lines:
+        product_id = item.get("product_id")
+        previous_units = previous_units_by_product.get(product_id)
+        if not previous_units:
+            continue
+        current_unit = session.scalar(
+            select(Product.weight_unit_code).where(
+                Product.id == product_id,
+                Product.company_id == company_id,
+            )
+        )
+        if current_unit is not None and previous_units != {current_unit}:
+            unit_labels = {"QIAN": "錢", "GRAM": "公克", "TAEL": "兩"}
+            previous_label = "／".join(
+                unit_labels.get(unit, unit) for unit in sorted(previous_units)
+            )
+            current_label = unit_labels.get(current_unit, current_unit)
+            raise ValueError(
+                f"商品重量單位已由 {previous_label} 變更為 {current_label}；"
+                "此舊銷售草稿不可直接重算，請先核對重量與舊金折抵，再取消舊草稿並重新建立。"
+            )
+
     if linked_order is not None:
         candidate_lines = [
             SaleLine(
