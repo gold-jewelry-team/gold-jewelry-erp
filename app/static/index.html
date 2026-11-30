@@ -1437,6 +1437,35 @@ button.secondary:disabled{opacity:.42}
 <button type="submit">確認覆核</button>
 </form>
 <div id="cashCountStatus" class="status" role="status"></div>
+<div class="item" id="closingAdjustmentWorkspace">
+<h3>結帳後更正紀錄</h3>
+<p class="sub">原結帳快照永遠保留不變。更正必須由另一位登入者覆核；只有「已核准」項目會列入調整後參考金額。這是帳務補充紀錄，不會偽造實際收付款、變動銀行餘額或改動庫存。</p>
+<form id="closingAdjustmentCreateForm">
+<div class="grid">
+<div class="field"><label for="closingAdjustmentMetric">要調整的結帳欄位</label><select id="closingAdjustmentMetric" required>
+<option value="collected_amount">實收金額</option>
+<option value="refunded_amount">退款金額</option>
+<option value="gross_sales_amount">銷售總額</option>
+<option value="return_reversal_amount">退貨沖回</option>
+<option value="supplier_paid_amount">供應商付款</option>
+<option value="supplier_payment_reversed_amount">供應商付款沖銷</option>
+<option value="expenses_paid_amount">營業支出</option>
+<option value="cash_drawer_in_amount">現金櫃流入</option>
+<option value="cash_drawer_out_amount">現金櫃流出</option>
+</select></div>
+<div class="field"><label for="closingAdjustmentMethod">付款方式</label><select id="closingAdjustmentMethod" required>
+<option value="CASH">現金</option><option value="CARD">刷卡</option><option value="TRANSFER">轉帳</option><option value="OTHER">其他</option><option value="MIXED">混合付款</option>
+</select></div>
+<div class="field"><label for="closingAdjustmentDelta">調整差額（可正可負，TWD）</label><input id="closingAdjustmentDelta" type="number" step="0.01" required placeholder="例如 -120 或 120"></div>
+<div class="field"><label for="closingAdjustmentEffectiveAt">原結帳日有效時間（台灣時間）</label><input id="closingAdjustmentEffectiveAt" type="datetime-local" step="60" required></div>
+<div class="field wide"><label for="closingAdjustmentReason">更正原因（必填）</label><textarea id="closingAdjustmentReason" rows="2" maxlength="500" required placeholder="說明原紀錄錯誤原因、核對結果及更正依據"></textarea></div>
+<div class="field"><label for="closingAdjustmentReference">參考單號／證據編號（選填）</label><input id="closingAdjustmentReference" maxlength="100" placeholder="例如銀行流水、紙本單據"></div>
+</div>
+<button type="submit">送出更正，等待另一人覆核</button>
+</form>
+<div id="closingAdjustmentStatus" class="status" role="status"></div>
+<div id="closingAdjustmentList" aria-live="polite"><div class="empty">請先選擇結帳紀錄</div></div>
+</div>
 </section>
 <section class="panel">
 <h2>新增商品分類</h2>
