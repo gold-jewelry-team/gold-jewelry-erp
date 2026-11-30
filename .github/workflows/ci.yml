@@ -311,6 +311,35 @@ jobs:
               "Missing supplier payment reversal method check constraint"
           )
 
+          adjustment_columns = {
+              column.get("name")
+              for column in inspector.get_columns("daily_closing_adjustments")
+          }
+          assert {
+              "closing_id", "target_metric", "payment_method", "delta_amount",
+              "effective_at", "reason", "status", "created_by_actor_type",
+              "created_by_user_id", "created_by_admin_username",
+              "reviewed_by_actor_type", "reviewed_by_user_id",
+              "reviewed_by_admin_username", "reviewed_at", "review_note",
+          }.issubset(adjustment_columns), (
+              f"Missing daily closing adjustment audit columns: {adjustment_columns}"
+          )
+          adjustment_checks = {
+              item.get("name")
+              for item in inspector.get_check_constraints("daily_closing_adjustments")
+          }
+          assert {
+              "ck_daily_closing_adjustments_target_metric",
+              "ck_daily_closing_adjustments_payment_method",
+              "ck_daily_closing_adjustments_drawer_cash_only",
+              "ck_daily_closing_adjustments_nonzero_delta",
+              "ck_daily_closing_adjustments_status",
+              "ck_daily_closing_adjustments_creator_identity",
+              "ck_daily_closing_adjustments_review_identity",
+          }.issubset(adjustment_checks), (
+              f"Missing daily closing adjustment check constraints: {adjustment_checks}"
+          )
+
           print("PostgreSQL schema verification passed.")
           engine.dispose()
           PY
