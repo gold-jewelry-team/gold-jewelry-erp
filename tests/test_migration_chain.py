@@ -2,11 +2,12 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
-def test_alembic_history_is_a_single_linear_chain_through_daily_closing_adjustments():
+def test_alembic_history_is_a_single_linear_chain_through_post_close_payment_entries():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0040_daily_close_adjustments"]
+    assert script.get_heads() == ["0041_post_close_payment_entries"]
 
     expected = [
+        "0041_post_close_payment_entries",
         "0040_daily_close_adjustments",
         "0039_sup_reversal_method",
         "0038_bank_recon_book_balance",
