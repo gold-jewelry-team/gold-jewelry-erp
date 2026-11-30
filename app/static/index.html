@@ -1417,7 +1417,7 @@ button.secondary:disabled{opacity:.42}
 <div id="selectedClosingSummary"></div>
 <form id="cashCountCreateForm" class="hidden">
 <h3>建立現金盤點</h3>
-<p class="sub">預期現金由期初備用金、當日現金收付及現金櫃台收支計算；差額＝實際盤點－預期現金。</p>
+<p class="sub">預期現金由期初備用金、當日現金收付、現金櫃台收支及盤點前已核准的現金補登計算。若盤點保存後才核准補登，原盤點快照不改寫，另顯示調整後參考預期現金與差額。</p>
 <div class="grid">
 <div class="field"><label for="openingCashFloat">期初備用金（TWD）</label><input id="openingCashFloat" type="number" min="0" step="0.01" value="0" required></div>
 <div class="field"><label for="countedCashAmount">實際盤點金額（TWD）</label><input id="countedCashAmount" type="number" min="0" step="0.01" required></div>
@@ -2744,7 +2744,11 @@ function renderCashCount(row){
  $("cashCountCreateForm").classList.add("hidden");
  const variance=Number(row.cash_variance);
  const varianceText=variance>0?"+"+escapeHtml(row.cash_variance):escapeHtml(row.cash_variance);
- $("cashCountResult").innerHTML='<article class="item"><strong>現金盤點結果</strong><span class="muted">期初備用金：'+escapeHtml(row.opening_cash_float)+' 元</span><span class="muted">預期現金：'+escapeHtml(row.expected_cash_amount)+' 元</span><span class="muted">實際盤點：'+escapeHtml(row.counted_cash_amount)+' 元</span><span class="pill">現金差額：'+varianceText+' 元</span><span class="muted">盤點人：'+escapeHtml(row.counted_by_name)+' · 盤點時間：'+escapeHtml(row.counted_at?new Date(row.counted_at).toLocaleString("zh-TW"):"—")+'</span>'+(row.count_note?'<span class="muted">盤點備註：'+escapeHtml(row.count_note)+'</span>':'')+(row.reviewed_at?'<span class="muted">覆核人：'+escapeHtml(row.reviewed_by_name)+' · 覆核時間：'+escapeHtml(new Date(row.reviewed_at).toLocaleString("zh-TW"))+'</span>':'<span class="muted">尚未覆核</span>')+(row.review_note?'<span class="muted">覆核備註：'+escapeHtml(row.review_note)+'</span>':'')+'</article>';
+ const postCloseDelta=Number(row.post_close_cash_delta||0);
+ const postCloseReference=postCloseDelta!==0
+  ?'<span class="muted">盤點後核准現金補登：'+escapeHtml(row.post_close_cash_delta)+' 元 · 調整後參考預期現金：'+escapeHtml(row.adjusted_expected_cash_amount)+' 元 · 調整後參考差額：'+escapeHtml(row.adjusted_cash_variance)+' 元</span>'
+  :'';
+ $("cashCountResult").innerHTML='<article class="item"><strong>現金盤點結果</strong><span class="muted">期初備用金：'+escapeHtml(row.opening_cash_float)+' 元</span><span class="muted">原盤點預期現金：'+escapeHtml(row.expected_cash_amount)+' 元</span><span class="muted">實際盤點：'+escapeHtml(row.counted_cash_amount)+' 元</span><span class="pill">原盤點現金差額：'+varianceText+' 元</span>'+postCloseReference+'<span class="muted">盤點人：'+escapeHtml(row.counted_by_name)+' · 盤點時間：'+escapeHtml(row.counted_at?new Date(row.counted_at).toLocaleString("zh-TW"):"—")+'</span>'+(row.count_note?'<span class="muted">盤點備註：'+escapeHtml(row.count_note)+'</span>':'')+(row.reviewed_at?'<span class="muted">覆核人：'+escapeHtml(row.reviewed_by_name)+' · 覆核時間：'+escapeHtml(new Date(row.reviewed_at).toLocaleString("zh-TW"))+'</span>':'<span class="muted">尚未覆核</span>')+(row.review_note?'<span class="muted">覆核備註：'+escapeHtml(row.review_note)+'</span>':'')+'</article>';
  if(row.reviewed_at)$("cashCountReviewForm").classList.add("hidden");
  else $("cashCountReviewForm").classList.remove("hidden");
 }
