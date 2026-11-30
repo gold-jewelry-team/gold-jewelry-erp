@@ -1016,7 +1016,7 @@ def test_employee_payables_bills_and_payments_respect_separate_permissions(stati
 
         page.get_by_role("button", name="付款紀錄").click()
         page.get_by_role("heading", name="SP20261125-001").wait_for()
-        page.get_by_text("轉帳").wait_for()
+        page.locator("#paymentsList").get_by_text("銀行轉帳", exact=True).wait_for()
         page.get_by_text("帳單 B20261125-001").wait_for()
         page.get_by_text("BANK-REF-001").wait_for()
         assert any("/supplier-payables/payments" in url for method, url in requests)
