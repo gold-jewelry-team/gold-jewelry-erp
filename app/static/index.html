@@ -5697,6 +5697,9 @@ async function startCustomerOrderSale(orderId){
  await loadQuoteStockBalances();
  const lines=[];
  for(const item of (row.items||[])){
+  if(!item.weight_unit_code){
+   throw new Error("此舊客訂明細沒有重量單位快照，無法安全建立正式銷售；請先人工核對商品與舊金折抵的實際單位，再依實際收付處理訂金、取消舊客訂並重新報價。");
+  }
   const productId=item.product_id||null;
   if(productId){
    const product=inventoryProducts.find(candidate=>candidate.id===productId&&candidate.is_active);
