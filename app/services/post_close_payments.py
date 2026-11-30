@@ -153,7 +153,8 @@ def _validate_sale_tender(session: Session, sale: Sale, method: str, amount: Dec
 
 def _lock_source(
     session: Session, *, company_id: UUID, site_id: UUID, source_type: str,
-    source_id: UUID, payment_method: str, amount: Decimal, requested_direction: str | None,
+    source_id: UUID, payment_method: str, amount: Decimal, paid_at: datetime,
+    requested_direction: str | None,
 ) -> tuple[str, str, dict]:
     """Lock the source in the same order for proposal and approval, then recheck its balance."""
     if source_type == "SALE":
@@ -164,6 +165,8 @@ def _lock_source(
             raise ValueError("來源銷售單不存在、非本據點，或尚未完成。")
         if sale.customer_order_id is not None:
             raise ValueError("此銷售單屬於客訂；請選擇原客訂單補登，避免同一筆款項重複入帳。")
+        if sale.completed_at is None or _utc(paid_at) < _utc(sale.completed_at):
+            raise ValueError("實際收付款時間不可早於原銷售完成時間。")
         if sale.final_amount == ZERO:
             raise ValueError("此銷售單金額為零，無需補登收付款。")
         direction = "IN" if sale.final_amount > ZERO else "OUT"
@@ -199,6 +202,8 @@ def _lock_source(
             raise ValueError("原銷售單或退貨單不存在、非本據點，或銷售尚未完成。")
         if returned.currency_code != sale.currency_code:
             raise ValueError("退貨單與原銷售單幣別不一致，請先核對原始資料。")
+        if _utc(paid_at) < _utc(returned.created_at):
+            raise ValueError("實際收付款時間不可早於原退貨單建立時間。")
         obligation = returned.settlement_reversal_amount
         if obligation == ZERO:
             raise ValueError("此退貨單結算金額為零，無需補登收付款。")
@@ -232,6 +237,8 @@ def _lock_source(
         ).with_for_update()).scalar_one_or_none()
         if order is None or order.status in {"COMPLETED", "CANCELLED"}:
             raise ValueError("已完成、已取消或不屬於此據點的客訂單不可補登收付款。")
+        if _utc(paid_at) < _utc(order.created_at):
+            raise ValueError("實際收付款時間不可早於原客訂單建立時間。")
         linked_sale = session.execute(select(Sale).where(
             Sale.customer_order_id == order.id,
             Sale.company_id == company_id,
@@ -395,7 +402,7 @@ def create_post_close_payment_entry(
     direction, currency_code, source = _lock_source(
         session, company_id=company_id, site_id=site_id, source_type=source_type,
         source_id=source_id, payment_method=payment_method, amount=amount,
-        requested_direction=requested_direction,
+        paid_at=normalized_paid_at, requested_direction=requested_direction,
     )
 
     entry = PostClosePaymentEntry(
@@ -475,7 +482,7 @@ def review_post_close_payment_entry(
             session, company_id=company_id, site_id=site_id,
             source_type=row.source_type, source_id=source_id,
             payment_method=row.payment_method, amount=row.amount,
-            requested_direction=requested_direction,
+            paid_at=normalized_paid_at, requested_direction=requested_direction,
         )
         if direction != row.direction or currency_code != row.currency_code:
             raise ValueError("核准時來源單據的收付款方向或幣別已改變，請退回並重新核對。")
