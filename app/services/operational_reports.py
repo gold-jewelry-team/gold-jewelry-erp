@@ -419,13 +419,13 @@ def build_operational_period_report(
     for reversal in supplier_reversals:
         original_payment = reversal.payment
         if original_payment is None:
-            raise ValueError("供應商付款沖銷紀錄找不到原付款，無法分類付款方式。")
+            raise ValueError("供應商付款沖銷紀錄找不到原付款，無法核對原始付款關聯。")
         add_amount(
             reversal.currency_code,
             reversal.reversed_at,
             "supplier_payment_reversed_amount",
             reversal.total_amount,
-            original_payment.payment_method,
+            reversal.payment_method,
         )
 
     expenses = list(session.scalars(
