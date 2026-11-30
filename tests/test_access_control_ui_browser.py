@@ -1275,6 +1275,7 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
     workspace = employee_checkout_workspace_payload()
     requests = []
     payment_rows = []
+    payment_payloads = []
     created_payloads = []
     product = {
         "id": "product-checkout-1",
@@ -1379,6 +1380,7 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
             json_response(route, payment_rows)
         elif path.endswith("/sales/sale-checkout-1/payments") and request.method == "POST":
             payload = json.loads(request.post_data)
+            payment_payloads.append(payload)
             row = {
                 "id": "payment-checkout-1", "company_id": "company-checkout",
                 "site_id": "site-checkout", "sale_id": "sale-checkout-1",
@@ -1435,8 +1437,8 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
         assert any(method == "POST" and url.endswith("/payments") for method, url in requests)
         assert len(payment_rows) == 1
         assert payment_rows[0]["amount"] == "2000.00"
-        assert "idempotency_key" in json.loads(
-            next(url for method, url in requests if method == "POST" and url.endswith("/payments")) or "{}"
-        ) if False else True
+        assert len(payment_payloads) == 1
+        assert payment_payloads[0]["idempotency_key"]
+        assert payment_payloads[0]["amount"] == "2000.00"
         assert not page_errors, page_errors
         browser.close()
