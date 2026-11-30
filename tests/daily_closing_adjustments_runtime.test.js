@@ -119,3 +119,39 @@ test("cross-date correction history exposes filters, audit context, and paginati
   assert.match(html, /結帳紀錄編號/);
   assert.match(html, /反向更正來源/);
 });
+
+test("post-close actual payment supplements require explicit evidence and a separate reviewer", () => {
+  for (const id of [
+    "postClosePaymentCreateForm", "postCloseSourceType", "postClosePaidAt",
+    "postClosePaymentMethod", "postCloseAmount", "postCloseReason",
+    "postClosePaymentList", "postCloseReferenceTotals",
+  ]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  assert.match(html, /已結帳日實際收付款補登/);
+  assert.match(html, /必須由另一位登入者核准/);
+  assert.match(handlers, /post-close-payments/);
+  assert.match(handlers, /getPaymentIdempotencyKey\("post-close-/);
+  assert.match(handlers, /clearPaymentIdempotencyKey\("post-close-/);
+  assert.match(handlers, /review_note:reviewNote/);
+  assert.match(handlers, /data-post-close-action/);
+  assert.match(html, /placeholder="請選擇實際收付款時間/);
+  assert.doesNotMatch(html, /postClosePaidAt"\)\.value=closingAdjustmentTaipeiDateTime/);
+});
+
+test("post-close reference totals include only approved real supplements and preserve the original snapshot", () => {
+  assert.match(renderer, /postClosePaymentRows\.filter\(row=>row\.status==="APPROVED"/);
+  assert.match(renderer, /row\.direction===direction/);
+  assert.match(renderer, /原始結帳快照\+已核准的差額更正\+已核准的正式補登流水/);
+  assert.match(renderer, /原結帳實收/);
+  assert.match(renderer, /調整後參考實收/);
+  assert.match(renderer, /原結帳退款/);
+  assert.match(renderer, /調整後參考退款/);
+  assert.match(html, /原始結帳快照不會被改寫/);
+});
+
+test("post-close supplement source pickers hide ineligible customer-order sales and terminal orders", () => {
+  assert.match(html, /postCloseSales=\(sales\|\|\)\.filter\(row=>row\.status==="COMPLETED"&&!row\.customer_order_id\)/);
+  assert.match(html, /postCloseCustomerOrders=\(orders\|\|\)\.filter\(row=>!\["COMPLETED","CANCELLED"\]\.includes\(row\.status\)\)/);
+  assert.match(html, /來源單幣別/);
+});
