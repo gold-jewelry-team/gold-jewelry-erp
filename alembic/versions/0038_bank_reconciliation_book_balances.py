@@ -52,7 +52,7 @@ def upgrade() -> None:
         JOIN bank_accounts AS account
           ON account.id = snapshot.bank_account_id
          AND account.company_id = snapshot.company_id
-    """)).mappings()
+    """)).mappings().all()
 
     for row in rows:
         period_start = datetime.combine(row["period_start"], time.min, tzinfo=TAIPEI).astimezone(UTC)
