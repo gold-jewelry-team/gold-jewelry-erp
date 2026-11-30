@@ -2744,7 +2744,7 @@ async function openCashCount(closing){
  $("closingAdjustmentReverseTarget").value="";
  $("closingAdjustmentCreateForm").reset();
  updateClosingAdjustmentMethodOptions();
- $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
+ $("closingAdjustmentEffectiveAt").value=closingAdjustmentTaipeiDateTime(selectedClosing.closed_at,selectedClosing.business_date);
  $("closingAdjustmentStatus").textContent="";
  await loadCashCount();
  await loadClosingAdjustments();
@@ -2767,6 +2767,11 @@ async function loadCashCount(){
    }
   }else{message("cashCountStatus",error.message,true);}
  }
+}
+function closingAdjustmentTaipeiDateTime(value,fallbackDate){
+ const parsed=new Date(value||"");
+ if(Number.isNaN(parsed.getTime()))return (fallbackDate||"")+"T12:00";
+ return new Date(parsed.getTime()+8*60*60*1000).toISOString().slice(0,16);
 }
 function closingAdjustmentMetricLabel(metric){
   const labels={
@@ -4843,7 +4848,7 @@ $("closingAdjustmentCreateForm").addEventListener("submit",async event=>{
   $("closingAdjustmentReverseTarget").value="";
   $("closingAdjustmentCreateForm").reset();
   updateClosingAdjustmentMethodOptions();
-  $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
+  $("closingAdjustmentEffectiveAt").value=closingAdjustmentTaipeiDateTime(selectedClosing.closed_at,selectedClosing.business_date);
   message("closingAdjustmentStatus",row.status==="PENDING"?"更正已送出，等待另一位登入者覆核。":"更正紀錄已存在，未重複建立。");
   await loadClosingAdjustments();
  }catch(error){message("closingAdjustmentStatus",error.message,true);}
@@ -4865,6 +4870,7 @@ $("closingAdjustmentReverseTarget").addEventListener("change",()=>{
  if(!$("closingAdjustmentReason").value.trim()){
   $("closingAdjustmentReason").value="反向更正紀錄 "+original.id+"；請補充此次反向原因與核對依據。";
  }
+ $("closingAdjustmentEffectiveAt").value=closingAdjustmentTaipeiDateTime(original.effective_at,selectedClosing.business_date);
  $("closingAdjustmentStatus").textContent="已帶入原更正的反向差額；送出後仍需另一位登入者覆核。";
  updateClosingAdjustmentMethodOptions();
 });
