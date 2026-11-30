@@ -69,6 +69,7 @@ class SupplierPayment(Base):
     payment_no: Mapped[str] = mapped_column(String(50), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(12), nullable=False)
     total_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    payment_method: Mapped[str] = mapped_column(String(12), nullable=False)
     currency_code: Mapped[str] = mapped_column(String(3), nullable=False, default="TWD", server_default="TWD")
     reference_no: Mapped[str | None] = mapped_column(String(100), nullable=True)
     paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -133,6 +134,7 @@ class SupplierPaymentReversal(Base):
     __tablename__ = "supplier_payment_reversals"
     __table_args__ = (
         CheckConstraint("total_amount > 0", name="ck_supplier_payment_reversals_total_positive"),
+        CheckConstraint("payment_method IN ('CASH', 'CARD', 'TRANSFER', 'OTHER')", name="ck_supplier_payment_reversals_payment_method"),
         UniqueConstraint("site_id", "reversal_no", name="uq_supplier_payment_reversals_site_no"),
         Index("ix_supplier_payment_reversals_company_site_reversed_at", "company_id", "site_id", "reversed_at"),
     )
