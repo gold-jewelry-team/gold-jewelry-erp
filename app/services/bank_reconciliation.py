@@ -68,9 +68,13 @@ def import_bank_statement_csv(session: Session, *, company_id: UUID, bank_accoun
             status="IMPORTED",imported_by_name=actor)
         session.add(batch); session.flush()
         count=0
-        # autoflush is disabled for request sessions, so keep this batch's
-        # fingerprints and matched ledger IDs in memory while parsing.
-        seen_fingerprints: dict[str, UUID] = {}
+        # autoflush is disabled for request sessions, so keep fingerprint
+        # occurrence counts, previously imported canonical rows, and matched
+        # ledger IDs in memory while parsing. Repeated transactions in one CSV
+        # are distinct occurrences; only occurrences already present in an
+        # earlier import are marked as duplicates.
+        fingerprint_occurrences: dict[str, int] = {}
+        fingerprint_roots: dict[str, list[UUID]] = {}
         matched_transaction_ids: set[UUID] = set()
         for raw in reader:
             row={str(k).strip(): (v or "").strip() for k,v in raw.items() if k is not None}
@@ -86,18 +90,32 @@ def import_bank_statement_csv(session: Session, *, company_id: UUID, bank_accoun
                 raise ValueError("CSV 每筆明細必須有正數兩位小數金額、IN/OUT 方向及交易摘要。")
             fingerprint=_fingerprint(day,description,amount,direction,reference)
             line_id=uuid4()
-            duplicate_id=seen_fingerprints.get(fingerprint)
+            if fingerprint not in fingerprint_roots:
+                fingerprint_roots[fingerprint]=list(session.scalars(
+                    select(BankStatementLine.id).where(
+                        BankStatementLine.company_id==company_id,
+                        BankStatementLine.bank_account_id==bank_account_id,
+                        BankStatementLine.fingerprint==fingerprint,
+                        BankStatementLine.duplicate_of_line_id.is_(None),
+                    ).order_by(BankStatementLine.created_at, BankStatementLine.id)
+                ).all())
+                # Resolve legacy duplicate chains defensively before using their
+                # canonical rows as occurrence slots.
+                fingerprint_roots[fingerprint]=[
+                    _duplicate_root_id(
+                        session,root_id,company_id=company_id,bank_account_id=bank_account_id
+                    )
+                    for root_id in fingerprint_roots[fingerprint]
+                ]
+            occurrence=fingerprint_occurrences.get(fingerprint,0)+1
+            roots=fingerprint_roots[fingerprint]
+            duplicate_id=roots[occurrence-1] if occurrence<=len(roots) else None
+            fingerprint_occurrences[fingerprint]=occurrence
             if duplicate_id is None:
-                duplicate=session.execute(select(BankStatementLine).where(
-                    BankStatementLine.bank_account_id==bank_account_id,
-                    BankStatementLine.fingerprint==fingerprint
-                ).order_by(BankStatementLine.created_at, BankStatementLine.id).limit(1)).scalar_one_or_none()
-                duplicate_id=_duplicate_root_id(
-                    session,
-                    duplicate.id,
-                    company_id=company_id,
-                    bank_account_id=bank_account_id,
-                ) if duplicate else None
+                # Preserve repeated equal rows within this same CSV as separate
+                # real transactions. They become canonical slots for later
+                # re-imports of the same statement data.
+                roots.append(line_id)
             line=BankStatementLine(id=line_id,import_id=batch.id,company_id=company_id,
                 bank_account_id=bank_account_id,transaction_date=day,description=description,
                 amount=amount,direction=direction,reference_no=reference,fingerprint=fingerprint,
@@ -123,7 +141,6 @@ def import_bank_statement_csv(session: Session, *, company_id: UUID, bank_accoun
                     line.matched_bank_transaction_id=candidates[0].id
                     matched_transaction_ids.add(candidates[0].id)
             session.add(line)
-            seen_fingerprints.setdefault(fingerprint,duplicate_id or line_id)
             count+=1
         if count==0: raise ValueError("CSV 沒有可匯入的交易明細。")
         batch.row_count=count
