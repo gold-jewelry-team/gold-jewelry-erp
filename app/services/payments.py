@@ -170,6 +170,19 @@ def record_sale_payment(
             raise ValueError(
                 f"{label}收款超過此付款方式應收餘額，目前尚可登錄：{method_remaining}。"
             )
+    elif direction == "IN" and payment_method != sale.payment_method:
+        method_labels = {
+            "CASH": "現金",
+            "CARD": "刷卡（含 5% 手續費）",
+            "TRANSFER": "轉帳",
+            "OTHER": "其他",
+        }
+        expected_label = method_labels.get(sale.payment_method, sale.payment_method)
+        actual_label = method_labels.get(payment_method, payment_method)
+        raise ValueError(
+            f"此銷售單已設定為{expected_label}收款，不能改用{actual_label}；"
+            "若需混合收款，請在建立銷售草稿時選擇「部分刷卡＋現金」並設定刷卡本金。"
+        )
 
     if amount > remaining:
         raise ValueError(f"收付款金額超過未結清餘額，目前尚可登錄：{remaining}。")
