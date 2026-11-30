@@ -1289,7 +1289,7 @@ button.secondary:disabled{opacity:.42}
 <div class="field"><label for="supplierPaymentReversalNo">沖銷單號</label><input id="supplierPaymentReversalNo" maxlength="50" required></div>
 <div class="field"><label for="supplierPaymentReversalAllocation">原付款分攤帳單</label><select id="supplierPaymentReversalAllocation" required></select></div>
 <div class="field"><label for="supplierPaymentReversalAmount">本次沖銷金額（TWD）</label><input id="supplierPaymentReversalAmount" type="number" min="0.01" step="0.01" required></div>
-<div class="field"><label for="supplierPaymentReversalMethod">實際退回方式</label><select id="supplierPaymentReversalMethod"><option value="CASH">現金</option><option value="CARD">刷卡退刷</option><option value="TRANSFER">銀行轉帳</option><option value="OTHER">其他</option></select></div>
+<div class="field"><label for="supplierPaymentReversalMethod">實際退回方式</label><select id="supplierPaymentReversalMethod" required><option value="">請選擇實際退回方式</option><option value="CASH">現金</option><option value="CARD">刷卡退刷</option><option value="TRANSFER">銀行轉帳</option><option value="OTHER">其他</option></select></div>
 <div class="field wide"><label for="supplierPaymentReversalReason">沖銷／退回原因</label><input id="supplierPaymentReversalReason" maxlength="500" required></div>
 </div>
 <div class="actions"><button type="submit">確認沖銷／退回</button><button id="cancelSupplierPaymentReversal" class="secondary" type="button">取消</button></div>
@@ -3713,7 +3713,7 @@ $("supplierPaymentHistory").addEventListener("click",event=>{
  $("supplierPaymentReversalAmount").max=String(allocation.reversible_amount||allocation.amount);
  $("supplierPaymentReversalAmount").value=pendingItem?.amount||Number(allocation.reversible_amount||0).toFixed(2);
  $("supplierPaymentReversalReason").value=pending?.payload?.reason||"";
- $("supplierPaymentReversalMethod").value=pending?.payload?.payment_method||payment.payment_method;
+ $("supplierPaymentReversalMethod").value=pending?.payload?.payment_method||(pending?payment.payment_method:"");
  const locked=Boolean(pending);
  $("supplierPaymentReversalAllocation").disabled=locked;
  $("supplierPaymentReversalNo").disabled=locked;
