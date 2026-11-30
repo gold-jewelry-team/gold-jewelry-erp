@@ -44,7 +44,7 @@ def assert_business_day_open(session: Session, *, site_id: UUID, at: datetime) -
         DailyClosing.business_date == _business_date(at),
     ))
     if closed is not None:
-        raise ValueError("該營業日已結帳，不能新增銷售或退貨；請依正式更正流程處理。")
+        raise ValueError("該營業日已結帳，不能新增銷售或退貨；目前不支援重開或改寫歷史結帳快照。請保留差異證據並交由管理員確認處理方式。")
 
 
 def create_daily_closing(
