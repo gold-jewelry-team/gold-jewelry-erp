@@ -61,3 +61,12 @@ test("gold price conversion supports historical denomination unit codes", () => 
 test("direct sale trade-in weight is explicitly tied to the product unit", () => {
   assert.match(html, /舊金折抵重量（同商品單位）/);
 });
+
+
+test("sale and customer-order draft editing displays the saved weight unit", () => {
+  assert.match(html, /weight_unit_code:line\.weight_unit_code/);
+  assert.match(
+    html,
+    /const orderSnapshotProduct=\{\.\.\.product,weight_unit_code:item\.weight_unit_code\|\|product\.weight_unit_code\}/
+  );
+});
