@@ -92,3 +92,26 @@ test("correction defaults to the original close timestamp and reversals inherit 
   assert.match(html, /closingAdjustmentTaipeiDateTime\(selectedClosing\.closed_at,selectedClosing\.business_date\)/);
   assert.match(html, /closingAdjustmentTaipeiDateTime\(original\.effective_at,selectedClosing\.business_date\)/);
 });
+
+
+
+test("cross-date correction history exposes filters, audit context, and pagination", () => {
+  assert.match(html, /id="closingAdjustmentHistoryForm"/);
+  assert.match(html, /id="closingAdjustmentHistoryFrom"/);
+  assert.match(html, /id="closingAdjustmentHistoryTo"/);
+  assert.match(html, /id="closingAdjustmentHistoryStatus"/);
+  assert.match(html, /id="closingAdjustmentHistoryMethod"/);
+  assert.match(html, /id="closingAdjustmentHistoryQuery"/);
+  assert.match(html, /daily-closings\/adjustment-history\?/);
+  assert.match(html, /params\.set\("from_date",fromDate\)/);
+  assert.match(html, /params\.set\("to_date",toDate\)/);
+  assert.match(html, /params\.set\("status",status\)/);
+  assert.match(html, /params\.set\("payment_method",method\)/);
+  assert.match(html, /params\.set\("q",query\)/);
+  assert.match(html, /closingAdjustmentHistoryPageSize=25/);
+  assert.match(html, /data-adjustment-history-page/);
+  assert.match(html, /上一頁/);
+  assert.match(html, /下一頁/);
+  assert.match(html, /覆核備註/);
+  assert.match(html, /結帳紀錄編號/);
+});
