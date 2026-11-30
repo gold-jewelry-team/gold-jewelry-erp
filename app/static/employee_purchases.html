@@ -10,7 +10,7 @@
     :root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#202522;background:#f4f5f2;font-synthesis:none}
     *{box-sizing:border-box}
     body{margin:0;padding:0 0 env(safe-area-inset-bottom)}
-    header{background:#202522;color:#fff;padding:20px 16px 18px}
+    header{background:linear-gradient(135deg,#58775f,#42654f);color:#fff;padding:20px 16px 18px}
     .header-inner,main{width:min(100%,960px);margin:0 auto}
     .back{display:inline-flex;align-items:center;min-height:40px;color:#e2ebe3;text-decoration:none;font-size:13px;font-weight:700}
     header h1{font-size:22px;margin:10px 0 4px}
@@ -48,6 +48,46 @@
     .line-title{font-size:13px;font-weight:750;line-height:1.5;overflow-wrap:anywhere}
     .line-info{font-size:11px;color:#667269;line-height:1.6;margin-top:3px;overflow-wrap:anywhere}
     .empty{padding:22px 8px;text-align:center;color:#6b756e;font-size:13px;line-height:1.7}
+
+    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
+    .toolbar-copy{min-width:0;flex:1}
+    .primary{background:#6f9678;border-color:#6f9678;color:#fff}
+    .gold-button{background:#f7f0df;border-color:#dfd0a9;color:#735a29}
+    .danger-button{background:#fff2ef;border-color:#efcfc7;color:#9a4438}
+    .panel-inset{border:1px solid #dfe7dc;border-radius:13px;background:#fbfcf8;padding:12px;margin:12px 0}
+    .panel-inset h2{font-size:16px;margin:0 0 10px;color:#405c46}
+    .form-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+    .form-field{min-width:0}
+    .form-field label{display:block;font-size:12px;font-weight:750;color:#5e705f;margin:0 0 5px}
+    .form-field input,.form-field select,.form-field textarea{font-size:16px}
+    .form-field textarea{width:100%;min-height:72px;border:1px solid #cfd8cf;border-radius:10px;padding:9px 12px;font:inherit;background:#fff;color:#202522;resize:vertical}
+    .purchase-lines{display:grid;gap:9px;margin:10px 0}
+    .purchase-line{border:1px solid #e1e8df;border-radius:11px;background:#fff;padding:10px;min-width:0}
+    .purchase-line-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+    .purchase-line-head strong{font-size:13px;color:#4d624f}
+    .line-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .line-fields .wide{grid-column:1/-1}
+    .form-actions,.record-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .form-actions button,.record-actions button{flex:1;min-width:120px}
+    .permission-note{margin:8px 0;padding:9px 10px;background:#f8f3e6;border:1px solid #ece0c2;border-radius:10px;color:#755d2d;font-size:12px;line-height:1.6}
+    .receive-box{margin-top:9px;padding:10px;border:1px solid #dce6dc;border-radius:10px;background:#f8fbf7}
+    .receive-box strong{display:block;font-size:12px;color:#48604b;margin-bottom:6px}
+    .receive-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,.7fr);gap:8px;align-items:end}
+    .receive-fields button{grid-column:1/-1}
+    .receive-hint{font-size:11px;color:#7b6b48;margin-top:6px;line-height:1.55}
+    .check-line{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#536653;line-height:1.55;margin:10px 0}
+    .check-line input{width:18px;min-width:18px;min-height:18px;margin:1px 0 0}
+    .record-actions{padding-top:10px;border-top:1px solid #edf0ec}
+    .scope-hint{font-size:12px;color:#66746a;line-height:1.6}
+    @media(min-width:600px){
+      .form-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .form-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .line-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+      .line-fields .wide{grid-column:span 2}
+      .receive-fields{grid-template-columns:minmax(0,1fr) minmax(120px,.7fr) auto}
+      .receive-fields button{grid-column:auto}
+      .form-actions button,.record-actions button{flex:0 1 auto}
+    }
     [hidden]{display:none!important}
     @media(min-width:600px){
       header{padding-left:16px;padding-right:16px}
@@ -76,7 +116,7 @@
           <strong id="displayName">載入中…</strong>
           <div class="muted" id="companyCode"></div>
         </div>
-        <div class="muted">唯讀查詢，不會建立採購單或執行驗收</div>
+        <div class="muted">依授權開放採購草稿、送單與到貨驗收</div>
       </div>
       <div id="status" class="notice" role="status" aria-live="polite" style="margin-top:12px">正在確認登入與授權…</div>
     </section>
@@ -95,6 +135,34 @@
           <option value="CANCELLED">已取消</option>
         </select>
       </div>
+      <div class="toolbar">
+        <div class="toolbar-copy">
+          <div id="scopeHint" class="scope-hint">依照您被授予的資料範圍顯示採購紀錄。</div>
+          <div id="operationHint" class="muted">建立草稿、送出採購與實際驗收入庫會依個別權限開放。</div>
+        </div>
+        <button type="button" id="openCreateButton" class="primary" hidden>＋ 新增採購草稿</button>
+      </div>
+      <section class="panel-inset" id="purchaseFormPanel" hidden>
+        <div class="record-head">
+          <div><h2 id="purchaseFormTitle">新增採購草稿</h2><div class="muted">先儲存草稿，不會增加庫存；送單後才可進行到貨驗收。</div></div>
+          <button type="button" id="closePurchaseFormButton">收起</button>
+        </div>
+        <div id="purchaseFormNotice" class="notice" role="status" aria-live="polite" style="margin:10px 0">請填寫採購資料。</div>
+        <div class="form-grid two">
+          <div class="form-field"><label for="purchaseSite">收貨營業據點</label><select id="purchaseSite"><option value="">請選擇據點</option></select></div>
+          <div class="form-field"><label for="purchaseSupplier">供應商</label><select id="purchaseSupplier"><option value="">請選擇供應商</option></select></div>
+          <div class="form-field"><label for="purchaseNo">採購單號</label><input id="purchaseNo" maxlength="50" autocomplete="off"></div>
+          <div class="form-field"><label for="purchaseOrderDate">採購日期</label><input id="purchaseOrderDate" type="date"></div>
+          <div class="form-field"><label for="purchaseExpectedDate">預計到貨日期（選填）</label><input id="purchaseExpectedDate" type="date"></div>
+          <div class="form-field"><label for="purchaseCurrency">幣別</label><select id="purchaseCurrency"><option value="TWD">新臺幣 TWD</option><option value="USD">美元 USD</option><option value="JPY">日圓 JPY</option><option value="EUR">歐元 EUR</option></select></div>
+        </div>
+        <div class="record-head" style="margin-top:14px"><strong>商品明細</strong><button type="button" id="addPurchaseLineButton" class="gold-button">＋ 新增商品</button></div>
+        <div id="purchaseLines" class="purchase-lines"></div>
+        <div class="form-field"><label for="purchaseNote">採購備註（選填）</label><textarea id="purchaseNote" maxlength="500" placeholder="例如：供應商交期、包裝或特殊約定"></textarea></div>
+        <div class="permission-note" id="purchaseSubmitPermissionHint" hidden>草稿可以先儲存；送出採購單需要管理者另授予「採購－修改（全公司資料）」權限。</div>
+        <div class="check-line"><input id="confirmPurchaseSave" type="checkbox"><label for="confirmPurchaseSave">我已核對據點、供應商、商品、數量、重量與進貨成本，確認儲存這張採購草稿。</label></div>
+        <div class="form-actions"><button type="button" id="savePurchaseButton" class="primary">儲存採購草稿</button><button type="button" id="cancelPurchaseFormButton">取消</button></div>
+      </section>
       <div id="count" class="count">尚未載入資料</div>
       <div id="list" class="list" aria-live="polite"><div class="empty">正在載入採購紀錄…</div></div>
     </section>
@@ -108,6 +176,15 @@
     let productsById=new Map();
     let canSuppliers=false;
     let canProducts=false;
+    let canCreatePurchase=false;
+    let canEditPurchase=false;
+    let canSubmitPurchase=false;
+    let canCancelPurchase=false;
+    let canReceivePurchase=false;
+    let sites=[];
+    let locationsBySite=new Map();
+    let editingPurchaseId=null;
+    let purchaseLineSequence=0;
     function node(tag,cls,text){
       const el=document.createElement(tag);
       if(cls)el.className=cls;
@@ -133,19 +210,68 @@
       box.className="notice"+(kind?" "+kind:"");
       box.textContent=message;
     }
-    function grantScope(membership,code){
+    function permissionGrant(membership,code){
       const item=(membership.permissions||[]).find(grant=>grant.code===code);
+      return item&&item.is_allowed===true?item:null;
+    }
+    function grantScope(membership,code){
+      const item=permissionGrant(membership,code);
       return item?item.data_scope:null;
     }
+    function hasAllGrant(membership,code){
+      const item=permissionGrant(membership,code);
+      return Boolean(item&&item.data_scope==="ALL");
+    }
+    function hasCreateGrant(membership,code){
+      const item=permissionGrant(membership,code);
+      return Boolean(item&&(item.data_scope==="ALL"||item.data_scope==="OWN"));
+    }
     function validView(scope){return scope==="ALL"||scope==="OWN";}
-    async function fetchJson(path){
-      const response=await fetch(path,{credentials:"same-origin",cache:"no-store"});
+    function setFormNotice(message,kind){
+      const box=$("purchaseFormNotice");
+      box.className="notice"+(kind?" "+kind:"");
+      box.textContent=message;
+    }
+    function localDateValue(){
+      const now=new Date();
+      return [now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
+    }
+    function generatePurchaseNo(){
+      const now=new Date();
+      const stamp=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0"),
+        String(now.getHours()).padStart(2,"0"),String(now.getMinutes()).padStart(2,"0"),String(now.getSeconds()).padStart(2,"0")].join("");
+      return "PO-"+stamp+"-"+crypto.randomUUID().replace(/-/g,"").slice(0,6).toUpperCase();
+    }
+    function fillSelect(select,rows,placeholder,labelFor){
+      select.replaceChildren(new Option(placeholder,""));
+      rows.forEach(row=>select.add(new Option(labelFor(row),row.id)));
+    }
+    function setFormSites(){
+      fillSelect($("purchaseSite"),sites,"請選擇收貨據點",row=>row.code+"　"+row.name);
+    }
+    function setFormSuppliers(){
+      fillSelect($("purchaseSupplier"),Array.from(suppliersById.values()),"請選擇供應商",row=>row.code+"　"+row.name);
+    }
+    function setFormProducts(select,selectedId){
+      fillSelect(select,Array.from(productsById.values()),"請選擇商品",row=>row.product_code+"　"+row.name);
+      if(selectedId)select.value=selectedId;
+    }
+    async function fetchJson(path,options={}){
+      const response=await fetch(path,{
+        ...options,
+        credentials:"same-origin",
+        cache:"no-store"
+      });
       const data=await response.json().catch(()=>({}));
       if(response.status===401){
         window.location.replace("/login");
         throw new Error("登入已失效，請重新登入。");
       }
-      if(!response.ok)throw new Error(data.detail||"無法載入資料，請稍後再試。");
+      if(!response.ok){
+        const error=new Error(data.detail||"無法載入資料，請稍後再試。");
+        error.status=response.status;
+        throw error;
+      }
       return data;
     }
     function dateText(value){
@@ -175,6 +301,353 @@
       };
       return map[status]||{label:status?"其他狀態":"狀態未設定",cls:"badge"};
     }
+    function addPurchaseLine(seed={}){
+      const row=node("article","purchase-line");
+      row.dataset.lineKey=String(++purchaseLineSequence);
+      const head=node("div","purchase-line-head");
+      head.append(node("strong","","商品明細 "+purchaseLineSequence));
+      const remove=node("button","danger-button","移除此項");
+      remove.type="button";
+      remove.addEventListener("click",()=>row.remove());
+      head.append(remove);
+      row.append(head);
+      const fields=node("div","line-fields");
+      const makeField=(labelText,control,wide=false)=>{
+        const wrap=node("div","form-field"+(wide?" wide":""));
+        wrap.append(node("label","",labelText),control);
+        return wrap;
+      };
+      const product=node("select","");
+      setFormProducts(product,seed.product_id||"");
+      product.setAttribute("aria-label","商品");
+      product.addEventListener("change",()=>{
+        const selected=productsById.get(product.value);
+        if(selected&&selected.weight_unit_code)unit.value=selected.weight_unit_code;
+      });
+      const quantity=node("input","");
+      quantity.type="number";quantity.min="0.001";quantity.step="0.001";quantity.value=seed.quantity??"1";
+      quantity.inputMode="decimal";quantity.setAttribute("aria-label","採購數量");
+      const weight=node("input","");
+      weight.type="number";weight.min="0";weight.step="0.0001";weight.placeholder="可留空";
+      weight.value=seed.weight===null||seed.weight===undefined?"":String(seed.weight);
+      weight.inputMode="decimal";weight.setAttribute("aria-label","本批總重量");
+      const unit=node("select","");
+      [["QIAN","錢"],["GRAM","公克"],["TAEL","兩"]].forEach(([value,label])=>unit.add(new Option(label,value)));
+      unit.value=seed.weight_unit_code||"QIAN";
+      const unitCost=node("input","");
+      unitCost.type="number";unitCost.min="0";unitCost.step="0.01";unitCost.value=seed.unit_cost??"0";
+      unitCost.inputMode="decimal";unitCost.setAttribute("aria-label","每件進貨成本");
+      const labor=node("input","");
+      labor.type="number";labor.min="0";labor.step="0.01";labor.value=seed.cost_labor_fee??"0";
+      labor.inputMode="decimal";labor.setAttribute("aria-label","每件工費");
+      const note=node("input","");
+      note.type="text";note.maxLength=500;note.value=seed.note||"";note.placeholder="明細備註（選填）";
+      fields.append(
+        makeField("商品",product,true),
+        makeField("數量",quantity),
+        makeField("本批總重量（選填）",weight),
+        makeField("重量單位",unit),
+        makeField("每件進貨成本",unitCost),
+        makeField("每件工費",labor),
+        makeField("明細備註",note,true)
+      );
+      row.append(fields);
+      $("purchaseLines").append(row);
+      return row;
+    }
+    function openPurchaseForm(purchase=null){
+      if(!purchase&&!canCreatePurchase)return;
+      if(purchase&&!canEditPurchase)return;
+      editingPurchaseId=purchase?purchase.id:null;
+      $("purchaseFormTitle").textContent=purchase?"修改採購草稿":"新增採購草稿";
+      $("purchaseNo").value=purchase?.purchase_no||generatePurchaseNo();
+      $("purchaseOrderDate").value=purchase?.order_date||localDateValue();
+      $("purchaseExpectedDate").value=purchase?.expected_date||"";
+      $("purchaseCurrency").value=purchase?.currency_code||"TWD";
+      $("purchaseNote").value=purchase?.note||"";
+      $("purchaseSite").value=purchase?.site_id||"";
+      $("purchaseSupplier").value=purchase?.supplier_id||"";
+      $("purchaseLines").replaceChildren();
+      purchaseLineSequence=0;
+      const sourceLines=purchase?.lines||[{}];
+      sourceLines.forEach(line=>addPurchaseLine(line));
+      $("confirmPurchaseSave").checked=false;
+      $("savePurchaseButton").textContent=purchase?"儲存草稿修改":"儲存採購草稿";
+      $("purchaseSubmitPermissionHint").hidden=canSubmitPurchase;
+      $("purchaseFormPanel").hidden=false;
+      setFormNotice(purchase?"僅能修改尚未送出的草稿；儲存不會執行驗收。":"建立草稿不會增加庫存；完成送出後才可驗收。");
+      $("purchaseFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
+    }
+    function closePurchaseForm(){
+      editingPurchaseId=null;
+      $("purchaseFormPanel").hidden=true;
+      $("purchaseLines").replaceChildren();
+    }
+    function buildPurchasePayload(){
+      const lines=Array.from($("purchaseLines").querySelectorAll(".purchase-line")).map(row=>{
+        const controls=row.querySelectorAll("input,select");
+        const productId=controls[0].value;
+        const quantity=controls[1].value.trim();
+        const weight=controls[2].value.trim();
+        const weightUnit=controls[3].value;
+        const unitCost=controls[4].value.trim();
+        const labor=controls[5].value.trim();
+        const note=controls[6].value.trim();
+        return {
+          product_id:productId,
+          quantity:quantity,
+          weight:weight===""?null:weight,
+          weight_unit_code:weight===""?null:weightUnit,
+          unit_cost:unitCost,
+          cost_labor_fee:labor===""?"0":labor,
+          note:note||null
+        };
+      });
+      return {
+        site_id:$("purchaseSite").value,
+        supplier_id:$("purchaseSupplier").value,
+        purchase_no:$("purchaseNo").value.trim(),
+        order_date:$("purchaseOrderDate").value,
+        expected_date:$("purchaseExpectedDate").value||null,
+        currency_code:$("purchaseCurrency").value,
+        note:$("purchaseNote").value.trim()||null,
+        lines:lines
+      };
+    }
+    function validatePurchasePayload(payload){
+      if(!payload.site_id||!payload.supplier_id||!payload.purchase_no||!payload.order_date||!payload.lines.length){
+        return "請選擇據點、供應商、採購日期，並至少新增一項商品。";
+      }
+      for(const line of payload.lines){
+        if(!line.product_id)return "每一筆商品明細都必須選擇商品。";
+        if(!/^\d+(\.\d{1,3})?$/.test(line.quantity)||Number(line.quantity)<=0)return "採購數量必須大於 0，最多 3 位小數。";
+        if(!/^\d+(\.\d{1,2})?$/.test(line.unit_cost)||Number(line.unit_cost)<0)return "每件進貨成本請輸入有效金額，最多 2 位小數。";
+        if(!/^\d+(\.\d{1,2})?$/.test(line.cost_labor_fee)||Number(line.cost_labor_fee)<0)return "每件工費請輸入有效金額，最多 2 位小數。";
+        if(line.weight!==null&&(!/^\d+(\.\d{1,4})?$/.test(line.weight)||Number(line.weight)<0))return "總重量請輸入有效數字，最多 4 位小數。";
+      }
+      return "";
+    }
+    function purchasePayloadMatches(record,payload){
+      if(!record||record.site_id!==payload.site_id||record.supplier_id!==payload.supplier_id||
+        record.purchase_no!==payload.purchase_no||record.order_date!==payload.order_date||
+        (record.expected_date||null)!==(payload.expected_date||null)||record.currency_code!==payload.currency_code||
+        (record.note||null)!==(payload.note||null)||(record.lines||[]).length!==payload.lines.length)return false;
+      const normalize=(value,digits)=>Number(Number(value||0).toFixed(digits));
+      return record.lines.every((line,index)=>{
+        const expected=payload.lines[index];
+        return line.product_id===expected.product_id&&
+          normalize(line.quantity,3)===normalize(expected.quantity,3)&&
+          (line.weight===null||line.weight===undefined?null:normalize(line.weight,4))===
+            (expected.weight===null?null:normalize(expected.weight,4))&&
+          (line.weight_unit_code||null)===(expected.weight_unit_code||null)&&
+          normalize(line.unit_cost,2)===normalize(expected.unit_cost,2)&&
+          normalize(line.cost_labor_fee,2)===normalize(expected.cost_labor_fee,2)&&
+          (line.note||null)===(expected.note||null);
+      });
+    }
+    async function findPurchaseByNo(purchaseNo,siteId){
+      const query=new URLSearchParams({limit:"500",site_id:siteId});
+      const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases?"+query.toString());
+      return (rows||[]).find(item=>item.purchase_no===purchaseNo)||null;
+    }
+    async function savePurchaseDraft(){
+      if(!canCreatePurchase&&!editingPurchaseId)return;
+      if(editingPurchaseId&&!canEditPurchase)return;
+      if(!$("confirmPurchaseSave").checked){
+        setFormNotice("請先勾選已核對採購內容。","warning");
+        return;
+      }
+      const payload=buildPurchasePayload();
+      const invalid=validatePurchasePayload(payload);
+      if(invalid){setFormNotice(invalid,"warning");return;}
+      const editing=Boolean(editingPurchaseId);
+      const button=$("savePurchaseButton");
+      button.disabled=true;
+      setFormNotice(editing?"正在儲存採購草稿修改…":"正在建立採購草稿…");
+      if(!editing){
+        try{sessionStorage.setItem("gold-erp-employee-pending-purchase:"+companyId,payload.purchase_no);}catch(_error){}
+      }
+      try{
+        let purchase;
+        if(editing){
+          purchase=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases/"+encodeURIComponent(editingPurchaseId),{
+            method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+          });
+        }else{
+          try{
+            purchase=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases",{
+              method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+            });
+          }catch(error){
+            // A lost response may hide a committed draft. Recover only when the
+            // unique purchase number and every line match the exact submitted payload.
+            try{
+              const recovered=await findPurchaseByNo(payload.purchase_no,payload.site_id);
+              if(recovered&&purchasePayloadMatches(recovered,payload))purchase=recovered;
+              else if(recovered)throw new Error("此採購單號已存在，但內容與目前草稿不同。請先查閱原採購單，不要重複新增。");
+              else throw error;
+            }catch(recoveryError){throw recoveryError;}
+          }
+        }
+        try{sessionStorage.removeItem("gold-erp-employee-pending-purchase:"+companyId);}catch(_error){}
+        closePurchaseForm();
+        setStatus(editing?"採購草稿已修改；尚未送出，也尚未增加庫存。":"採購草稿已建立；尚未送出，也尚未增加庫存。");
+        await loadPurchases();
+        const row=(currentRows||[]).find(item=>item.id===purchase.id);
+        if(row)setStatus("已儲存採購單 "+row.purchase_no+"，目前狀態："+statusInfo(row.status).label+"。");
+      }catch(error){
+        setFormNotice((error.message||"採購草稿儲存失敗。")+" 保留原單號；請先重新查詢相同單號，再決定是否重試。","error");
+      }finally{button.disabled=false;}
+    }
+    async function submitPurchase(purchase){
+      if(!canSubmitPurchase||purchase.status!=="DRAFT")return;
+      if(!window.confirm("確定送出採購單 "+purchase.purchase_no+"？送出後不可再修改商品明細，實際入庫須另行驗收。"))return;
+      setStatus("正在送出採購單 "+purchase.purchase_no+"…");
+      try{
+        const result=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases/"+encodeURIComponent(purchase.id)+"/submit",{
+          method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
+        });
+        await loadPurchases();
+        setStatus("採購單已送出，目前狀態："+statusInfo(result.status).label+"。可依實際到貨逐筆驗收。");
+      }catch(error){
+        setStatus((error.message||"採購單送出結果尚未確認。")+" 請重新整理查詢原採購單，不要另建新單。","error");
+      }
+    }
+    async function cancelPurchase(purchase){
+      if(!canCancelPurchase||!["DRAFT","ORDERED"].includes(purchase.status))return;
+      if(!window.confirm("確定取消採購單 "+purchase.purchase_no+"？已驗收的採購單不可取消。"))return;
+      try{
+        const result=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases/"+encodeURIComponent(purchase.id)+"/cancel",{
+          method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
+        });
+        await loadPurchases();
+        setStatus("採購單已取消。");
+      }catch(error){setStatus(error.message||"採購單取消失敗。","error");}
+    }
+    function receiptStorageKey(purchaseId,lineId){
+      return "gold-erp-employee-receipt:"+companyId+":"+purchaseId+":"+lineId;
+    }
+    function readPendingReceipt(purchaseId,lineId){
+      try{
+        const saved=JSON.parse(localStorage.getItem(receiptStorageKey(purchaseId,lineId))||"null");
+        if(!saved||!saved.key||saved.resolved===true||!saved.fingerprint)return null;
+        const payload=JSON.parse(saved.fingerprint);
+        if(!payload||typeof payload.location_id!=="string"||typeof payload.received_quantity!=="string")return null;
+        return saved;
+      }catch(_error){return null;}
+    }
+    function getReceiptIdempotencyKey(purchaseId,lineId,payload){
+      const storageKey=receiptStorageKey(purchaseId,lineId);
+      const fingerprint=JSON.stringify({location_id:payload.location_id,received_quantity:payload.received_quantity});
+      let saved;
+      try{saved=JSON.parse(localStorage.getItem(storageKey)||"null");}
+      catch(_error){throw new Error("瀏覽器無法讀取驗收重試紀錄，為避免重複入庫，請允許本機儲存空間後再試。");}
+      if(saved&&saved.resolved!==true&&saved.fingerprint!==fingerprint){
+        throw new Error("上一筆驗收尚未確認結果。請先使用原本相同的儲位與數量重試。");
+      }
+      if(saved&&saved.resolved!==true)return saved.key;
+      const entry={key:crypto.randomUUID(),fingerprint:fingerprint};
+      try{
+        localStorage.setItem(storageKey,JSON.stringify(entry));
+        const verified=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(!verified||verified.key!==entry.key||verified.fingerprint!==fingerprint)throw new Error("storage verification failed");
+      }catch(_error){throw new Error("無法保存驗收安全重試紀錄，本次尚未送出。");}
+      return entry.key;
+    }
+    function clearReceiptIdempotencyKey(purchaseId,lineId,key){
+      const storageKey=receiptStorageKey(purchaseId,lineId);
+      try{
+        const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(!saved||saved.key!==key)return;
+        localStorage.removeItem(storageKey);
+        if(localStorage.getItem(storageKey)===null)return;
+      }catch(_error){}
+      try{
+        const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(saved&&saved.key===key){
+          const resolved={key:key,fingerprint:saved.fingerprint,resolved:true};
+          localStorage.setItem(storageKey,JSON.stringify(resolved));
+          const verified=JSON.parse(localStorage.getItem(storageKey)||"null");
+          if(verified&&verified.key===key&&verified.resolved===true)return;
+        }
+      }catch(_error){}
+    }
+    async function receivePurchaseLine(purchase,line,fields){
+      if(!canReceivePurchase)return;
+      const locationId=fields.location.value;
+      const quantity=fields.quantity.value.trim();
+      if(!locationId||!/^\d+(\.\d{1,3})?$/.test(quantity)||Number(quantity)<=0){
+        setStatus("請選擇入庫儲位，並輸入大於 0 的驗收數量。","warning");return;
+      }
+      const payload={location_id:locationId,received_quantity:quantity};
+      const pending=readPendingReceipt(purchase.id,line.id);
+      const remaining=Math.max(0,Number(line.quantity)-Number(line.received_quantity));
+      if(!pending&&Number(quantity)>remaining){
+        setStatus("驗收數量不可超過尚未到貨數量（"+quantityText(remaining)+"）。","warning");return;
+      }
+      let key;
+      try{key=getReceiptIdempotencyKey(purchase.id,line.id,payload);}
+      catch(error){setStatus(error.message,"warning");return;}
+      fields.button.disabled=true;
+      setStatus("正在記錄實際到貨並新增庫存入庫流水…");
+      try{
+        await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases/"+encodeURIComponent(purchase.id)+"/receive",{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({purchase_line_id:line.id,location_id:locationId,received_quantity:quantity,idempotency_key:key})
+        });
+        clearReceiptIdempotencyKey(purchase.id,line.id,key);
+        await loadPurchases();
+        setStatus("驗收已保存，庫存入庫流水已建立。");
+      }catch(error){
+        if(error.status===422)clearReceiptIdempotencyKey(purchase.id,line.id,key);
+        setStatus((error.message||"驗收結果尚未確認。")+" 若網路中斷，請用原本相同的儲位與數量重試；不要改內容另送一筆。","error");
+        fields.button.disabled=false;
+      }
+    }
+    function appendReceiveControls(container,purchase,line){
+      const remaining=Math.max(0,Number(line.quantity)-Number(line.received_quantity));
+      const pending=readPendingReceipt(purchase.id,line.id);
+      if(remaining<=0&&!pending)return;
+      const box=node("div","receive-box");
+      box.append(node("strong","",pending?"此筆驗收尚待確認結果":"實際到貨驗收"));
+      const fields=node("div","receive-fields");
+      const location=node("select","");
+      location.setAttribute("aria-label","入庫儲位");
+      location.add(new Option("選擇入庫儲位",""));
+      (locationsBySite.get(purchase.site_id)||[]).forEach(item=>location.add(
+        new Option(item.code+"　"+item.name,item.id)
+      ));
+      const quantity=node("input","");
+      quantity.type="number";quantity.min="0.001";quantity.step="0.001";quantity.inputMode="decimal";
+      quantity.setAttribute("aria-label","本次驗收數量");
+      quantity.max=String(remaining);
+      quantity.value=pending?String(JSON.parse(pending.fingerprint).received_quantity):remaining.toFixed(3);
+      if(pending){
+        const savedPayload=JSON.parse(pending.fingerprint);
+        location.value=savedPayload.location_id;
+        location.disabled=true;quantity.disabled=true;
+      }
+      const button=node("button",pending?"gold-button":"primary",pending?"重試確認這筆驗收":"確認驗收並入庫");
+      button.type="button";
+      if(!locationsBySite.get(purchase.site_id)?.length){
+        location.disabled=true;quantity.disabled=true;button.disabled=true;
+      }
+      const labelWrap=node("div","form-field");
+      labelWrap.append(node("label","","入庫儲位"),location);
+      const qtyWrap=node("div","form-field");
+      qtyWrap.append(node("label","","本次驗收數量"),quantity);
+      fields.append(labelWrap,qtyWrap,button);
+      const hint=node("div","receive-hint",pending
+        ?"請保持原本的儲位與數量重試；系統會先查驗是否已建立原入庫流水。"
+        :"尚可驗收 "+quantityText(remaining)+" 件。每次驗收只會增加本次實際到貨數量。");
+      box.append(fields,hint);
+      button.addEventListener("click",()=>receivePurchaseLine(purchase,line,{location,quantity,button}));
+      if(!locationsBySite.get(purchase.site_id)?.length){
+        box.append(node("div","receive-hint","此據點沒有可用儲位，請管理者先設定。"));
+      }
+      container.append(box);
+    }
+
     function applyLocalSearch(rows){
       const q=$("search").value.trim().toLocaleLowerCase();
       if(!q)return rows;
@@ -244,6 +717,29 @@
         });
         card.append(lines);
         if(purchase.note)card.append(node("div","record-sub","採購備註："+purchase.note));
+        const actions=node("div","record-actions");
+        let hasAction=false;
+        if(purchase.status==="DRAFT"&&canEditPurchase){
+          const edit=node("button","gold-button","修改草稿");
+          edit.type="button";edit.addEventListener("click",()=>openPurchaseForm(purchase));
+          actions.append(edit);hasAction=true;
+        }
+        if(purchase.status==="DRAFT"&&canSubmitPurchase){
+          const submit=node("button","primary","送出採購單");
+          submit.type="button";submit.addEventListener("click",()=>submitPurchase(purchase));
+          actions.append(submit);hasAction=true;
+        }
+        if(["DRAFT","ORDERED"].includes(purchase.status)&&canCancelPurchase){
+          const cancel=node("button","danger-button","取消採購");
+          cancel.type="button";cancel.addEventListener("click",()=>cancelPurchase(purchase));
+          actions.append(cancel);hasAction=true;
+        }
+        if(hasAction)card.append(actions);
+        if(canReceivePurchase){
+          const receiveList=node("div","lines");
+          (purchase.lines||[]).forEach(line=>appendReceiveControls(receiveList,purchase,line));
+          if(receiveList.childElementCount)card.append(receiveList);
+        }
         list.append(card);
       });
       $("count").textContent="共 "+rows.length+" 筆採購單（最多顯示 100 筆）";
@@ -254,6 +750,25 @@
       box.append(node("strong","",value===null||value===undefined||value===""?"—":String(value)));
       return box;
     }
+    async function loadSites(){
+      const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sites");
+      sites=Array.isArray(rows)?rows:[];
+      setFormSites();
+      return sites;
+    }
+    async function loadPurchaseLocations(siteId){
+      if(locationsBySite.has(siteId))return locationsBySite.get(siteId);
+      try{
+        const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sites/"+
+          encodeURIComponent(siteId)+"/storage-locations");
+        const active=(Array.isArray(rows)?rows:[]).filter(item=>item.is_active!==false);
+        locationsBySite.set(siteId,active);
+        return active;
+      }catch(_error){
+        locationsBySite.set(siteId,[]);
+        return [];
+      }
+    }
     async function loadPurchases(){
       $("searchButton").disabled=true;
       $("list").replaceChildren(node("div","empty","正在載入採購紀錄…"));
@@ -262,7 +777,22 @@
         if($("purchaseStatus").value)query.set("status",$("purchaseStatus").value);
         const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases?"+query.toString());
         currentRows=Array.isArray(rows)?rows:[];
+        if(canReceivePurchase){
+          const siteIds=[...new Set(currentRows.map(item=>item.site_id).filter(Boolean))];
+          await Promise.all(siteIds.map(loadPurchaseLocations));
+        }
         render(applyLocalSearch(currentRows));
+        let pendingNo="";
+        try{pendingNo=sessionStorage.getItem("gold-erp-employee-pending-purchase:"+companyId)||"";}catch(_error){}
+        if(pendingNo){
+          const recovered=currentRows.find(item=>item.purchase_no===pendingNo);
+          if(recovered){
+            try{sessionStorage.removeItem("gold-erp-employee-pending-purchase:"+companyId);}catch(_error){}
+            setStatus("已重新查到上一筆送出的採購單："+pendingNo+"（"+statusInfo(recovered.status).label+"）。請從紀錄繼續後續作業。","warning");
+          }else{
+            setStatus("上一筆採購單 "+pendingNo+" 的送出結果尚未核實。請先用單號搜尋或重新整理紀錄，確認未建立前不要另建新單。","warning");
+          }
+        }
       }catch(error){
         $("list").replaceChildren(node("div","empty",error.message||"載入失敗。"));
         $("count").textContent="資料載入失敗";
@@ -315,10 +845,42 @@
         }
         canSuppliers=grantScope(membership,"suppliers.view")==="ALL";
         canProducts=grantScope(membership,"products.view")==="ALL";
+        const canViewSites=hasAllGrant(membership,"company_settings.view");
+        canCreatePurchase=hasCreateGrant(membership,"purchases.create")&&
+          canSuppliers&&canProducts&&canViewSites;
+        canEditPurchase=hasAllGrant(membership,"purchases.update")&&canSuppliers&&canProducts&&canViewSites;
+        canSubmitPurchase=hasAllGrant(membership,"purchases.update");
+        canCancelPurchase=hasAllGrant(membership,"purchases.void");
+        canReceivePurchase=canSubmitPurchase&&hasAllGrant(membership,"inventory.create")&&canViewSites;
         $("workspace").hidden=false;
-        setStatus("已確認公司資格與採購查看權限。僅會在另有全公司供應商／商品查看授權時載入對應名稱；本頁不會新增採購或執行驗收。");
+        $("scopeHint").textContent=purchaseScope==="OWN"?"本人資料範圍：只顯示您建立的採購單。":"全公司資料範圍：可查看公司內所有採購單。";
+        $("operationHint").textContent=canReceivePurchase
+          ?"已開放採購草稿、送單與驗收入庫；每次驗收都會記錄實際儲位及數量。"
+          :canCreatePurchase
+            ?"可新增採購草稿；送單與驗收需另授予全公司範圍的修改及庫存新增權限。"
+            :"目前可查看採購紀錄；管理者可依職務另行開放建立、修改或驗收權限。";
+        $("openCreateButton").hidden=!canCreatePurchase;
         await loadOptionalMasters();
+        if(canCreatePurchase||canEditPurchase||canReceivePurchase){
+          try{await loadSites();}catch(error){
+            $("operationHint").textContent="無法載入營業據點或儲位；請確認公司設定查看權限。";
+            canCreatePurchase=false;canReceivePurchase=false;$("openCreateButton").hidden=true;
+          }
+        }else{
+          setFormSites();
+        }
+        setFormSuppliers();
+        if(!sites.length&&canCreatePurchase){
+          $("openCreateButton").disabled=true;
+          $("operationHint").textContent="公司目前沒有啟用中的營業據點，請管理者先設定。";
+        }
         await loadPurchases();
+        if(canCreatePurchase&&sites.length&&suppliersById.size&&productsById.size){
+          $("openCreateButton").disabled=false;
+        }else if(canCreatePurchase){
+          $("openCreateButton").disabled=true;
+          $("operationHint").textContent="新增採購需要已授權的供應商、商品及營業據點資料；請確認資料可用後再試。";
+        }
       }catch(error){
         setStatus(error.message||"目前無法確認登入與公司權限。","error");
       }
@@ -326,6 +888,12 @@
     $("searchButton").addEventListener("click",()=>render(applyLocalSearch(currentRows)));
     $("search").addEventListener("keydown",event=>{if(event.key==="Enter")render(applyLocalSearch(currentRows));});
     $("purchaseStatus").addEventListener("change",loadPurchases);
+    $("openCreateButton").addEventListener("click",()=>openPurchaseForm());
+    $("closePurchaseFormButton").addEventListener("click",closePurchaseForm);
+    $("cancelPurchaseFormButton").addEventListener("click",closePurchaseForm);
+    $("addPurchaseLineButton").addEventListener("click",()=>addPurchaseLine());
+    $("savePurchaseButton").addEventListener("click",savePurchaseDraft);
+    $("purchaseSite").addEventListener("change",()=>{});
     loadWorkspace();
   </script>
 </body>
