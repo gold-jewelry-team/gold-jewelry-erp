@@ -235,6 +235,16 @@ def review_daily_closing_adjustment(
     if not normalized_note:
         raise ValueError("覆核備註不可空白，請記錄核准或退回原因。")
 
+    # Serialize approvals and new adjustment submissions for the same immutable close.
+    # The closing row is always locked before the adjustment row to keep lock order stable.
+    closing = session.execute(select(DailyClosing).where(
+        DailyClosing.id == closing_id,
+        DailyClosing.company_id == company_id,
+        DailyClosing.site_id == site_id,
+    ).with_for_update()).scalar_one_or_none()
+    if closing is None:
+        raise ValueError("找不到指定的每日結帳快照。")
+
     row = session.execute(select(DailyClosingAdjustment).where(
         DailyClosingAdjustment.id == adjustment_id,
         DailyClosingAdjustment.company_id == company_id,
