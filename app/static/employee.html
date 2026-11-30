@@ -164,7 +164,7 @@
         const checkoutPermissions=[
           "company_settings.view","products.view","inventory.view","inventory.create",
           "gold_prices.view","sales.view","sales.create","sales.update",
-          "payments.view","payments.create"
+          "payments.view","payments.create","payments.update"
         ];
         if(checkoutPermissions.every(code=>hasAllView(code))){
           features.push({label:"銷售結帳",view:"checkout"});
