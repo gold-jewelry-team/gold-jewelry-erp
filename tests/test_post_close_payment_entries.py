@@ -266,7 +266,7 @@ def test_post_close_return_refund_is_limited_by_net_actual_sale_receipts():
                 site_id=ids["site_id"],
                 sale_id=ids["sale_id"],
                 return_no="RT-POST-CLOSE-001",
-                settlement_reversal_amount=Decimal("-500.00"),
+                settlement_reversal_amount=Decimal("-800.00"),
                 currency_code="TWD",
                 created_at=datetime(2026, 11, 24, 9, 0, tzinfo=timezone.utc),
             )
