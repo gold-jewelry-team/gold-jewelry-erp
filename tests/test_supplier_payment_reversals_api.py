@@ -325,6 +325,7 @@ def test_cash_supplier_payment_reversal_restores_expected_drawer_cash_count():
             }],
         })
         assert reversal.status_code == 201, reversal.text
+        assert reversal.json()["payment_method"] == "CASH"
 
         business_date = datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Taipei")).date()
         closing = client.post(
