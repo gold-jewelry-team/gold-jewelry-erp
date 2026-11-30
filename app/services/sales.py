@@ -22,7 +22,15 @@ PRICING_RULE_VERSION = "legacy-v1"
 CARD_FEE_RATE = Decimal("0.05")
 
 
-_GOLD_UNIT_GRAMS = {"QIAN": Decimal("3.75"), "GRAM": Decimal("1"), "TAEL": Decimal("37.5")}
+_GOLD_UNIT_GRAMS = {
+    "QIAN": Decimal("3.75"),
+    "GRAM": Decimal("1"),
+    "TAEL": Decimal("37.5"),
+    # Legacy price rows use denomination-specific identifiers.
+    "TWD_PER_QIAN": Decimal("3.75"),
+    "TWD_PER_GRAM": Decimal("1"),
+    "TWD_PER_TAEL": Decimal("37.5"),
+}
 
 
 def _convert_gold_price(value: Decimal, from_unit: str, to_unit: str) -> Decimal:
