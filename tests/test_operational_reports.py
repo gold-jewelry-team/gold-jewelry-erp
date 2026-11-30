@@ -178,6 +178,7 @@ def _operational_report_context():
         payment_id=supplier_payment.id,
         reversal_no="RPT-SUP-REV",
         total_amount=Decimal("15.00"),
+        payment_method=supplier_payment.payment_method,
         currency_code="TWD",
         reversed_at=inside,
         reason="報表測試：退回部分供應商付款",
