@@ -85,3 +85,10 @@ test("selecting a reversal fixes the original metric and tender and applies the 
   assert.match(handlers, /reverses_adjustment_id:\$\("closingAdjustmentReverseTarget"\)\.value\|\|null/);
   assert.match(html, /反向更正原紀錄：/);
 });
+
+
+test("correction defaults to the original close timestamp and reversals inherit the source effective time", () => {
+  assert.match(html, /function closingAdjustmentTaipeiDateTime\(value,fallbackDate\)/);
+  assert.match(html, /closingAdjustmentTaipeiDateTime\(selectedClosing\.closed_at,selectedClosing\.business_date\)/);
+  assert.match(html, /closingAdjustmentTaipeiDateTime\(original\.effective_at,selectedClosing\.business_date\)/);
+});
