@@ -357,6 +357,37 @@ def create_post_close_payment_entry(
         paid_at=paid_at, amount=amount, payment_method=payment_method,
     )
     actor_type, actor_user_id, actor_admin, actor_name = _actor_identity(session, company_id)
+    key = idempotency_key or uuid4()
+    existing = session.scalar(select(PostClosePaymentEntry).where(
+        PostClosePaymentEntry.company_id == company_id,
+        PostClosePaymentEntry.idempotency_key == key,
+    ).with_for_update())
+    if existing is not None:
+        existing_source_id = existing.sale_id or existing.sale_return_id or existing.customer_order_id
+        expected_direction = (
+            "IN" if customer_order_action == "COLLECT" else "OUT"
+        ) if source_type == "CUSTOMER_ORDER" else existing.direction
+        same_request = (
+            existing.closing_id == closing_id
+            and existing.source_type == source_type
+            and existing_source_id == source_id
+            and existing.direction == expected_direction
+            and existing.payment_method == payment_method
+            and existing.amount == amount
+            and _utc(existing.paid_at) == normalized_paid_at
+            and existing.reference_no == normalized_reference
+            and existing.reason == normalized_reason
+            and _same_actor(
+                existing.created_by_actor_type, existing.created_by_user_id,
+                existing.created_by_admin_username, actor_type, actor_user_id, actor_admin,
+            )
+        )
+        if not same_request:
+            raise PostClosePaymentIdempotencyConflict(
+                "此補登識別碼已用於不同單據或不同金額，請先查閱原補登紀錄。"
+            )
+        return existing, False
+
     requested_direction = (
         ("IN" if customer_order_action == "COLLECT" else "OUT")
         if source_type == "CUSTOMER_ORDER" else None
@@ -366,26 +397,6 @@ def create_post_close_payment_entry(
         source_id=source_id, payment_method=payment_method, amount=amount,
         requested_direction=requested_direction,
     )
-
-    key = idempotency_key or uuid4()
-    existing = session.scalar(select(PostClosePaymentEntry).where(
-        PostClosePaymentEntry.company_id == company_id,
-        PostClosePaymentEntry.idempotency_key == key,
-    ).with_for_update())
-    if existing is not None:
-        if not _request_matches(
-            existing, source_type=source_type, source_id=source_id, direction=direction,
-            payment_method=payment_method, amount=amount, paid_at=normalized_paid_at,
-            reference_no=normalized_reference, reason=normalized_reason,
-            customer_order_action=customer_order_action,
-        ) or not _same_actor(
-            existing.created_by_actor_type, existing.created_by_user_id,
-            existing.created_by_admin_username, actor_type, actor_user_id, actor_admin,
-        ):
-            raise PostClosePaymentIdempotencyConflict(
-                "此補登識別碼已用於不同單據或不同金額，請先查閱原補登紀錄。"
-            )
-        return existing, False
 
     entry = PostClosePaymentEntry(
         company_id=company_id,
