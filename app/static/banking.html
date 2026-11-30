@@ -516,7 +516,7 @@ $("snapshotForm").addEventListener("submit",async e=>{
    reconciled_by_name:$("reconciledBy").value.trim(),note:$("snapshotNote").value.trim()||null
   })});
   await loadAccountDetails();
-  status("snapshotStatus","快照已建立："+(row.status==="RECONCILED"?"已對平":"需檢查")+"；淨額差異 NT$ "+fmtMoney(row.net_difference)+"，期初差異 NT$ "+fmtMoney(row.opening_balance_difference)+"，期末差異 NT$ "+fmtMoney(row.closing_balance_difference),"success");
+  status("snapshotStatus","快照已建立："+(row.status==="RECONCILED"?"已對平":"需檢查")+"；淨額差異 NT$ "+fmtMoney(row.net_difference)+"，期初差異 NT$ "+fmtMoney(row.opening_balance_difference)+"，期末差異 NT$ "+fmtMoney(row.closing_balance_difference),row.status==="RECONCILED"?"success":"error");
  }catch(err){status("snapshotStatus",err.message,"error");}finally{button.disabled=false;}
 });
 $("reportForm").addEventListener("submit",async e=>{
