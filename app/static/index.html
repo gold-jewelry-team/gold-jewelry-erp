@@ -1474,6 +1474,7 @@ button.secondary:disabled{opacity:.42}
 <div class="field"><label for="closingAdjustmentHistoryTo">結帳日迄日</label><input id="closingAdjustmentHistoryTo" type="date"></div>
 <div class="field"><label for="closingAdjustmentHistoryStatus">覆核狀態</label><select id="closingAdjustmentHistoryStatus"><option value="">全部狀態</option><option value="PENDING">待覆核</option><option value="APPROVED">已核准</option><option value="REJECTED">已退回</option></select></div>
 <div class="field"><label for="closingAdjustmentHistoryMethod">付款方式</label><select id="closingAdjustmentHistoryMethod"><option value="">全部方式</option><option value="CASH">現金</option><option value="CARD">刷卡</option><option value="MIXED">混合付款</option><option value="TRANSFER">轉帳</option><option value="OTHER">其他</option></select></div>
+<div class="field"><label for="closingAdjustmentHistoryMetric">更正欄位</label><select id="closingAdjustmentHistoryMetric"><option value="">全部欄位</option><option value="gross_sales_amount">銷售總額</option><option value="return_reversal_amount">退貨沖回</option><option value="collected_amount">實收金額</option><option value="refunded_amount">退款金額</option><option value="supplier_paid_amount">供應商付款</option><option value="supplier_payment_reversed_amount">供應商付款沖銷</option><option value="expenses_paid_amount">營業支出</option><option value="cash_drawer_in_amount">現金櫃流入</option><option value="cash_drawer_out_amount">現金櫃流出</option></select></div>
 <div class="field wide"><label for="closingAdjustmentHistoryQuery">關鍵字</label><input id="closingAdjustmentHistoryQuery" maxlength="120" placeholder="原因、參考單號、建立者、覆核者或覆核備註"></div>
 </div>
 <div class="actions"><button class="secondary" type="submit">查詢跨日期更正</button></div>
@@ -2881,7 +2882,7 @@ function closingAdjustmentMetricLabel(metric){
   const records=rows.map(row=>{
    const cents=closingAdjustmentCents(row.delta_amount);
    const signed=(cents>0n?"+":"")+closingAdjustmentMoney(cents);
-   return '<article class="item"><strong>'+escapeHtml(row.business_date)+' · '+escapeHtml(closingAdjustmentMetricLabel(row.target_metric))+' · '+escapeHtml(paymentMethodDisplayLabel(row.payment_method))+' · '+signed+' 元</strong><span class="pill">'+escapeHtml(statusLabel[row.status]||row.status)+'</span><span class="muted">建立者：'+escapeHtml(row.created_by_name)+' · '+escapeHtml(row.created_at?new Date(row.created_at).toLocaleString("zh-TW"):"—")+'</span><span class="muted">原因：'+escapeHtml(row.reason)+'</span>'+(row.reference_no?'<span class="muted">參考單號：'+escapeHtml(row.reference_no)+'</span>':'')+(row.reviewed_at?'<span class="muted">覆核者：'+escapeHtml(row.reviewed_by_name||"")+' · '+escapeHtml(new Date(row.reviewed_at).toLocaleString("zh-TW"))+'</span><span class="muted">覆核備註：'+escapeHtml(row.review_note||"")+'</span>':'')+'<span class="muted">結帳紀錄編號：'+escapeHtml(row.closing_id)+'</span></article>';
+   return '<article class="item"><strong>'+escapeHtml(row.business_date)+' · '+escapeHtml(closingAdjustmentMetricLabel(row.target_metric))+' · '+escapeHtml(paymentMethodDisplayLabel(row.payment_method))+' · '+signed+' 元</strong><span class="pill">'+escapeHtml(statusLabel[row.status]||row.status)+'</span><span class="muted">建立者：'+escapeHtml(row.created_by_name)+' · '+escapeHtml(row.created_at?new Date(row.created_at).toLocaleString("zh-TW"):"—")+'</span><span class="muted">原因：'+escapeHtml(row.reason)+'</span>'+(row.reference_no?'<span class="muted">參考單號：'+escapeHtml(row.reference_no)+'</span>':'')+(row.reviewed_at?'<span class="muted">覆核者：'+escapeHtml(row.reviewed_by_name||"")+' · '+escapeHtml(new Date(row.reviewed_at).toLocaleString("zh-TW"))+'</span><span class="muted">覆核備註：'+escapeHtml(row.review_note||"")+'</span>':'')+'<span class="muted">更正編號：'+escapeHtml(row.id)+'</span><span class="muted">結帳紀錄編號：'+escapeHtml(row.closing_id)+'</span>'+(row.reverses_adjustment_id?'<span class="muted">反向更正來源：'+escapeHtml(row.reverses_adjustment_id)+'</span>':'')+'</article>';
   }).join("");
   const start=page.total?page.offset+1:0;
   const end=Math.min(page.offset+page.limit,page.total);
@@ -2897,11 +2898,13 @@ function closingAdjustmentMetricLabel(metric){
   const toDate=$("closingAdjustmentHistoryTo").value;
   const status=$("closingAdjustmentHistoryStatus").value;
   const method=$("closingAdjustmentHistoryMethod").value;
+  const metric=$("closingAdjustmentHistoryMetric").value;
   const query=$("closingAdjustmentHistoryQuery").value.trim();
   if(fromDate)params.set("from_date",fromDate);
   if(toDate)params.set("to_date",toDate);
   if(status)params.set("status",status);
   if(method)params.set("payment_method",method);
+  if(metric)params.set("target_metric",metric);
   if(query)params.set("q",query);
   const url="/companies/"+companyId+"/sites/"+selectedSiteId+"/daily-closings/adjustment-history?"+params.toString();
   const button=$("closingAdjustmentHistoryForm").querySelector('button[type="submit"]');
