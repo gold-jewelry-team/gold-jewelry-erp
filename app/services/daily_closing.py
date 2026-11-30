@@ -121,7 +121,7 @@ def create_daily_closing(
     for reversal in supplier_reversals:
         original_payment = session.get(SupplierPayment, reversal.payment_id)
         if original_payment is None:
-            raise ValueError("供應商付款沖銷紀錄找不到原付款，無法正確分類付款方式。")
+            raise ValueError("供應商付款沖銷紀錄找不到原付款，無法核對原始付款關聯。")
         totals[reversal.payment_method]["supplier_payment_reversed_amount"] += reversal.total_amount
 
     expenses = list(session.scalars(select(OperatingExpense).where(
