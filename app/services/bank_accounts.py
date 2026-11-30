@@ -453,7 +453,8 @@ def list_unlinked_transfer_sources(
 ) -> list[dict]:
     """List only transfer sources whose module the caller is authorized to view."""
     allowed_types = source_types if source_types is not None else {
-        "PAYMENT_TRANSACTION", "SUPPLIER_PAYMENT", "OPERATING_EXPENSE"
+        "PAYMENT_TRANSACTION", "SUPPLIER_PAYMENT",
+        "SUPPLIER_PAYMENT_REVERSAL", "OPERATING_EXPENSE"
     }
     if not allowed_types:
         return []
