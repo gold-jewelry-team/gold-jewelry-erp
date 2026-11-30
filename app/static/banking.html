@@ -178,7 +178,7 @@ main{width:100%}
 <section class="panel">
  <h2>匯入銀行對帳單 CSV</h2>
  <p class="sub">選擇銀行提供的 CSV 檔。檔案須包含 transaction_date、description、amount、direction 欄位；日期格式 YYYY-MM-DD，方向使用 IN 或 OUT，金額最多兩位小數。</p>
- <div class="notice">支援欄位：transaction_date, description, amount, direction, reference_no。系統會依日期、摘要、金額、方向及參考編號偵測重複匯入；同一份 CSV 內內容相同的多筆交易會各自保留，不會直接刪掉。系統也會嘗試自動配對已有銀行流水。</div>
+ <div class="notice">支援欄位：transaction_date, description, amount, direction, reference_no。系統會依日期、摘要、金額、方向及銀行參考編號偵測重複匯入；同一份 CSV 內內容相同的多筆交易會各自保留。沒有參考編號的相似交易不會自動排除，會保留待人工核對。系統也會嘗試自動配對已有銀行流水。</div>
  <form id="importForm">
   <div class="grid">
    <div class="field"><label for="statementFile">銀行 CSV 檔案（最大 2 MB）</label><input id="statementFile" type="file" accept=".csv,text/csv" required></div>
