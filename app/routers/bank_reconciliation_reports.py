@@ -98,8 +98,12 @@ def export_report_csv(
     writer.writerow([])
     writer.writerow(["最新快照狀態", safe_csv_text(str(snap["status"])) if snap else "尚無快照"])
     if snap:
-        writer.writerow(["帳單與流水差異", snap["net_difference"]])
-        writer.writerow(["期初期末餘額差異", snap["balance_difference"]])
+        writer.writerow(["帳單與流水淨額差異", snap["net_difference"]])
+        writer.writerow(["對帳單期初期末變動差異", snap["balance_difference"]])
+        writer.writerow(["帳面期初餘額", snap["ledger_opening_balance"]])
+        writer.writerow(["帳面期末餘額", snap["ledger_closing_balance"]])
+        writer.writerow(["對帳單與帳面期初差異", snap["opening_balance_difference"]])
+        writer.writerow(["對帳單與帳面期末差異", snap["closing_balance_difference"]])
         writer.writerow(["未配對銀行流水", snap["unmatched_ledger_count"]])
     output.seek(0)
     filename = f"bank-reconciliation-{period_start.isoformat()}-{period_end.isoformat()}.csv"
