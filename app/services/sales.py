@@ -115,7 +115,7 @@ def _validate_customer_order_lines(order: CustomerOrder, sale_lines: list[SaleLi
             current_label = unit_labels.get(line.weight_unit_code, line.weight_unit_code)
             raise ValueError(
                 f"第 {index} 項客訂重量單位已由 {stored_label} 變更為 {current_label}；"
-                "請先修正客訂重量與舊金折抵重量，再建立正式銷售。"
+                "請先核對原客訂重量與舊金折抵的實際單位；若無法確認，請先依實際收付退還訂金並取消原客訂，再以目前單位重新報價。"
             )
 
 
@@ -205,7 +205,7 @@ def create_sale_draft(
                 current_label = unit_labels.get(product.weight_unit_code, product.weight_unit_code)
                 raise ValueError(
                     f"商品重量單位已由 {requested_label} 變更為 {current_label}；"
-                    "請重新載入商品後再加入銷售明細，避免沿用舊單位重量。"
+                    "請重新載入商品，並重新確認本次重量及舊金折抵重量，避免沿用舊單位數字。"
                 )
             location = session.get(StorageLocation, item.get("source_location_id"))
             if location is None or location.site_id != site_id or not location.is_active:
