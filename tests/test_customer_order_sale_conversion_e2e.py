@@ -131,6 +131,19 @@ def test_customer_order_converts_to_one_sale_without_duplicate_cash_or_stock():
             assert response.status_code == 200, response.text
             assert response.json()["status"] == status
 
+        sale_payload = {
+            "site_id": str(site_id),
+            "customer_order_id": str(order_id),
+            "sale_no": "SO-FROM-CO-001",
+            "payment_method": "MIXED",
+            "card_amount": "2000",
+            "note": "客訂 CO-SALE-001 正式交貨",
+            "lines": [{
+                "product_id": str(product_id),
+                "source_location_id": str(location_id),
+            }],
+        }
+
         # Legacy customer orders without a saved unit cannot safely inherit
         # the current product-master unit during a later conversion to sale.
         with TestSession() as db:
@@ -153,19 +166,6 @@ def test_customer_order_converts_to_one_sale_without_duplicate_cash_or_stock():
             restored_items[0]["weight_unit_code"] = "QIAN"
             legacy_order.items = restored_items
             db.commit()
-
-        sale_payload = {
-            "site_id": str(site_id),
-            "customer_order_id": str(order_id),
-            "sale_no": "SO-FROM-CO-001",
-            "payment_method": "MIXED",
-            "card_amount": "2000",
-            "note": "客訂 CO-SALE-001 正式交貨",
-            "lines": [{
-                "product_id": str(product_id),
-                "source_location_id": str(location_id),
-            }],
-        }
 
         # The customer order captured QIAN when it was quoted. If the product
         # master changes to GRAM before delivery, the old numeric weight and
