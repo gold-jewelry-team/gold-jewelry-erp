@@ -39,6 +39,7 @@ class PaymentTransaction(Base):
     sale_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("sales.id", ondelete="RESTRICT"), nullable=True)
     sale_return_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("sale_returns.id", ondelete="RESTRICT"), nullable=True)
     customer_order_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("customer_orders.id", ondelete="RESTRICT"), nullable=True)
+    post_close_entry_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("post_close_payment_entries.id", ondelete="RESTRICT"), nullable=True, unique=True)
     customer_order: Mapped["CustomerOrder | None"] = relationship(back_populates="payments")
     sale_return: Mapped["SaleReturn | None"] = relationship(back_populates="payments")
     direction: Mapped[str] = mapped_column(String(3), nullable=False)
