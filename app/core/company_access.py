@@ -259,6 +259,9 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
             "sales_returns.view",
             "customer_orders.view",
         })
+        # Approval appends a real PaymentTransaction, not only a status update.
+        if verb == "POST" and endpoint == "review":
+            required.add("payments.create")
 
     if root == "sites" and "operational-report" in tail:
         # Period reports combine sales, collections, refunds, supplier payments,
