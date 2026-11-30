@@ -359,3 +359,35 @@ def test_product_deactivation_is_visible_only_when_requested_and_can_be_reactiva
     )
     assert reactivated.status_code == 200, reactivated.text
     assert reactivated.json()["is_active"] is True
+
+
+
+def test_product_weight_unit_must_be_supported_by_pricing():
+    company_id = setup_company()
+    unsupported = client.post(
+        f"/companies/{company_id}/products",
+        json={
+            "product_code": "UNIT-INVALID-001",
+            "name": "不支援單位商品",
+            "gross_weight": "1.0000",
+            "net_weight": "1.0000",
+            "weight_unit_code": "TWD_PER_QIAN",
+        },
+    )
+    assert unsupported.status_code == 422
+
+    product = client.post(
+        f"/companies/{company_id}/products",
+        json={
+            "product_code": "UNIT-VALID-001",
+            "name": "單位驗證商品",
+            "weight_unit_code": "QIAN",
+        },
+    )
+    assert product.status_code == 201, product.text
+
+    invalid_update = client.patch(
+        f"/companies/{company_id}/products/{product.json()['id']}",
+        json={"weight_unit_code": "OUNCE"},
+    )
+    assert invalid_update.status_code == 422
