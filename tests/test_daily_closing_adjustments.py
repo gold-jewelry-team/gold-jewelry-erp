@@ -20,6 +20,7 @@ from app.services.daily_closing_adjustments import (
     create_daily_closing_adjustment,
     list_daily_closing_adjustments,
     review_daily_closing_adjustment,
+    search_daily_closing_adjustments,
 )
 
 
@@ -548,5 +549,112 @@ def test_adjustment_effective_at_cannot_be_later_than_original_closing_timestamp
             with pytest.raises(ValueError, match="不可晚於原結帳時間"):
                 create_daily_closing_adjustment(session, **payload)
             session.rollback()
+    finally:
+        engine.dispose()
+
+
+
+def test_adjustment_history_search_filters_by_day_and_paginates_with_audit_context():
+    engine, Session, ids = _context()
+    try:
+        payload_base = {
+            "company_id": ids["company_id"],
+            "site_id": ids["site_id"],
+        }
+        with Session() as session, bind_actor(_bind_admin("owner-history")):
+            first, _ = create_daily_closing_adjustment(
+                session,
+                **_payload(
+                    ids["closing_id"],
+                    **payload_base,
+                    reason="歷史查詢核對：銀行流水差額一",
+                    reference_no="BANK-HISTORY-001",
+                ),
+            )
+            first_id = first.id
+            second, _ = create_daily_closing_adjustment(
+                session,
+                **_payload(
+                    ids["closing_id"],
+                    **payload_base,
+                    delta_amount=Decimal("10.00"),
+                    reason="歷史查詢核對：銀行流水差額二",
+                    reference_no="BANK-HISTORY-002",
+                ),
+            )
+            second_id = second.id
+            session.commit()
+
+        with Session() as session:
+            first_page, total = search_daily_closing_adjustments(
+                session,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                from_date=date(2026, 11, 24),
+                to_date=date(2026, 11, 24),
+                status="PENDING",
+                payment_method="TRANSFER",
+                query="歷史查詢核對",
+                limit=1,
+                offset=0,
+            )
+            second_page, second_total = search_daily_closing_adjustments(
+                session,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                from_date=date(2026, 11, 24),
+                to_date=date(2026, 11, 24),
+                status="PENDING",
+                payment_method="TRANSFER",
+                query="歷史查詢核對",
+                limit=1,
+                offset=1,
+            )
+            assert total == second_total == 2
+            assert len(first_page) == len(second_page) == 1
+            assert first_page[0][1] == second_page[0][1] == date(2026, 11, 24)
+            assert {first_page[0][0].id, second_page[0][0].id} == {first_id, second_id}
+
+            no_match, no_match_total = search_daily_closing_adjustments(
+                session,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                from_date=date(2026, 11, 25),
+                status="PENDING",
+                limit=25,
+                offset=0,
+            )
+            assert no_match == []
+            assert no_match_total == 0
+    finally:
+        engine.dispose()
+
+
+def test_adjustment_history_rejects_invalid_filters_and_page_size():
+    engine, Session, ids = _context()
+    try:
+        with Session() as session:
+            with pytest.raises(ValueError, match="起始日期不可晚於結束日期"):
+                search_daily_closing_adjustments(
+                    session,
+                    company_id=ids["company_id"],
+                    site_id=ids["site_id"],
+                    from_date=date(2026, 11, 25),
+                    to_date=date(2026, 11, 24),
+                )
+            with pytest.raises(ValueError, match="更正狀態不正確"):
+                search_daily_closing_adjustments(
+                    session,
+                    company_id=ids["company_id"],
+                    site_id=ids["site_id"],
+                    status="CANCELLED",
+                )
+            with pytest.raises(ValueError, match="查詢筆數或頁面位置不正確"):
+                search_daily_closing_adjustments(
+                    session,
+                    company_id=ids["company_id"],
+                    site_id=ids["site_id"],
+                    limit=101,
+                )
     finally:
         engine.dispose()
