@@ -305,7 +305,7 @@ def test_post_close_customer_order_collection_uses_order_ledger_and_updates_orde
                 company_id=ids["company_id"],
                 site_id=ids["site_id"],
                 order_no="CO-POST-CLOSE-001",
-                status="COMPLETED",
+                status="READY",
                 customer_name="測試客人",
                 currency_code="TWD",
                 items=[{"name": "測試商品"}],
@@ -320,14 +320,13 @@ def test_post_close_customer_order_collection_uses_order_ledger_and_updates_orde
                 site_id=ids["site_id"],
                 customer_order_id=order.id,
                 sale_no="SO-CO-POST-CLOSE-001",
-                status="COMPLETED",
+                status="DRAFT",
                 payment_method="CASH",
                 currency_code="TWD",
                 subtotal=Decimal("1000.00"),
                 card_amount=Decimal("0.00"),
                 card_fee=Decimal("0.00"),
                 final_amount=Decimal("1000.00"),
-                completed_at=datetime(2026, 11, 24, 8, 0, tzinfo=timezone.utc),
             )
             db.add(sale)
             db.flush()
