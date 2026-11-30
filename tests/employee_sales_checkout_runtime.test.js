@@ -52,6 +52,8 @@ test("actual payment submission requires physical-payment confirmation and limit
   assert.match(html, /amount>remaining/);
   assert.match(html, /\/payments",\{\s*method:"POST"/);
   assert.match(html, /idempotency_key:idempotencyKey/);
+  assert.match(html, /reconcilePaymentIdempotencyKey\(currentSale\.id,payments\)/);
+  assert.match(html, /idempotency_key===saved\.key/);
   assert.match(html, /paymentSaved=true/);
   assert.match(html, /remaining<=0\|\|!\$\("confirmActualPayment"\)\.checked/);
   assert.match(html, /amount>methodRemaining/);
@@ -66,10 +68,11 @@ assert.notEqual(end, -1, "Payment helpers must end before payment rendering");
 const helperSource = "const paymentKeyMemory=new Map();\n" + html.slice(start, end);
 
 class MemoryStorage {
-  constructor({failReads=false,failWrites=false}={}) {
+  constructor({failReads=false,failWrites=false,failRemoves=false}={}) {
     this.values = new Map();
     this.failReads = failReads;
     this.failWrites = failWrites;
+    this.failRemoves = failRemoves;
   }
   getItem(key) {
     if(this.failReads) throw new Error("storage read blocked");
@@ -80,7 +83,7 @@ class MemoryStorage {
     this.values.set(key,String(value));
   }
   removeItem(key) {
-    if(this.failWrites) throw new Error("storage write blocked");
+    if(this.failWrites||this.failRemoves) throw new Error("storage remove blocked");
     this.values.delete(key);
   }
 }
@@ -131,4 +134,38 @@ test("payment submission verifies the idempotency key was durably stored before 
   assert.ok(first);
   assert.equal(JSON.parse(storage.getItem(context.paymentStorageKey("sale-3"))).key,first);
   assert.equal(context.getPaymentIdempotencyKey("sale-3",payload),first);
+});
+
+
+test("server-confirmed payment rows clear only the matching pending retry key", () => {
+  const {context,storage}=setup();
+  const payload={payment_method:"CASH",amount:"300.00",reference_no:"",note:null};
+  const key=context.getPaymentIdempotencyKey("sale-recovery",payload);
+  assert.equal(
+    context.reconcilePaymentIdempotencyKey("sale-recovery",[{idempotency_key:"another-key"}]),
+    false,
+  );
+  assert.ok(storage.getItem(context.paymentStorageKey("sale-recovery")));
+  assert.equal(
+    context.reconcilePaymentIdempotencyKey("sale-recovery",[{idempotency_key:key}]),
+    true,
+  );
+  assert.equal(storage.getItem(context.paymentStorageKey("sale-recovery")),null);
+  const next=context.getPaymentIdempotencyKey("sale-recovery",{...payload,amount:"200.00"});
+  assert.notEqual(next,key);
+});
+
+test("confirmed retry keys remain resolved when browser storage blocks deletion", () => {
+  const {context,storage}=setup(new MemoryStorage({failRemoves:true}));
+  const payload={payment_method:"TRANSFER",amount:"500.00",reference_no:"BANK-001",note:null};
+  const key=context.getPaymentIdempotencyKey("sale-tombstone",payload);
+  assert.equal(
+    context.reconcilePaymentIdempotencyKey("sale-tombstone",[{idempotency_key:key}]),
+    true,
+  );
+  const saved=JSON.parse(storage.getItem(context.paymentStorageKey("sale-tombstone")));
+  assert.equal(saved.key,key);
+  assert.equal(saved.resolved,true);
+  const next=context.getPaymentIdempotencyKey("sale-tombstone",{...payload,amount:"250.00"});
+  assert.notEqual(next,key);
 });
