@@ -163,11 +163,13 @@ def test_own_scope_filters_purchase_orders_to_the_authenticated_creator():
     setup_database()
     with TestingSessionLocal() as db:
         company = Company(code=f"C{uuid4().hex[:8]}", name="採購隔離測試銀樓", is_active=True)
-        site = Site(company=company, code="MAIN", name="總店")
-        supplier = Supplier(company_id=company.id, code="SUP-01", name="測試供應商", is_active=True)
         user_a = User(display_name="採購員A", email="buyer-a@example.com", is_active=True)
         user_b = User(display_name="採購員B", email="buyer-b@example.com", is_active=True)
-        db.add_all([company, site, supplier, user_a, user_b])
+        db.add_all([company, user_a, user_b])
+        db.flush()
+        site = Site(company_id=company.id, code="MAIN", name="總店")
+        supplier = Supplier(company_id=company.id, code="SUP-01", name="測試供應商", is_active=True)
+        db.add_all([site, supplier])
         db.commit()
         company_id, site_id, supplier_id = company.id, site.id, supplier.id
         user_a_id, user_b_id = user_a.id, user_b.id
