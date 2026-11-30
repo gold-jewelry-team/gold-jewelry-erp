@@ -1482,6 +1482,28 @@ button.secondary:disabled{opacity:.42}
 <div id="closingAdjustmentHistoryStatus" class="status" role="status"></div>
 <div id="closingAdjustmentHistoryList" aria-live="polite"><div class="empty">設定條件後查詢，預設顯示最新 25 筆。</div></div>
 </div>
+<div class="item" id="postClosePaymentWorkspace">
+ <h3>已結帳日實際收付款補登</h3>
+ <p class="sub">這裡補登的是實際發生的收款／退款，不是差額調整。送出後先保持待覆核；必須由另一位登入者核准，系統才會新增正式收付款流水。原始結帳快照不會被改寫，核准後會另外顯示補登後參考金額。</p>
+ <div id="postCloseReferenceTotals"></div>
+ <form id="postClosePaymentCreateForm">
+  <div class="grid">
+   <div class="field"><label for="postCloseSourceType">補登來源單據</label><select id="postCloseSourceType" required><option value="SALE">銷售單收款</option><option value="SALE_RETURN">退貨單收款／退款</option><option value="CUSTOMER_ORDER">客訂收款／訂金退款</option></select></div>
+   <div class="field" id="postCloseCustomerOrderActionField"><label for="postCloseCustomerOrderAction">客訂操作</label><select id="postCloseCustomerOrderAction"><option value="COLLECT">補登收款</option><option value="REFUND">補登訂金退款</option></select></div>
+   <div class="field wide" id="postCloseSaleField"><label for="postCloseSaleSelect">銷售單（限已完成）</label><select id="postCloseSaleSelect" required><option value="">載入銷售單中…</option></select></div>
+   <div class="field wide hidden" id="postCloseReturnField"><label for="postCloseReturnSelect">退貨單</label><select id="postCloseReturnSelect"><option value="">請先選擇原銷售單</option></select></div>
+   <div class="field wide hidden" id="postCloseOrderField"><label for="postCloseOrderSelect">客訂單</label><select id="postCloseOrderSelect"><option value="">載入客訂單中…</option></select></div>
+   <div class="field"><label for="postClosePaidAt">實際收付款時間（台灣時間）</label><input id="postClosePaidAt" type="datetime-local" step="60" required></div>
+   <div class="field"><label for="postClosePaymentMethod">實際付款方式</label><select id="postClosePaymentMethod" required><option value="CASH">現金</option><option value="CARD">刷卡</option><option value="TRANSFER">轉帳</option><option value="OTHER">其他</option></select></div>
+   <div class="field"><label for="postCloseAmount">實際收付款金額（TWD）</label><input id="postCloseAmount" type="number" min="0.01" step="0.01" required></div>
+   <div class="field"><label for="postCloseReference">收據／轉帳參考單號（選填）</label><input id="postCloseReference" maxlength="100"></div>
+   <div class="field wide"><label for="postCloseReason">補登原因與核對依據（必填）</label><textarea id="postCloseReason" rows="2" maxlength="500" required placeholder="例如：核對紙本收據，確認原營業日現金已收但漏登系統。"></textarea></div>
+  </div>
+  <button type="submit">送出補登申請，等待另一人覆核</button>
+ </form>
+ <div id="postClosePaymentStatus" class="status" role="status"></div>
+ <div id="postClosePaymentList" aria-live="polite"><div class="empty">請先選擇結帳紀錄</div></div>
+</div>
 </section>
 <section class="panel">
 <h2>新增商品分類</h2>
@@ -1664,6 +1686,9 @@ let dailyClosingsById=new Map();
 let selectedClosing=null;
 let closingAdjustmentIdempotencyKey=null;
 let closingAdjustmentRows=[];
+let postClosePaymentRows=[];
+let postCloseSales=[];
+let postCloseCustomerOrders=[];
 let closingAdjustmentHistoryOffset=0;
 let closingAdjustmentHistoryTotal=0;
 const closingAdjustmentHistoryPageSize=25;
