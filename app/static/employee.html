@@ -161,6 +161,15 @@
         if(hasAllView("supplier_payables.view")){
           features.push({label:"供應商帳款",view:"payables"});
         }
+        const checkoutPermissions=[
+          "company_settings.view","products.view","inventory.view","inventory.create",
+          "gold_prices.view","sales.view","sales.create","sales.update",
+          "payments.view","payments.create"
+        ];
+        if(checkoutPermissions.every(code=>hasAllView(code))){
+          features.push({label:"銷售結帳",view:"checkout"});
+        }
+
         if(features.length){
           card.append(node("div","feature-title","可使用功能"));
           const featureList=node("div","feature-list");
@@ -174,6 +183,8 @@
               link.href="/employee/payables?company_id="+encodeURIComponent(item.company_id);
             }else if(feature.view==="customer-orders"){
               link.href="/employee/customer-orders?company_id="+encodeURIComponent(item.company_id);
+            }else if(feature.view==="checkout"){
+              link.href="/employee/checkout?company_id="+encodeURIComponent(item.company_id);
             }else{
               link.href="/employee/catalog?company_id="+encodeURIComponent(item.company_id)+"&view="+feature.view;
             }
