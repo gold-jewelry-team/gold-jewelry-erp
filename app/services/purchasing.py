@@ -110,7 +110,7 @@ def update_purchase(
     for old_line in list(purchase.lines):
         session.delete(old_line)
     session.flush()
-    for item in normalized_lines:
+    for item in lines:
         session.add(PurchaseLine(purchase_id=purchase.id, **item))
     session.flush()
     return purchase
