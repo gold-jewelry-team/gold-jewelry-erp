@@ -445,8 +445,8 @@ def test_transfer_refund_is_linked_as_bank_outflow_without_cash_drawer_duplicati
             statement_root,
             json={
                 "csv_content": (
-                    "transaction_date,description,amount,direction,reference_no\\n"
-                    f"{statement_day},退貨匯款退款,25.00,OUT,CUST-REFUND-TR-001\\n"
+                    "transaction_date,description,amount,direction,reference_no\n"
+                    f"{statement_day},退貨匯款退款,25.00,OUT,CUST-REFUND-TR-001\n"
                 ),
                 "source_file_name": "return-refund.csv",
                 "imported_by_name": "測試管理者",
