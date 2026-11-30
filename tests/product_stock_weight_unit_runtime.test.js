@@ -36,3 +36,12 @@ test("purchase cart lines render localized weight units", () => {
   );
   assert.doesNotMatch(html, /escapeHtml\(line\.weight_unit_code\s*\|\|\s*""\)/);
 });
+
+
+test("stocktake drafts and API payloads preserve the weight-unit snapshot", () => {
+  assert.match(html, /expected_weight_unit_code:x\.expected_weight_unit_code/);
+  assert.match(html, /expected_weight_unit_code:line\.expected_weight_unit_code/);
+  assert.match(html, /expected_weight_unit_code:line\.expected_weight_unit_code\?\?null/);
+  assert.match(html, /line\.expected_weight_unit_code=String\(product\.weight_unit_code\|\|""\)/);
+  assert.match(html, /盤點暫存缺少重量單位快照/);
+});
