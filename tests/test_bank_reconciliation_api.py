@@ -62,3 +62,61 @@ def test_statement_csv_import_duplicate_detection_and_matching():
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+
+def test_identical_transactions_in_one_csv_are_preserved_and_reimported_by_occurrence():
+    engine=create_engine("sqlite+pysqlite:///:memory:",connect_args={"check_same_thread":False},poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    Session=sessionmaker(bind=engine,autoflush=False,autocommit=False)
+    with Session() as db:
+        company=Company(code="RECON-REPEATED",name="相同交易匯入測試銀樓")
+        db.add(company); db.flush()
+        account=BankAccount(company_id=company.id,bank_name="測試銀行",account_name="相同交易帳戶",
+            account_last4="2468",currency_code="TWD",opening_balance=Decimal("0.00"),
+            opening_balance_at=datetime(2026,11,1,tzinfo=timezone.utc))
+        db.add(account); db.commit()
+        company_id,account_id=company.id,account.id
+
+    def override():
+        session=Session()
+        try: yield session
+        finally: session.close()
+
+    app.dependency_overrides.clear()
+    app.dependency_overrides[bank_reconciliation.get_db]=override
+    try:
+        client=TestClient(app)
+        root=f"/companies/{company_id}/bank-accounts/{account_id}"
+        csv_text=(
+            "transaction_date,description,amount,direction\\n"
+            "2026-11-19,臨櫃存款,100.00,IN\\n"
+            "2026-11-19,臨櫃存款,100.00,IN\\n"
+        )
+
+        first=client.post(f"{root}/statement-imports",json={
+            "csv_content":csv_text,"source_file_name":"same-day.csv","imported_by_name":"店員甲"
+        })
+        assert first.status_code==201,first.text
+        first_lines=client.get(f"{root}/statement-imports/{first.json()['id']}/lines")
+        assert first_lines.status_code==200,first_lines.text
+        first_rows=first_lines.json()
+        assert len(first_rows)==2
+        assert [row["status"] for row in first_rows]==["UNMATCHED","UNMATCHED"]
+        assert all(row["duplicate_of_line_id"] is None for row in first_rows)
+
+        replay=client.post(f"{root}/statement-imports",json={
+            "csv_content":csv_text,"source_file_name":"same-day-reimport.csv","imported_by_name":"店員甲"
+        })
+        assert replay.status_code==201,replay.text
+        replay_lines=client.get(f"{root}/statement-imports/{replay.json()['id']}/lines")
+        assert replay_lines.status_code==200,replay_lines.text
+        replay_rows=replay_lines.json()
+        assert len(replay_rows)==2
+        assert [row["status"] for row in replay_rows]==["DUPLICATE","DUPLICATE"]
+        assert {
+            row["duplicate_of_line_id"] for row in replay_rows
+        }=={row["id"] for row in first_rows}
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
