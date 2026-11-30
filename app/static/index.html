@@ -3336,7 +3336,10 @@ async function loadSupplierPayments(){
    const billNo=supplierBillsById.get(a.bill_id)?.bill_no||"帳單";
    return escapeHtml(billNo)+" "+escapeHtml(a.amount)+"（已沖 "+escapeHtml(a.reversed_amount||"0.00")+"）";
   }).join("、");
-  return '<article class="item"><strong>'+escapeHtml(row.payment_no)+' · '+escapeHtml(paymentMethodDisplayLabel(row.payment_method))+'</strong><span class="pill">'+escapeHtml(statusDisplayLabel(row.status,stateLabels))+'</span><span class="muted">供應商：'+escapeHtml(suppliersById.get(row.supplier_id)?.name||"供應商")+' · 付款時間：'+escapeHtml(row.paid_at?new Date(row.paid_at).toLocaleString("zh-TW"):"")+'</span><span class="pill">付款總額：'+escapeHtml(row.total_amount)+' '+escapeHtml(row.currency_code)+'</span><span class="muted">已沖銷：'+escapeHtml(row.reversed_amount||"0.00")+' · 尚可沖銷：'+escapeHtml(row.reversible_amount||"0.00")+'</span><span class="muted">分攤：'+allocations+'</span>'+(row.reference_no?'<span class="muted">交易編號：'+escapeHtml(row.reference_no)+'</span>':'')+'<div class="actions">'+action+'</div></article>';
+  const reversals=(row.reversals||[]).map(item=>
+   escapeHtml(item.reversal_no)+" "+escapeHtml(item.total_amount)+"（實際退回："+escapeHtml(paymentMethodDisplayLabel(item.payment_method))+"）"
+  ).join("、");
+  return '<article class="item"><strong>'+escapeHtml(row.payment_no)+' · '+escapeHtml(paymentMethodDisplayLabel(row.payment_method))+'</strong><span class="pill">'+escapeHtml(statusDisplayLabel(row.status,stateLabels))+'</span><span class="muted">供應商：'+escapeHtml(suppliersById.get(row.supplier_id)?.name||"供應商")+' · 付款時間：'+escapeHtml(row.paid_at?new Date(row.paid_at).toLocaleString("zh-TW"):"")+'</span><span class="pill">付款總額：'+escapeHtml(row.total_amount)+' '+escapeHtml(row.currency_code)+'</span><span class="muted">已沖銷：'+escapeHtml(row.reversed_amount||"0.00")+' · 尚可沖銷：'+escapeHtml(row.reversible_amount||"0.00")+'</span><span class="muted">分攤：'+allocations+'</span>'+(reversals?'<span class="muted">退回紀錄：'+reversals+'</span>':'')+(row.reference_no?'<span class="muted">交易編號：'+escapeHtml(row.reference_no)+'</span>':'')+'<div class="actions">'+action+'</div></article>';
  }).join(""):'<div class="empty">尚無供應商付款紀錄</div>';
 }
 async function loadSupplierOfferings(){
