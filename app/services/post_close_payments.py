@@ -404,6 +404,8 @@ def create_post_close_payment_entry(
         source_id=source_id, payment_method=payment_method, amount=amount,
         paid_at=normalized_paid_at, requested_direction=requested_direction,
     )
+    if currency_code != closing.currency_code:
+        raise ValueError("來源單幣別與每日結帳幣別不同，暫不支援跨幣別補登。")
 
     entry = PostClosePaymentEntry(
         company_id=company_id,
