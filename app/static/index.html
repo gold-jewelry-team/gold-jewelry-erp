@@ -4788,7 +4788,7 @@ $("applyStocktake").addEventListener("click",async()=>{
   catch(refreshError){message("stocktakeStatus","盤點已入帳，但庫存清單刷新失敗："+refreshError.message,true);}
  }catch(error){
   const guidance=error.status===409
-   ?"盤點期間的庫存或商品淨重已改變，整批未入帳。請先確認是否有新交易，再按「重新讀取帳面庫存」更新快照並重新核對。"
+   ?"盤點期間的庫存、商品淨重或重量單位已改變，整批未入帳。請先確認是否有新交易，再按「重新讀取帳面庫存」更新快照並重新核對。"
    :"本次整批未完成，未確認入帳的項目仍保留在盤點草稿，可使用相同識別碼安全重試。";
   message("stocktakeStatus",guidance+" 原因："+error.message,true);
  }
