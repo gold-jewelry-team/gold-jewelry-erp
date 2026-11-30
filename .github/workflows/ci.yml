@@ -207,6 +207,7 @@ jobs:
               "bank_statement_imports",
               "bank_statement_lines",
               "bank_reconciliation_snapshots",
+              "daily_closing_adjustments",
               "permissions",
               "company_roles",
               "company_role_permissions",
