@@ -2727,6 +2727,7 @@ async function loadDailyClosings(){
 }
 async function openCashCount(closing){
  selectedClosing=closing;
+ closingAdjustmentRows=[];
  renderClosingSummary(closing);
  $("cashCountPanel").classList.remove("hidden");
  $("cashCountCreateForm").reset();
@@ -2843,6 +2844,8 @@ function closingAdjustmentMetricLabel(metric){
    const rows=await api(url);
    renderClosingAdjustments(rows);
   }catch(error){
+   closingAdjustmentRows=[];
+   $("closingAdjustmentReverseTarget").innerHTML='<option value="">一般差額更正</option>';
    $("closingAdjustmentList").innerHTML='<div class="empty">更正紀錄無法載入：'+escapeHtml(error.message)+'</div>';
    message("closingAdjustmentStatus",error.message,true);
   }
