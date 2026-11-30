@@ -255,6 +255,7 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
         # customer-order ledger. Require ALL scope for every source dependency.
         required.update({
             "daily_closing.view",
+            "payments.view",
             "sales.view",
             "sales_returns.view",
             "customer_orders.view",
