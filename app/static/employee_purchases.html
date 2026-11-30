@@ -710,6 +710,29 @@
         });
         card.append(lines);
         if(purchase.note)card.append(node("div","record-sub","採購備註："+purchase.note));
+        const actions=node("div","record-actions");
+        let hasAction=false;
+        if(purchase.status==="DRAFT"&&canEditPurchase){
+          const edit=node("button","gold-button","修改草稿");
+          edit.type="button";edit.addEventListener("click",()=>openPurchaseForm(purchase));
+          actions.append(edit);hasAction=true;
+        }
+        if(purchase.status==="DRAFT"&&canSubmitPurchase){
+          const submit=node("button","primary","送出採購單");
+          submit.type="button";submit.addEventListener("click",()=>submitPurchase(purchase));
+          actions.append(submit);hasAction=true;
+        }
+        if(["DRAFT","ORDERED"].includes(purchase.status)&&canCancelPurchase){
+          const cancel=node("button","danger-button","取消採購");
+          cancel.type="button";cancel.addEventListener("click",()=>cancelPurchase(purchase));
+          actions.append(cancel);hasAction=true;
+        }
+        if(hasAction)card.append(actions);
+        if(canReceivePurchase){
+          const receiveList=node("div","lines");
+          (purchase.lines||[]).forEach(line=>appendReceiveControls(receiveList,purchase,line));
+          if(receiveList.childElementCount)card.append(receiveList);
+        }
         list.append(card);
       });
       $("count").textContent="共 "+rows.length+" 筆採購單（最多顯示 100 筆）";
@@ -720,6 +743,25 @@
       box.append(node("strong","",value===null||value===undefined||value===""?"—":String(value)));
       return box;
     }
+    async function loadSites(){
+      const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sites");
+      sites=Array.isArray(rows)?rows:[];
+      setFormSites();
+      return sites;
+    }
+    async function loadPurchaseLocations(siteId){
+      if(locationsBySite.has(siteId))return locationsBySite.get(siteId);
+      try{
+        const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sites/"+
+          encodeURIComponent(siteId)+"/storage-locations");
+        const active=(Array.isArray(rows)?rows:[]).filter(item=>item.is_active!==false);
+        locationsBySite.set(siteId,active);
+        return active;
+      }catch(_error){
+        locationsBySite.set(siteId,[]);
+        return [];
+      }
+    }
     async function loadPurchases(){
       $("searchButton").disabled=true;
       $("list").replaceChildren(node("div","empty","正在載入採購紀錄…"));
@@ -728,7 +770,22 @@
         if($("purchaseStatus").value)query.set("status",$("purchaseStatus").value);
         const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases?"+query.toString());
         currentRows=Array.isArray(rows)?rows:[];
+        if(canReceivePurchase){
+          const siteIds=[...new Set(currentRows.map(item=>item.site_id).filter(Boolean))];
+          await Promise.all(siteIds.map(loadPurchaseLocations));
+        }
         render(applyLocalSearch(currentRows));
+        let pendingNo="";
+        try{pendingNo=sessionStorage.getItem("gold-erp-employee-pending-purchase:"+companyId)||"";}catch(_error){}
+        if(pendingNo){
+          const recovered=currentRows.find(item=>item.purchase_no===pendingNo);
+          if(recovered){
+            try{sessionStorage.removeItem("gold-erp-employee-pending-purchase:"+companyId);}catch(_error){}
+            setStatus("已重新查到上一筆送出的採購單："+pendingNo+"（"+statusInfo(recovered.status).label+"）。請從紀錄繼續後續作業。","warning");
+          }else{
+            setStatus("上一筆採購單 "+pendingNo+" 的送出結果尚未核實。請先用單號搜尋或重新整理紀錄，確認未建立前不要另建新單。","warning");
+          }
+        }
       }catch(error){
         $("list").replaceChildren(node("div","empty",error.message||"載入失敗。"));
         $("count").textContent="資料載入失敗";
@@ -781,10 +838,42 @@
         }
         canSuppliers=grantScope(membership,"suppliers.view")==="ALL";
         canProducts=grantScope(membership,"products.view")==="ALL";
+        const canViewSites=hasAllGrant(membership,"company_settings.view");
+        canCreatePurchase=hasCreateGrant(membership,"purchases.create")&&
+          canSuppliers&&canProducts&&canViewSites;
+        canEditPurchase=hasAllGrant(membership,"purchases.update")&&canSuppliers&&canProducts;
+        canSubmitPurchase=hasAllGrant(membership,"purchases.update");
+        canCancelPurchase=hasAllGrant(membership,"purchases.void");
+        canReceivePurchase=canSubmitPurchase&&hasAllGrant(membership,"inventory.create")&&canViewSites;
         $("workspace").hidden=false;
-        setStatus("已確認公司資格與採購查看權限。僅會在另有全公司供應商／商品查看授權時載入對應名稱；本頁不會新增採購或執行驗收。");
+        $("scopeHint").textContent=purchaseScope==="OWN"?"本人資料範圍：只顯示您建立的採購單。":"全公司資料範圍：可查看公司內所有採購單。";
+        $("operationHint").textContent=canReceivePurchase
+          ?"已開放採購草稿、送單與驗收入庫；每次驗收都會記錄實際儲位及數量。"
+          :canCreatePurchase
+            ?"可新增採購草稿；送單與驗收需另授予全公司範圍的修改及庫存新增權限。"
+            :"目前可查看採購紀錄；管理者可依職務另行開放建立、修改或驗收權限。";
+        $("openCreateButton").hidden=!canCreatePurchase;
         await loadOptionalMasters();
+        if(canCreatePurchase||canReceivePurchase){
+          try{await loadSites();}catch(error){
+            $("operationHint").textContent="無法載入營業據點或儲位；請確認公司設定查看權限。";
+            canCreatePurchase=false;canReceivePurchase=false;$("openCreateButton").hidden=true;
+          }
+        }else{
+          setFormSites();
+        }
+        setFormSuppliers();
+        if(!sites.length&&canCreatePurchase){
+          $("openCreateButton").disabled=true;
+          $("operationHint").textContent="公司目前沒有啟用中的營業據點，請管理者先設定。";
+        }
         await loadPurchases();
+        if(canCreatePurchase&&sites.length&&suppliersById.size&&productsById.size){
+          $("openCreateButton").disabled=false;
+        }else if(canCreatePurchase){
+          $("openCreateButton").disabled=true;
+          $("operationHint").textContent="新增採購需要已授權的供應商、商品及營業據點資料；請確認資料可用後再試。";
+        }
       }catch(error){
         setStatus(error.message||"目前無法確認登入與公司權限。","error");
       }
@@ -792,6 +881,12 @@
     $("searchButton").addEventListener("click",()=>render(applyLocalSearch(currentRows)));
     $("search").addEventListener("keydown",event=>{if(event.key==="Enter")render(applyLocalSearch(currentRows));});
     $("purchaseStatus").addEventListener("change",loadPurchases);
+    $("openCreateButton").addEventListener("click",()=>openPurchaseForm());
+    $("closePurchaseFormButton").addEventListener("click",closePurchaseForm);
+    $("cancelPurchaseFormButton").addEventListener("click",closePurchaseForm);
+    $("addPurchaseLineButton").addEventListener("click",()=>addPurchaseLine());
+    $("savePurchaseButton").addEventListener("click",savePurchaseDraft);
+    $("purchaseSite").addEventListener("change",()=>{});
     loadWorkspace();
   </script>
 </body>
