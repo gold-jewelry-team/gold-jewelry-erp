@@ -259,6 +259,7 @@ jobs:
               ("bank_reconciliation_snapshots", "fk_bank_reconciliation_account_company"),
               ("bank_reconciliation_snapshots", "fk_bank_reconciliation_import_scope"),
               ("daily_closing_adjustments", "fk_daily_closing_adjustments_closing_company_site"),
+              ("daily_closing_adjustments", "fk_daily_closing_adjustments_reversal_same_scope"),
           }
           missing_scope_fks = []
           for table, expected_name in expected_scope_fks:
@@ -326,7 +327,7 @@ jobs:
               for column in inspector.get_columns("daily_closing_adjustments")
           }
           assert {
-              "closing_id", "target_metric", "payment_method", "delta_amount",
+              "closing_id", "target_metric", "payment_method", "delta_amount", "reverses_adjustment_id",
               "effective_at", "reason", "status", "created_by_actor_type",
               "created_by_user_id", "created_by_admin_username",
               "reviewed_by_actor_type", "reviewed_by_user_id",
@@ -343,6 +344,7 @@ jobs:
               "ck_daily_closing_adjustments_payment_method",
               "ck_daily_closing_adjustments_drawer_cash_only",
               "ck_daily_closing_adjustments_nonzero_delta",
+              "ck_daily_closing_adjustments_not_self_reversing",
               "ck_daily_closing_adjustments_status",
               "ck_daily_closing_adjustments_creator_identity",
               "ck_daily_closing_adjustments_review_identity",
