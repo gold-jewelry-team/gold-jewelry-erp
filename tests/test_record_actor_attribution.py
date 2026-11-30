@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import uuid4
 
 from sqlalchemy import create_engine, select
@@ -163,7 +164,7 @@ def test_own_scope_filters_purchase_orders_to_the_authenticated_creator():
     with TestingSessionLocal() as db:
         company = Company(code=f"C{uuid4().hex[:8]}", name="採購隔離測試銀樓", is_active=True)
         site = Site(company=company, code="MAIN", name="總店")
-        supplier = Supplier(company=company, code="SUP-01", name="測試供應商", is_active=True)
+        supplier = Supplier(company_id=company.id, code="SUP-01", name="測試供應商", is_active=True)
         user_a = User(display_name="採購員A", email="buyer-a@example.com", is_active=True)
         user_b = User(display_name="採購員B", email="buyer-b@example.com", is_active=True)
         db.add_all([company, site, supplier, user_a, user_b])
@@ -183,7 +184,7 @@ def test_own_scope_filters_purchase_orders_to_the_authenticated_creator():
                     site_id=site_id,
                     supplier_id=supplier_id,
                     purchase_no=purchase_no,
-                    order_date=__import__("datetime").date(2026, 11, 30),
+                    order_date=date(2026, 11, 30),
                     status="DRAFT",
                     currency_code="TWD",
                 )
