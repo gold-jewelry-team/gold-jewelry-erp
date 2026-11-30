@@ -1439,7 +1439,7 @@ button.secondary:disabled{opacity:.42}
 <div id="cashCountStatus" class="status" role="status"></div>
 <div class="item" id="closingAdjustmentWorkspace">
 <h3>結帳後更正紀錄</h3>
-<p class="sub">原結帳快照永遠保留不變。更正必須由另一位登入者覆核；只有「已核准」項目會列入調整後參考金額。這是帳務補充紀錄，不會偽造實際收付款、變動銀行餘額或改動庫存。</p>
+<p class="sub">原結帳快照永遠保留不變。更正必須由另一位登入者覆核；只有「已核准」項目會列入調整後參考金額；核准後不可改寫，若核准內容有誤，請另立反向差額更正。這是帳務補充紀錄，不會偽造實際收付款、變動銀行餘額或改動庫存。負差額會減少原結帳金額，正差額會增加原結帳金額。付款分類請依原結帳欄位口徑選擇：銷售／退貨使用原銷售付款分類，實收／退款使用實際收付方式。</p>
 <form id="closingAdjustmentCreateForm">
 <div class="grid">
 <div class="field"><label for="closingAdjustmentMetric">要調整的結帳欄位</label><select id="closingAdjustmentMetric" required>
