@@ -528,3 +528,25 @@ def test_reversal_must_link_to_an_approved_adjustment_with_exact_opposite_delta(
             assert second_reversal.delta_amount == Decimal("-25.00")
     finally:
         engine.dispose()
+
+
+def test_adjustment_effective_at_cannot_be_later_than_original_closing_timestamp():
+    engine, Session, ids = _context()
+    try:
+        with Session() as session:
+            closing = session.get(DailyClosing, ids["closing_id"])
+            closing.closed_at = datetime(2026, 11, 24, 8, 0, tzinfo=timezone.utc)
+            session.commit()
+
+        payload = _payload(
+            ids["closing_id"],
+            company_id=ids["company_id"],
+            site_id=ids["site_id"],
+            effective_at=datetime(2026, 11, 24, 9, 0, tzinfo=timezone.utc),
+        )
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            with pytest.raises(ValueError, match="不可晚於原結帳時間"):
+                create_daily_closing_adjustment(session, **payload)
+            session.rollback()
+    finally:
+        engine.dispose()
