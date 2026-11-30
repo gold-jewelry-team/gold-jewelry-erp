@@ -66,9 +66,30 @@ class DailyClosingAdjustment(Base):
             name="fk_daily_closing_adjustments_closing_company_site",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["reverses_adjustment_id", "company_id", "site_id", "closing_id"],
+            ["daily_closing_adjustments.id", "daily_closing_adjustments.company_id", "daily_closing_adjustments.site_id", "daily_closing_adjustments.closing_id"],
+            name="fk_daily_closing_adjustments_reversal_same_scope",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "reverses_adjustment_id IS NULL OR reverses_adjustment_id <> id",
+            name="ck_daily_closing_adjustments_not_self_reversing",
+        ),
+        UniqueConstraint(
+            "id", "company_id", "site_id", "closing_id",
+            name="uq_daily_closing_adjustments_id_company_site_closing",
+        ),
         UniqueConstraint(
             "closing_id", "idempotency_key",
             name="uq_daily_closing_adjustments_closing_idempotency",
+        ),
+        Index(
+            "uq_daily_closing_adjustments_active_reversal_target",
+            "reverses_adjustment_id",
+            unique=True,
+            postgresql_where=text("reverses_adjustment_id IS NOT NULL AND status IN ('PENDING', 'APPROVED')"),
+            sqlite_where=text("reverses_adjustment_id IS NOT NULL AND status IN ('PENDING', 'APPROVED')"),
         ),
         Index(
             "ix_daily_closing_adjustments_company_site_closing_created",
@@ -97,6 +118,7 @@ class DailyClosingAdjustment(Base):
     reference_no: Mapped[str | None] = mapped_column(String(100), nullable=True)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     idempotency_key: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    reverses_adjustment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
 
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="PENDING", server_default="PENDING")
     created_by_actor_type: Mapped[str] = mapped_column(String(10), nullable=False)
