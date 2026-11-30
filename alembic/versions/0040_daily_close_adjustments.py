@@ -17,6 +17,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    op.create_unique_constraint(
+        "uq_daily_closings_id_company_site",
+        "daily_closings",
+        ["id", "company_id", "site_id"],
+    )
     op.create_table(
         "daily_closing_adjustments",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -85,7 +90,12 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["site_id"], ["sites.id"], ondelete="RESTRICT"),
-        sa.ForeignKeyConstraint(["closing_id"], ["daily_closings.id"], ondelete="RESTRICT"),
+        sa.ForeignKeyConstraint(
+            ["closing_id", "company_id", "site_id"],
+            ["daily_closings.id", "daily_closings.company_id", "daily_closings.site_id"],
+            name="fk_daily_closing_adjustments_closing_company_site",
+            ondelete="RESTRICT",
+        ),
         sa.ForeignKeyConstraint(["created_by_user_id"], ["users.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["reviewed_by_user_id"], ["users.id"], ondelete="RESTRICT"),
         sa.PrimaryKeyConstraint("id"),
@@ -116,3 +126,8 @@ def downgrade() -> None:
         table_name="daily_closing_adjustments",
     )
     op.drop_table("daily_closing_adjustments")
+    op.drop_constraint(
+        "uq_daily_closings_id_company_site",
+        "daily_closings",
+        type_="unique",
+    )
