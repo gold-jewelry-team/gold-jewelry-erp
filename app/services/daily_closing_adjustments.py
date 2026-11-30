@@ -1,10 +1,10 @@
 """Append-only post-close accounting adjustments and independent approval."""
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.actor_context import current_actor
@@ -334,3 +334,77 @@ def list_daily_closing_adjustments(
         DailyClosingAdjustment.site_id == site_id,
         DailyClosingAdjustment.closing_id == closing_id,
     ).order_by(DailyClosingAdjustment.created_at, DailyClosingAdjustment.id)).all())
+
+
+
+def search_daily_closing_adjustments(
+    session: Session,
+    *,
+    company_id: UUID,
+    site_id: UUID,
+    from_date: date | None = None,
+    to_date: date | None = None,
+    status: str | None = None,
+    target_metric: str | None = None,
+    payment_method: str | None = None,
+    query: str | None = None,
+    limit: int = 25,
+    offset: int = 0,
+) -> tuple[list[tuple[DailyClosingAdjustment, date]], int]:
+    """Search one site's post-close correction audit history across closing dates."""
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise ValueError("起始日期不可晚於結束日期。")
+    if status is not None and status not in {"PENDING", "APPROVED", "REJECTED"}:
+        raise ValueError("更正狀態不正確。")
+    if target_metric is not None and target_metric not in ADJUSTMENT_METRICS:
+        raise ValueError("更正欄位不正確。")
+    if payment_method is not None and payment_method not in PAYMENT_METHODS:
+        raise ValueError("付款方式不正確。")
+    if not 1 <= limit <= 100 or offset < 0:
+        raise ValueError("查詢筆數或頁面位置不正確。")
+
+    filters = [
+        DailyClosingAdjustment.company_id == company_id,
+        DailyClosingAdjustment.site_id == site_id,
+    ]
+    if from_date is not None:
+        filters.append(DailyClosing.business_date >= from_date)
+    if to_date is not None:
+        filters.append(DailyClosing.business_date <= to_date)
+    if status is not None:
+        filters.append(DailyClosingAdjustment.status == status)
+    if target_metric is not None:
+        filters.append(DailyClosingAdjustment.target_metric == target_metric)
+    if payment_method is not None:
+        filters.append(DailyClosingAdjustment.payment_method == payment_method)
+
+    normalized_query = (query or "").strip()
+    if normalized_query:
+        pattern = f"%{normalized_query}%"
+        filters.append(or_(
+            DailyClosingAdjustment.reason.ilike(pattern),
+            DailyClosingAdjustment.reference_no.ilike(pattern),
+            DailyClosingAdjustment.created_by_name.ilike(pattern),
+            DailyClosingAdjustment.reviewed_by_name.ilike(pattern),
+            DailyClosingAdjustment.review_note.ilike(pattern),
+        ))
+
+    join_condition = DailyClosing.id == DailyClosingAdjustment.closing_id
+    total = int(session.scalar(
+        select(func.count(DailyClosingAdjustment.id))
+        .join(DailyClosing, join_condition)
+        .where(*filters)
+    ) or 0)
+    rows = list(session.execute(
+        select(DailyClosingAdjustment, DailyClosing.business_date)
+        .join(DailyClosing, join_condition)
+        .where(*filters)
+        .order_by(
+            DailyClosing.business_date.desc(),
+            DailyClosingAdjustment.created_at.desc(),
+            DailyClosingAdjustment.id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+    ).all())
+    return rows, total
