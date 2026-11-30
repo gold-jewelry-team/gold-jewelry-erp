@@ -116,7 +116,7 @@
           <strong id="displayName">載入中…</strong>
           <div class="muted" id="companyCode"></div>
         </div>
-        <div class="muted">唯讀查詢，不會建立採購單或執行驗收</div>
+        <div class="muted">依授權開放採購草稿、送單與到貨驗收</div>
       </div>
       <div id="status" class="notice" role="status" aria-live="polite" style="margin-top:12px">正在確認登入與授權…</div>
     </section>
@@ -526,7 +526,10 @@
     function readPendingReceipt(purchaseId,lineId){
       try{
         const saved=JSON.parse(localStorage.getItem(receiptStorageKey(purchaseId,lineId))||"null");
-        return saved&&saved.key&&saved.resolved!==true?saved:null;
+        if(!saved||!saved.key||saved.resolved===true||!saved.fingerprint)return null;
+        const payload=JSON.parse(saved.fingerprint);
+        if(!payload||typeof payload.location_id!=="string"||typeof payload.received_quantity!=="string")return null;
+        return saved;
       }catch(_error){return null;}
     }
     function getReceiptIdempotencyKey(purchaseId,lineId,payload){
