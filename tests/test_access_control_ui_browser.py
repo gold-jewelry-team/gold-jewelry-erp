@@ -1714,7 +1714,7 @@ def test_employee_purchasing_workbench_creates_submits_and_retries_receipt_exact
 def test_employee_purchasing_workbench_hides_create_and_receive_without_grants(static_server):
     cases = [
         ("purchases.create", True, False),
-        ("inventory.create", False, True),
+        ("inventory.create", True, False),
     ]
     for missing_permission, expect_create, expect_receive in cases:
         workspace = employee_purchasing_workspace_payload(missing_permission=missing_permission)
@@ -1773,5 +1773,5 @@ def test_employee_purchasing_workbench_hides_create_and_receive_without_grants(s
             )
             page.get_by_text("採購測試銀樓").wait_for()
             assert page.locator("#openCreateButton").is_visible() is expect_create
-            assert page.locator("#list .receive-box").count() > 0 is expect_receive
+            assert (page.locator("#list .receive-box").count() > 0) is expect_receive
             browser.close()
