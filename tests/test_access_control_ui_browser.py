@@ -1271,6 +1271,34 @@ def test_employee_home_shows_checkout_only_with_all_required_grants(static_serve
             browser.close()
 
 
+def test_employee_sales_checkout_does_not_call_company_apis_without_all_grants(static_server):
+    workspace = employee_checkout_workspace_payload(missing_permission="inventory.create")
+    requests = []
+
+    def unexpected_company_api(route):
+        requests.append(route.request.url)
+        raise AssertionError("Checkout must not request company data without all required permissions.")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", lambda route: json_response(route, workspace))
+        page.route("**/companies/company-checkout/**", unexpected_company_api)
+        page.goto(
+            f"{static_server}/employee_checkout.html?company_id=company-checkout",
+            wait_until="domcontentloaded",
+        )
+
+        page.get_by_text("結帳測試銀樓").wait_for()
+        page.get_by_text("全公司範圍").wait_for()
+        assert page.locator("#workspace").is_hidden()
+        assert requests == []
+        assert not page_errors, page_errors
+        browser.close()
+
+
 def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_actual_payment(static_server):
     workspace = employee_checkout_workspace_payload()
     requests = []
