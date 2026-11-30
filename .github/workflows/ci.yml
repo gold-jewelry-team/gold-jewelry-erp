@@ -51,6 +51,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Run access-control UI browser tests
         run: pytest -q tests/test_access_control_ui_browser.py
+      - name: Run employee supplier payable workbench browser tests
+        run: pytest -q tests/test_employee_payables_workbench_browser.py
       - name: Check inline browser JavaScript syntax
         run: |
           python - <<'PY'
