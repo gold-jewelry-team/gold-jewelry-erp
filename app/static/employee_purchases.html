@@ -844,7 +844,7 @@
         const canViewSites=hasAllGrant(membership,"company_settings.view");
         canCreatePurchase=hasCreateGrant(membership,"purchases.create")&&
           canSuppliers&&canProducts&&canViewSites;
-        canEditPurchase=hasAllGrant(membership,"purchases.update")&&canSuppliers&&canProducts;
+        canEditPurchase=hasAllGrant(membership,"purchases.update")&&canSuppliers&&canProducts&&canViewSites;
         canSubmitPurchase=hasAllGrant(membership,"purchases.update");
         canCancelPurchase=hasAllGrant(membership,"purchases.void");
         canReceivePurchase=canSubmitPurchase&&hasAllGrant(membership,"inventory.create")&&canViewSites;
@@ -857,7 +857,7 @@
             :"目前可查看採購紀錄；管理者可依職務另行開放建立、修改或驗收權限。";
         $("openCreateButton").hidden=!canCreatePurchase;
         await loadOptionalMasters();
-        if(canCreatePurchase||canReceivePurchase){
+        if(canCreatePurchase||canEditPurchase||canReceivePurchase){
           try{await loadSites();}catch(error){
             $("operationHint").textContent="無法載入營業據點或儲位；請確認公司設定查看權限。";
             canCreatePurchase=false;canReceivePurchase=false;$("openCreateButton").hidden=true;
