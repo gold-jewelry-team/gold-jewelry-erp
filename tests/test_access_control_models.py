@@ -119,3 +119,19 @@ def test_post_close_adjustments_do_not_require_unrelated_daily_summary_permissio
     assert additional_permissions_for_request(
         base + f"/adjustments/{adjustment_id}/review", "POST"
     ) == []
+
+
+
+def test_daily_closing_adjustments_enforce_single_active_scoped_reversal():
+    table = Base.metadata.tables["daily_closing_adjustments"]
+    assert "reverses_adjustment_id" in table.c
+    assert "fk_daily_closing_adjustments_reversal_same_scope" in {
+        constraint.name for constraint in table.foreign_key_constraints
+    }
+    assert "uq_daily_closing_adjustments_id_company_site_closing" in _unique_names(table)
+    assert "uq_daily_closing_adjustments_active_reversal_target" in {
+        index.name for index in table.indexes
+    }
+    assert "ck_daily_closing_adjustments_not_self_reversing" in {
+        constraint.name for constraint in table.constraints
+    }
