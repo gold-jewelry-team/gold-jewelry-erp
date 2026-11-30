@@ -163,7 +163,7 @@
         </div>
         <div><label for="saleNote" style="margin-top:10px">銷售備註（選填）</label><textarea id="saleNote" maxlength="500" placeholder="例如：客人指定包裝、特殊約定"></textarea></div>
         <div class="actions"><button id="createDraftButton" type="button" disabled>建立銷售草稿並試算</button></div>
-        <p class="fine-print">建立草稿不會扣庫存；系統會保存商品、重量、金價與計價規則快照。單件商品不可重複加入同一張銷售單。</p>
+        <p class="fine-print">建立草稿不會扣庫存；系統會保存商品、重量、金價與計價規則快照。每加入一件會形成一筆明細，且不可超過所選櫃位的現有件數。</p>
       </section>
 
       <section id="draftPane" hidden>
@@ -443,7 +443,7 @@
       const list=$("cartList");
       list.replaceChildren();
       $("cartCount").textContent="（"+cart.length+" 件）";
-      $("site").disabled=cart.length>0;
+      $("site").disabled=cart.length>0||Boolean(currentSale&&currentSale.status==="DRAFT");
       if(!cart.length){
         list.append(node("div","empty","尚未選擇商品。"));
         $("createDraftButton").disabled=true;
@@ -730,6 +730,7 @@
       currentSale=null;payments=[];cart=[];products=[];
       try{sessionStorage.removeItem("gold-erp-employee-active-sale:"+companyId);}catch(_error){}
       $("saleNo").value=generateSaleNo();
+      $("createDraftButton").textContent="建立銷售草稿並試算";
       $("saleNote").value="";
       $("productSearch").value="";
       $("cardAmount").value="";
