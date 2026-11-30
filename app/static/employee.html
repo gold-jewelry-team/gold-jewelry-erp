@@ -161,12 +161,16 @@
         if(hasAllView("supplier_payables.view")){
           features.push({label:"供應商帳款",view:"payables"});
         }
+        const checkoutHasAllGrant=code=>{
+          const grant=grants.get(code);
+          return Boolean(grant&&grant.is_allowed===true&&grant.data_scope==="ALL");
+        };
         const checkoutPermissions=[
           "company_settings.view","products.view","inventory.view","inventory.create",
           "gold_prices.view","sales.view","sales.create","sales.update",
           "payments.view","payments.create","payments.update"
         ];
-        if(checkoutPermissions.every(code=>hasAllView(code))){
+        if(checkoutPermissions.every(checkoutHasAllGrant)){
           features.push({label:"銷售結帳",view:"checkout"});
         }
 
