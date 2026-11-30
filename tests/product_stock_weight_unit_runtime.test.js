@@ -70,3 +70,12 @@ test("sale and customer-order draft editing displays the saved weight unit", () 
     /const orderSnapshotProduct=\{\.\.\.product,weight_unit_code:item\.weight_unit_code\|\|product\.weight_unit_code\}/
   );
 });
+
+
+test("product editor converts gross and net weights when the unit changes", () => {
+  assert.match(html, /dataset\.previousUnit=product\.weight_unit_code/);
+  assert.match(html, /const factor=previousGrams\/nextGrams/);
+  assert.match(html, /editGrossWeight"\)\.value=\(gross\*factor\)\.toFixed\(4\)/);
+  assert.match(html, /editNetWeight"\)\.value=\(net\*factor\)\.toFixed\(4\)/);
+  assert.match(html, /總重與淨重已同步換算至小數四位/);
+});
