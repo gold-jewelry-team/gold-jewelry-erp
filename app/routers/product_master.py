@@ -242,6 +242,15 @@ def update_product(
     if product is None:
         raise HTTPException(status_code=404, detail="找不到指定商品。")
     changes = payload.model_dump(exclude_unset=True)
+    if (
+        changes.get("weight_unit_code") is not None
+        and changes["weight_unit_code"] != product.weight_unit_code
+        and not {"gross_weight", "net_weight"}.issubset(changes)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="變更重量單位時，必須同時提交換算後的總重與淨重，避免只改單位造成重量錯算。",
+        )
     if "product_code" in changes and changes["product_code"] is not None:
         sequence = db.scalar(
             select(ProductCodeSequence)
