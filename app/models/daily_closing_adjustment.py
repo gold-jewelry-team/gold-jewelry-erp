@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
-    CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Uuid,
+    CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, String, Uuid,
     UniqueConstraint, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -60,6 +60,12 @@ class DailyClosingAdjustment(Base):
             "AND reviewed_by_admin_username IS NULL)))",
             name="ck_daily_closing_adjustments_review_identity",
         ),
+        ForeignKeyConstraint(
+            ["closing_id", "company_id", "site_id"],
+            ["daily_closings.id", "daily_closings.company_id", "daily_closings.site_id"],
+            name="fk_daily_closing_adjustments_closing_company_site",
+            ondelete="RESTRICT",
+        ),
         UniqueConstraint(
             "closing_id", "idempotency_key",
             name="uq_daily_closing_adjustments_closing_idempotency",
@@ -82,7 +88,7 @@ class DailyClosingAdjustment(Base):
         Uuid(as_uuid=True), ForeignKey("sites.id", ondelete="RESTRICT"), nullable=False
     )
     closing_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("daily_closings.id", ondelete="RESTRICT"), nullable=False
+        Uuid(as_uuid=True), nullable=False
     )
     target_metric: Mapped[str] = mapped_column(String(40), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(12), nullable=False)
