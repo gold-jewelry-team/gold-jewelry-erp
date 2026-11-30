@@ -1011,10 +1011,10 @@ def test_employee_payables_bills_and_payments_respect_separate_permissions(stati
         page.get_by_role("heading", name="B20261125-001").wait_for()
         page.locator("#billsList").get_by_text("永豐金料行").wait_for()
         page.locator("span.badge.partial").wait_for(state="visible")
-        page.get_by_text("未付餘額").wait_for()
+        page.get_by_text("未付餘額", exact=True).wait_for()
         page.get_by_text("帳單測試備註").wait_for()
 
-        page.get_by_role("button", name="供應商付款").click()
+        page.get_by_role("button", name="付款紀錄").click()
         page.get_by_role("heading", name="SP20261125-001").wait_for()
         page.get_by_text("轉帳").wait_for()
         page.get_by_text("帳單 B20261125-001").wait_for()
