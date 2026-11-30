@@ -85,6 +85,28 @@ def test_partial_collections_refunds_and_daily_cash_flow_summary():
     engine, TestSession, ids, now = _payment_context()
     company_id, site_id, sale_id, _, return_id, customer_owes_id = ids
     try:
+        # A mixed tender has a fixed tender plan: NT$400 cash plus
+        # NT$600 card principal and NT$30 card fee.
+        db = TestSession()
+        sale = db.get(Sale, sale_id)
+        sale.payment_method = "MIXED"
+        sale.subtotal = Decimal("1000.00")
+        sale.card_amount = Decimal("600.00")
+        sale.card_fee = Decimal("30.00")
+        sale.final_amount = Decimal("1030.00")
+        cash_only_sale = Sale(
+            company_id=company_id, site_id=site_id,
+            sale_no="PAY-SALE-CASH-ONLY",
+            status="COMPLETED", payment_method="CASH", currency_code="TWD",
+            subtotal=Decimal("100.00"), card_amount=Decimal("0.00"),
+            card_fee=Decimal("0.00"), final_amount=Decimal("100.00"),
+            completed_at=now,
+        )
+        db.add(cash_only_sale)
+        db.commit()
+        cash_only_sale_id = cash_only_sale.id
+        db.close()
+
         client = TestClient(app)
         base = f"/companies/{company_id}"
         first = client.post(f"{base}/sales/{sale_id}/payments", json={
@@ -95,7 +117,7 @@ def test_partial_collections_refunds_and_daily_cash_flow_summary():
         assert first.json()["direction"] == "IN"
 
         second = client.post(f"{base}/sales/{sale_id}/payments", json={
-            "payment_method": "CARD", "amount": "600.00",
+            "payment_method": "CARD", "amount": "630.00",
             "reference_no": "CARD-001",
         })
         assert second.status_code == 201, second.text
@@ -103,6 +125,12 @@ def test_partial_collections_refunds_and_daily_cash_flow_summary():
             "payment_method": "CASH", "amount": "0.01",
         })
         assert overpay.status_code == 422
+
+        wrong_tender = client.post(f"{base}/sales/{cash_only_sale_id}/payments", json={
+            "payment_method": "CARD", "amount": "100.00",
+        })
+        assert wrong_tender.status_code == 422
+        assert "已設定為現金" in wrong_tender.json()["detail"]
 
         refund1 = client.post(f"{base}/sales/returns/{return_id}/payments", json={
             "payment_method": "TRANSFER", "amount": "200.00",
@@ -145,14 +173,14 @@ def test_partial_collections_refunds_and_daily_cash_flow_summary():
         )
         assert close.status_code == 201, close.text
         result = close.json()
-        assert result["collected_amount"] == "1050.00"
+        assert result["collected_amount"] == "1080.00"
         assert result["refunded_amount"] == "450.00"
-        assert result["net_cash_flow"] == "600.00"
+        assert result["net_cash_flow"] == "630.00"
 
         summaries = {item["payment_method"]: item for item in result["payment_summaries"]}
         assert summaries["CASH"]["collected_amount"] == "450.00"
         assert summaries["CASH"]["refunded_amount"] == "100.00"
-        assert summaries["CARD"]["collected_amount"] == "600.00"
+        assert summaries["CARD"]["collected_amount"] == "630.00"
         assert summaries["TRANSFER"]["refunded_amount"] == "350.00"
 
         check = TestSession()
