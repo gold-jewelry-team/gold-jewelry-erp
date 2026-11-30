@@ -35,6 +35,7 @@ def upgrade() -> None:
         sa.Column("reference_no", sa.String(length=100), nullable=True),
         sa.Column("reason", sa.String(length=500), nullable=False),
         sa.Column("idempotency_key", sa.Uuid(), nullable=True),
+        sa.Column("reverses_adjustment_id", sa.Uuid(), nullable=True),
         sa.Column("status", sa.String(length=10), server_default="PENDING", nullable=False),
         sa.Column("created_by_actor_type", sa.String(length=10), nullable=False),
         sa.Column("created_by_user_id", sa.Uuid(), nullable=True),
@@ -64,6 +65,10 @@ def upgrade() -> None:
             name="ck_daily_closing_adjustments_drawer_cash_only",
         ),
         sa.CheckConstraint("delta_amount <> 0", name="ck_daily_closing_adjustments_nonzero_delta"),
+        sa.CheckConstraint(
+            "reverses_adjustment_id IS NULL OR reverses_adjustment_id <> id",
+            name="ck_daily_closing_adjustments_not_self_reversing",
+        ),
         sa.CheckConstraint(
             "status IN ('PENDING', 'APPROVED', 'REJECTED')",
             name="ck_daily_closing_adjustments_status",
@@ -98,10 +103,36 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(["created_by_user_id"], ["users.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["reviewed_by_user_id"], ["users.id"], ondelete="RESTRICT"),
+        sa.ForeignKeyConstraint(
+            ["reverses_adjustment_id", "company_id", "site_id", "closing_id"],
+            ["daily_closing_adjustments.id", "daily_closing_adjustments.company_id", "daily_closing_adjustments.site_id", "daily_closing_adjustments.closing_id"],
+            name="fk_daily_closing_adjustments_reversal_same_scope",
+            ondelete="RESTRICT",
+        ),
         sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint(
+            "id", "company_id", "site_id", "closing_id",
+            name="uq_daily_closing_adjustments_id_company_site_closing",
+        ),
+        sa.UniqueConstraint(
+            "reverses_adjustment_id",
+            name="uq_daily_closing_adjustments_reversal_target",
+        ),
         sa.UniqueConstraint(
             "closing_id", "idempotency_key",
             name="uq_daily_closing_adjustments_closing_idempotency",
+        ),
+    )
+    op.create_index(
+        "uq_daily_closing_adjustments_active_reversal_target",
+        "daily_closing_adjustments",
+        ["reverses_adjustment_id"],
+        unique=True,
+        postgresql_where=sa.text(
+            "reverses_adjustment_id IS NOT NULL AND status IN ('PENDING', 'APPROVED')"
+        ),
+        sqlite_where=sa.text(
+            "reverses_adjustment_id IS NOT NULL AND status IN ('PENDING', 'APPROVED')"
         ),
     )
     op.create_index(
@@ -117,6 +148,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index(
+        "uq_daily_closing_adjustments_active_reversal_target",
+        table_name="daily_closing_adjustments",
+    )
     op.drop_index(
         "ix_daily_closing_adjustments_closing_status",
         table_name="daily_closing_adjustments",
