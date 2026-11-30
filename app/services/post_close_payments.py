@@ -165,8 +165,8 @@ def _lock_source(
             raise ValueError("來源銷售單不存在、非本據點，或尚未完成。")
         if sale.customer_order_id is not None:
             raise ValueError("此銷售單屬於客訂；請選擇原客訂單補登，避免同一筆款項重複入帳。")
-        if sale.completed_at is None or _utc(paid_at) < _utc(sale.completed_at):
-            raise ValueError("實際收付款時間不可早於原銷售完成時間。")
+        if sale.completed_at is None:
+            raise ValueError("此銷售單缺少完成時間，無法安全補登。")
         if sale.final_amount == ZERO:
             raise ValueError("此銷售單金額為零，無需補登收付款。")
         direction = "IN" if sale.final_amount > ZERO else "OUT"
@@ -202,8 +202,8 @@ def _lock_source(
             raise ValueError("原銷售單或退貨單不存在、非本據點，或銷售尚未完成。")
         if returned.currency_code != sale.currency_code:
             raise ValueError("退貨單與原銷售單幣別不一致，請先核對原始資料。")
-        if _utc(paid_at) < _utc(returned.created_at):
-            raise ValueError("實際收付款時間不可早於原退貨單建立時間。")
+        # The historical payment may precede the time the return was entered;
+        # its authoritative accounting date is bounded by the immutable closing.
         obligation = returned.settlement_reversal_amount
         if obligation == ZERO:
             raise ValueError("此退貨單結算金額為零，無需補登收付款。")
@@ -237,8 +237,8 @@ def _lock_source(
         ).with_for_update()).scalar_one_or_none()
         if order is None or order.status in {"COMPLETED", "CANCELLED"}:
             raise ValueError("已完成、已取消或不屬於此據點的客訂單不可補登收付款。")
-        if _utc(paid_at) < _utc(order.created_at):
-            raise ValueError("實際收付款時間不可早於原客訂單建立時間。")
+        # The payment event can predate a delayed customer-order data entry;
+        # the closing date and closed_at are the authoritative time boundaries.
         linked_sale = session.execute(select(Sale).where(
             Sale.customer_order_id == order.id,
             Sale.company_id == company_id,
