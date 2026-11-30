@@ -70,6 +70,7 @@ class StocktakeAdjustmentItem(BaseModel):
     expected_quantity: Decimal = Field(ge=0, max_digits=18, decimal_places=3)
     actual_quantity: Decimal = Field(ge=0, max_digits=18, decimal_places=3)
     expected_net_weight: Decimal = Field(ge=0, max_digits=18, decimal_places=4)
+    expected_weight_unit_code: str = Field(min_length=1, max_length=20)
     idempotency_key: UUID
     note: str | None = Field(default=None, max_length=500)
 
