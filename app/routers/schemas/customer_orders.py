@@ -36,6 +36,7 @@ class CustomerOrderPaymentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     customer_order_id: UUID
+    post_close_entry_id: UUID | None
     direction: str
     amount: Decimal
     payment_method: str
@@ -70,6 +71,8 @@ class CustomerOrderSaleLineRead(BaseModel):
 
 class CustomerOrderSaleReturnPaymentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    post_close_entry_id: UUID | None
     direction: str
     amount: Decimal
     payment_method: str
