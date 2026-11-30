@@ -122,7 +122,8 @@ def _context():
         reversal = SupplierPaymentReversal(
             company_id=company.id, site_id=site.id, supplier_id=supplier.id,
             payment_id=partial_payment.id, reversal_no="AGING-REV-1",
-            total_amount=Decimal("100.00"), currency_code="TWD",
+            total_amount=Decimal("100.00"), payment_method=partial_payment.payment_method,
+            currency_code="TWD",
             reversed_at=datetime(2026, 11, 22, tzinfo=timezone.utc),
             reason="部分退回",
         )
