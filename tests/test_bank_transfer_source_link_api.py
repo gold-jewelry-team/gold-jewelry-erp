@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -20,7 +21,7 @@ from app.models.sale_return import SaleReturn
 from app.models.site import Site
 from app.models.supplier import Supplier
 from app.models.supplier_payable import SupplierPayment
-from app.routers import bank_accounts
+from app.routers import bank_accounts, bank_reconciliation
 
 
 def _context():
@@ -427,6 +428,41 @@ def test_transfer_refund_is_linked_as_bank_outflow_without_cash_drawer_duplicati
         refreshed = client.get(f"{base}/pending-transfers")
         assert refreshed.status_code == 200, refreshed.text
         assert all(row["source_id"] != str(refund_id) for row in refreshed.json())
+
+        # Import the real bank statement row and verify the OUT refund is
+        # automatically matched to the exact bank transaction just created.
+        def override_reconciliation_db():
+            session = TestSession()
+            try:
+                yield session
+            finally:
+                session.close()
+
+        app.dependency_overrides[bank_reconciliation.get_db] = override_reconciliation_db
+        statement_day = now.astimezone(ZoneInfo("Asia/Taipei")).date().isoformat()
+        statement_root = f"{base}/{account_id}/statement-imports"
+        imported = client.post(
+            statement_root,
+            json={
+                "csv_content": (
+                    "transaction_date,description,amount,direction,reference_no\\n"
+                    f"{statement_day},退貨匯款退款,25.00,OUT,CUST-REFUND-TR-001\\n"
+                ),
+                "source_file_name": "return-refund.csv",
+                "imported_by_name": "測試管理者",
+            },
+        )
+        assert imported.status_code == 201, imported.text
+        statement_lines = client.get(
+            f"{statement_root}/{imported.json()['id']}/lines"
+        )
+        assert statement_lines.status_code == 200, statement_lines.text
+        assert len(statement_lines.json()) == 1
+        matched_line = statement_lines.json()[0]
+        assert matched_line["status"] == "MATCHED"
+        assert matched_line["direction"] == "OUT"
+        assert matched_line["amount"] == "25.00"
+        assert matched_line["matched_bank_transaction_id"] == bank_row["id"]
 
         accounts = client.get(base)
         assert accounts.status_code == 200, accounts.text
