@@ -11,7 +11,7 @@ from app import models  # noqa: F401
 from app.core.actor_context import ActorContext, bind_actor
 from app.db.base import Base
 from app.models.company import Company
-from app.models.daily_closing import DailyClosing
+from app.models.daily_closing import DailyClosing, DailyClosingPaymentSummary
 from app.models.daily_closing_adjustment import DailyClosingAdjustment
 from app.models.site import Site
 from app.models.user_identity import User
@@ -50,6 +50,11 @@ def _context():
         )
         session.add(closing)
         session.flush()
+        session.add(DailyClosingPaymentSummary(
+            closing_id=closing.id,
+            payment_method="TRANSFER",
+            collected_amount=Decimal("100.00"),
+        ))
         creator = User(display_name="建立者甲", email="creator@example.test")
         reviewer = User(display_name="覆核者乙", email="reviewer@example.test")
         session.add_all([creator, reviewer])
@@ -286,5 +291,25 @@ def test_adjustment_cannot_be_attached_to_another_company_or_site():
             with pytest.raises(ValueError, match="找不到指定"):
                 create_daily_closing_adjustment(session, **payload)
             session.rollback()
+    finally:
+        engine.dispose()
+
+
+
+def test_nonnegative_metric_adjustment_cannot_exceed_original_amount():
+    engine, Session, ids = _context()
+    try:
+        payload = _payload(
+            ids["closing_id"],
+            company_id=ids["company_id"],
+            site_id=ids["site_id"],
+            delta_amount=Decimal("-125.00"),
+        )
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            with pytest.raises(ValueError, match="低於零"):
+                create_daily_closing_adjustment(session, **payload)
+            session.rollback()
+        with Session() as session:
+            assert session.query(DailyClosingAdjustment).count() == 0
     finally:
         engine.dispose()
