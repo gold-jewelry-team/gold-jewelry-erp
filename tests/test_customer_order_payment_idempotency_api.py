@@ -173,3 +173,79 @@ def test_customer_order_payment_retry_key_cannot_be_reused_for_different_payment
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_customer_order_create_retry_remains_valid_after_initial_deposit_was_partially_refunded():
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    with TestSession() as db:
+        company = Company(code="ORDER-CREATE-REFUND", name="客訂建立退款重送測試")
+        db.add(company)
+        db.flush()
+        site = Site(company_id=company.id, code="MAIN", name="總店")
+        db.add(site)
+        db.commit()
+        company_id, site_id = company.id, site.id
+
+    def override_db():
+        session = TestSession()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides.clear()
+    app.dependency_overrides[customer_orders.get_db] = override_db
+    try:
+        client = TestClient(app)
+        key = str(uuid4())
+        payload = {
+            "site_id": str(site_id),
+            "order_no": "CO-CREATE-REFUND-001",
+            "customer_name": "建立後部分退款客戶",
+            "items": [{"product_name": "黃金戒指", "weight": 1.0}],
+            "total_amount": "1000.00",
+            "initial_deposit": "200.00",
+            "payment_method": "CASH",
+            "idempotency_key": key,
+        }
+        created = client.post(f"/companies/{company_id}/customer-orders", json=payload)
+        assert created.status_code == 201, created.text
+        order_id = created.json()["id"]
+
+        refunded = client.post(
+            f"/companies/{company_id}/customer-orders/{order_id}/refunds",
+            json={
+                "amount": "150.00",
+                "payment_method": "CASH",
+                "idempotency_key": str(uuid4()),
+            },
+        )
+        assert refunded.status_code == 200, refunded.text
+        assert refunded.json()["deposit_amount"] == "50.00"
+
+        replay = client.post(f"/companies/{company_id}/customer-orders", json=payload)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["id"] == order_id
+        assert replay.json()["deposit_amount"] == "50.00"
+
+        with TestSession() as db:
+            order_count = db.scalar(select(func.count()).select_from(CustomerOrder))
+            transactions = list(db.scalars(select(PaymentTransaction).where(
+                PaymentTransaction.customer_order_id == UUID(order_id)
+            )).all())
+            assert order_count == 1
+            assert len(transactions) == 2
+            assert sum(
+                (row.amount if row.direction == "IN" else -row.amount for row in transactions),
+                Decimal("0"),
+            ) == Decimal("50.00")
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
