@@ -9,7 +9,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.actor_context import current_actor
@@ -153,7 +153,7 @@ def _validate_sale_tender(session: Session, sale: Sale, method: str, amount: Dec
 
 def _lock_source(
     session: Session, *, company_id: UUID, site_id: UUID, source_type: str,
-    source_id: UUID, payment_method: str, amount: Decimal, paid_at: datetime,
+    source_id: UUID, payment_method: str, amount: Decimal,
     requested_direction: str | None,
 ) -> tuple[str, str, dict]:
     """Lock the source in the same order for proposal and approval, then recheck its balance."""
@@ -402,7 +402,7 @@ def create_post_close_payment_entry(
     direction, currency_code, source = _lock_source(
         session, company_id=company_id, site_id=site_id, source_type=source_type,
         source_id=source_id, payment_method=payment_method, amount=amount,
-        paid_at=normalized_paid_at, requested_direction=requested_direction,
+        requested_direction=requested_direction,
     )
     if currency_code != closing.currency_code:
         raise ValueError("來源單幣別與每日結帳幣別不同，暫不支援跨幣別補登。")
@@ -453,7 +453,7 @@ def review_post_close_payment_entry(
     if entry_scope is None:
         raise ValueError("找不到指定的補登申請。")
 
-    # Closing -> source -> entry locks are always acquired in this order.
+    # Lock order during review is closing -> entry -> source; keep this sequence stable.
     closing, normalized_paid_at = _validate_common(
         session, company_id=company_id, site_id=site_id, closing_id=entry_scope.closing_id,
         # Values read back from SQLite may be naive even though the column is
@@ -487,7 +487,7 @@ def review_post_close_payment_entry(
             session, company_id=company_id, site_id=site_id,
             source_type=row.source_type, source_id=source_id,
             payment_method=row.payment_method, amount=row.amount,
-            paid_at=normalized_paid_at, requested_direction=requested_direction,
+            requested_direction=requested_direction,
         )
         if direction != row.direction or currency_code != row.currency_code:
             raise ValueError("核准時來源單據的收付款方向或幣別已改變，請退回並重新核對。")
