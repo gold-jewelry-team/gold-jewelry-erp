@@ -57,3 +57,21 @@ def test_membership_supports_multiple_roles_without_duplicate_assignment():
     assert "uq_company_membership_roles_membership_role" in _unique_names(table)
     assert table.c.membership_id.foreign_keys
     assert table.c.role_id.foreign_keys
+
+
+
+def test_daily_closing_adjustments_table_has_immutable_review_audit_fields():
+    table = Base.metadata.tables["daily_closing_adjustments"]
+    assert {
+        "ck_daily_closing_adjustments_target_metric",
+        "ck_daily_closing_adjustments_payment_method",
+        "ck_daily_closing_adjustments_drawer_cash_only",
+        "ck_daily_closing_adjustments_nonzero_delta",
+        "ck_daily_closing_adjustments_status",
+        "ck_daily_closing_adjustments_creator_identity",
+        "ck_daily_closing_adjustments_review_identity",
+    }.issubset({constraint.name for constraint in table.constraints})
+    assert "uq_daily_closing_adjustments_closing_idempotency" in _unique_names(table)
+    assert table.c.closing_id.foreign_keys
+    assert table.c.created_by_user_id.foreign_keys
+    assert table.c.reviewed_by_user_id.foreign_keys
