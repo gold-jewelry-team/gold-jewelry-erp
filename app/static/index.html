@@ -1456,6 +1456,7 @@ button.secondary:disabled{opacity:.42}
 <div class="field"><label for="closingAdjustmentMethod">付款方式</label><select id="closingAdjustmentMethod" required>
 <option value="CASH">現金</option><option value="CARD">刷卡</option><option value="TRANSFER">轉帳</option><option value="OTHER">其他</option><option value="MIXED">混合付款</option>
 </select></div>
+<div class="field wide"><label for="closingAdjustmentReverseTarget">反向更正原紀錄（選填）</label><select id="closingAdjustmentReverseTarget"><option value="">一般差額更正</option></select><span class="muted">選取已核准更正後，系統會帶入相同欄位與付款分類，以及完全相反的差額。</span></div>
 <div class="field"><label for="closingAdjustmentDelta">調整差額（可正可負，TWD）</label><input id="closingAdjustmentDelta" type="number" step="0.01" required placeholder="例如 -120 或 120"></div>
 <div class="field"><label for="closingAdjustmentEffectiveAt">原結帳日有效時間（台灣時間）</label><input id="closingAdjustmentEffectiveAt" type="datetime-local" step="60" required></div>
 <div class="field wide"><label for="closingAdjustmentReason">更正原因（必填）</label><textarea id="closingAdjustmentReason" rows="2" maxlength="500" required placeholder="說明原紀錄錯誤原因、核對結果及更正依據"></textarea></div>
@@ -1647,6 +1648,7 @@ const goldPriceSourceLabels={MANUAL:"手動",IMPORT:"匯入",SYSTEM:"系統"};
 let dailyClosingsById=new Map();
 let selectedClosing=null;
 let closingAdjustmentIdempotencyKey=null;
+let closingAdjustmentRows=[];
 let saleCartLines=[];
 let currentSaleCustomerOrderId=null;
 let currentSale=null;
@@ -2736,6 +2738,9 @@ async function openCashCount(closing){
  $("cashCountStatus").textContent="";
  $("cashCountPanel").scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
  closingAdjustmentIdempotencyKey=null;
+ $("closingAdjustmentMetric").disabled=false;
+ $("closingAdjustmentMethod").disabled=false;
+ $("closingAdjustmentReverseTarget").value="";
  $("closingAdjustmentCreateForm").reset();
  $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
  $("closingAdjustmentStatus").textContent="";
@@ -2789,6 +2794,7 @@ function closingAdjustmentMetricLabel(metric){
   return (negative?"-":"")+whole+"."+fraction;
  }
  function renderClosingAdjustments(rows){
+  closingAdjustmentRows=rows;
   const box=$("closingAdjustmentList");
   if(!selectedClosing){box.innerHTML='<div class="empty">請先選擇結帳紀錄</div>';return;}
   const approved=rows.filter(row=>row.status==="APPROVED");
@@ -2805,6 +2811,21 @@ function closingAdjustmentMetricLabel(metric){
    const signed=(delta>0n?"+":"")+closingAdjustmentMoney(delta);
    return '<article class="item"><strong>'+escapeHtml(closingAdjustmentMetricLabel(metric))+' · '+escapeHtml(paymentMethodDisplayLabel(method))+'</strong><span class="muted">原結帳：'+closingAdjustmentMoney(base)+' 元</span><span class="muted">已核准調整：'+escapeHtml(signed)+' 元</span><strong>調整後參考金額：'+closingAdjustmentMoney(adjusted)+' 元</strong></article>';
   }).join("");
+  const reverseSelect=$("closingAdjustmentReverseTarget");
+  if(reverseSelect){
+   const selectedReverseId=reverseSelect.value;
+   const activeReverseTargets=new Set(rows
+    .filter(row=>row.status==="PENDING"||row.status==="APPROVED")
+    .map(row=>row.reverses_adjustment_id)
+    .filter(Boolean));
+   const eligibleReversals=rows.filter(row=>
+    row.status==="APPROVED"&&!activeReverseTargets.has(row.id)
+   );
+   reverseSelect.innerHTML='<option value="">一般差額更正</option>'+eligibleReversals.map(row=>
+    '<option value="'+escapeHtml(row.id)+'">'+escapeHtml(closingAdjustmentMetricLabel(row.target_metric))+' · '+escapeHtml(row.delta_amount)+' 元 · '+escapeHtml(row.created_by_name)+' · '+escapeHtml(row.reason)+'</option>'
+   ).join("");
+   if(eligibleReversals.some(row=>row.id===selectedReverseId))reverseSelect.value=selectedReverseId;
+  }
   const statusLabel={PENDING:"待獨立覆核",APPROVED:"已核准",REJECTED:"已退回"};
   const records=rows.map(row=>{
    const signed=(closingAdjustmentCents(row.delta_amount)>0n?"+":"")+escapeHtml(row.delta_amount);
@@ -4804,7 +4825,8 @@ $("closingAdjustmentCreateForm").addEventListener("submit",async event=>{
   effective_at:effectiveAt.toISOString(),
   reason:$("closingAdjustmentReason").value.trim(),
   reference_no:$("closingAdjustmentReference").value.trim()||null,
-  idempotency_key:(closingAdjustmentIdempotencyKey||(closingAdjustmentIdempotencyKey=crypto.randomUUID()))
+  idempotency_key:(closingAdjustmentIdempotencyKey||(closingAdjustmentIdempotencyKey=crypto.randomUUID())),
+  reverses_adjustment_id:$("closingAdjustmentReverseTarget").value||null
  };
  const button=$("closingAdjustmentCreateForm").querySelector('button[type="submit"]');
  button.disabled=true;
@@ -4812,12 +4834,34 @@ $("closingAdjustmentCreateForm").addEventListener("submit",async event=>{
  try{
   const row=await api(base,{method:"POST",body:JSON.stringify(payload)});
   closingAdjustmentIdempotencyKey=null;
+  $("closingAdjustmentMetric").disabled=false;
+  $("closingAdjustmentMethod").disabled=false;
+  $("closingAdjustmentReverseTarget").value="";
   $("closingAdjustmentCreateForm").reset();
   $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
   message("closingAdjustmentStatus",row.status==="PENDING"?"更正已送出，等待另一位登入者覆核。":"更正紀錄已存在，未重複建立。");
   await loadClosingAdjustments();
  }catch(error){message("closingAdjustmentStatus",error.message,true);}
  finally{button.disabled=false;}
+});
+$("closingAdjustmentReverseTarget").addEventListener("change",()=>{
+ const original=closingAdjustmentRows.find(row=>row.id===$("closingAdjustmentReverseTarget").value);
+ const metric=$("closingAdjustmentMetric"),method=$("closingAdjustmentMethod"),delta=$("closingAdjustmentDelta");
+ if(!original){
+  metric.disabled=false;method.disabled=false;
+  updateClosingAdjustmentMethodOptions();
+  return;
+ }
+ metric.value=original.target_metric;
+ method.value=original.payment_method;
+ metric.disabled=true;method.disabled=true;
+ const originalDelta=String(original.delta_amount);
+ delta.value=originalDelta.startsWith("-")?originalDelta.slice(1):"-"+originalDelta;
+ if(!$("closingAdjustmentReason").value.trim()){
+  $("closingAdjustmentReason").value="反向更正紀錄 "+original.id+"；請補充此次反向原因與核對依據。";
+ }
+ $("closingAdjustmentStatus").textContent="已帶入原更正的反向差額；送出後仍需另一位登入者覆核。";
+ updateClosingAdjustmentMethodOptions();
 });
 $("closingAdjustmentCreateForm").addEventListener("input",()=>{closingAdjustmentIdempotencyKey=null;});
 $("closingAdjustmentCreateForm").addEventListener("change",()=>{closingAdjustmentIdempotencyKey=null;});
