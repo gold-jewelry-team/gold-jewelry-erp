@@ -50,11 +50,18 @@ def _context():
         )
         session.add(closing)
         session.flush()
-        session.add(DailyClosingPaymentSummary(
-            closing_id=closing.id,
-            payment_method="TRANSFER",
-            collected_amount=Decimal("100.00"),
-        ))
+        session.add_all([
+            DailyClosingPaymentSummary(
+                closing_id=closing.id,
+                payment_method="TRANSFER",
+                collected_amount=Decimal("100.00"),
+            ),
+            DailyClosingPaymentSummary(
+                closing_id=closing.id,
+                payment_method="OTHER",
+                gross_sales_amount=Decimal("-150.00"),
+            ),
+        ])
         creator = User(display_name="建立者甲", email="creator@example.test")
         reviewer = User(display_name="覆核者乙", email="reviewer@example.test")
         session.add_all([creator, reviewer])
@@ -378,5 +385,26 @@ def test_approvals_serialize_and_recheck_combined_pending_negative_adjustments()
             second = session.get(DailyClosingAdjustment, adjustment_ids[1])
             assert second.status == "PENDING"
             assert session.query(DailyClosingAdjustment).count() == 2
+    finally:
+        engine.dispose()
+
+
+def test_negative_gross_sales_snapshot_can_be_corrected_without_forcing_it_to_zero():
+    engine, Session, ids = _context()
+    try:
+        payload = _payload(
+            ids["closing_id"],
+            company_id=ids["company_id"],
+            site_id=ids["site_id"],
+            target_metric="gross_sales_amount",
+            payment_method="OTHER",
+            delta_amount=Decimal("25.00"),
+        )
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            row, created = create_daily_closing_adjustment(session, **payload)
+            session.commit()
+            assert created is True
+            assert row.delta_amount == Decimal("25.00")
+            assert row.status == "PENDING"
     finally:
         engine.dispose()
