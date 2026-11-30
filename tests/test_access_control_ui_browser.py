@@ -1344,6 +1344,9 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
                 "old_gold_weight": line.get("old_gold_weight", "0"),
                 "final_amount": "1000.00",
             })
+        card_amount = int(payload.get("card_amount") or 0)
+        card_fee = round(card_amount * 0.05)
+        final_amount = 2000 + card_fee
         return {
             "id": "sale-checkout-1",
             "company_id": "company-checkout",
@@ -1354,9 +1357,9 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
             "payment_method": payload["payment_method"],
             "currency_code": "TWD",
             "subtotal": "2000.00",
-            "card_amount": "0.00",
-            "card_fee": "0.00",
-            "final_amount": "2000.00",
+            "card_amount": f"{card_amount:.2f}",
+            "card_fee": f"{card_fee:.2f}",
+            "final_amount": f"{final_amount:.2f}",
             "completed_at": "2026-11-30T06:00:00+00:00" if status == "COMPLETED" else None,
             "voided_at": None,
             "note": payload.get("note"),
@@ -1444,10 +1447,14 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
         assert page.locator("#cartList .cart-item").count() == 2
         assert "（2 件）" == page.locator("#cartCount").inner_text()
 
+        page.locator("#paymentMethod").select_option("MIXED")
+        page.locator("#cardAmount").fill("500")
         page.get_by_role("button", name="建立銷售草稿並試算").click()
         page.locator("#draftPane").wait_for(state="visible")
         assert page.get_by_text("NT$ 2,000").count() >= 1
         assert len(created_payloads) == 1
+        assert created_payloads[0]["payment_method"] == "MIXED"
+        assert created_payloads[0]["card_amount"] == "500"
         assert len(created_payloads[0]["lines"]) == 2
         assert all(line["product_id"] == product["id"] for line in created_payloads[0]["lines"])
         assert all(line["source_location_id"] == "location-checkout" for line in created_payloads[0]["lines"])
@@ -1459,14 +1466,28 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
         assert any(method == "POST" and url.endswith("/complete") for method, url in requests)
         assert page.locator("#recordPaymentButton").is_disabled()
 
+        assert page.locator("#actualPaymentMethod").input_value() == "CASH"
+        page.locator("#actualPaymentAmount").fill("1000.00")
         page.locator("#confirmActualPayment").check()
         page.get_by_role("button", name="確認實際收付款並登記").click()
         page.get_by_text("實際收款").wait_for()
-        assert any(method == "POST" and url.endswith("/payments") for method, url in requests)
         assert len(payment_rows) == 1
-        assert payment_rows[0]["amount"] == "2000.00"
-        assert len(payment_payloads) == 1
+        assert payment_payloads[0]["payment_method"] == "CASH"
+        assert payment_payloads[0]["amount"] == "1000.00"
+
+        # The mixed-sale cash balance is capped at the remaining cash principal;
+        # the card balance separately includes the 5% fee.
+        assert page.locator("#actualPaymentAmount").input_value() == "500.00"
+        page.locator("#actualPaymentMethod").select_option("CARD")
+        assert page.locator("#actualPaymentAmount").input_value() == "525.00"
+        page.locator("#confirmActualPayment").check()
+        page.get_by_role("button", name="確認實際收付款並登記").click()
+        assert len(payment_rows) == 2
+        assert len(payment_payloads) == 2
         assert payment_payloads[0]["idempotency_key"]
-        assert payment_payloads[0]["amount"] == "2000.00"
+        assert payment_payloads[1]["idempotency_key"]
+        assert payment_payloads[1]["payment_method"] == "CARD"
+        assert payment_payloads[1]["amount"] == "525.00"
+        assert any(method == "POST" and url.endswith("/payments") for method, url in requests)
         assert not page_errors, page_errors
         browser.close()
