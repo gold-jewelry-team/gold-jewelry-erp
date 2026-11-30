@@ -79,13 +79,14 @@ def _opening_stock(client, company_id, site_id, location_id, product_id, quantit
     return response.json()
 
 
-def _item(product_id, location_id, expected, actual, weight, key=None):
+def _item(product_id, location_id, expected, actual, weight, key=None, unit="QIAN"):
     return {
         "product_id": str(product_id),
         "location_id": str(location_id),
         "expected_quantity": str(expected),
         "actual_quantity": str(actual),
         "expected_net_weight": str(weight),
+        "expected_weight_unit_code": unit,
         "idempotency_key": str(key or uuid4()),
     }
 
@@ -245,6 +246,49 @@ def test_stocktake_snapshot_weight_change_rejects_batch():
         response = client.post(f"{base}/stocktake-adjustments", json=payload)
         assert response.status_code == 409, response.text
         assert "淨重已" in response.json()["detail"]
+
+        verify = TestSession()
+        balance = client.get(
+            f"{base}/stock",
+            params={"site_id": str(site_id), "location_id": str(location_id)},
+        )
+        assert balance.status_code == 200, balance.text
+        assert balance.json()[0]["quantity"] == "1.000"
+        count = verify.scalar(
+            select(func.count()).select_from(InventoryMovement).where(
+                InventoryMovement.company_id == company_id,
+                InventoryMovement.reference_type == "STOCKTAKE",
+            )
+        )
+        assert count == 0
+        verify.close()
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+
+def test_stocktake_snapshot_weight_unit_change_rejects_batch():
+    engine, TestSession, (company_id, site_id, location_id, first_id, second_id) = _stocktake_context()
+    try:
+        client = TestClient(app)
+        base = f"/companies/{company_id}/inventory"
+        _opening_stock(client, company_id, site_id, location_id, first_id, "1", "1.1000")
+
+        db = TestSession()
+        product = db.get(Product, first_id)
+        product.weight_unit_code = "GRAM"
+        db.commit()
+        db.close()
+
+        payload = {
+            "site_id": str(site_id),
+            "items": [_item(first_id, location_id, "1", "0", "1.1000", unit="QIAN")],
+        }
+        response = client.post(f"{base}/stocktake-adjustments", json=payload)
+        assert response.status_code == 409, response.text
+        assert "重量單位已" in response.json()["detail"]
 
         verify = TestSession()
         balance = client.get(
