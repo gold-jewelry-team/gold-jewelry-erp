@@ -12,12 +12,14 @@ from app.models.site import Site
 from app.routers.schemas.daily_closing import DailyClosingCreate, DailyClosingRead
 from app.routers.schemas.daily_closing_adjustment import (
     DailyClosingAdjustmentCreate, DailyClosingAdjustmentRead,
-    DailyClosingAdjustmentReview,
+    DailyClosingAdjustmentReview, DailyClosingAdjustmentHistoryItem,
+    DailyClosingAdjustmentHistoryPage,
 )
 from app.services.daily_closing_adjustments import (
     DailyClosingAdjustmentIdempotencyConflict,
     create_daily_closing_adjustment,
     list_daily_closing_adjustments,
+    search_daily_closing_adjustments,
     review_daily_closing_adjustment,
 )
 from app.services.daily_closing import create_daily_closing
@@ -101,6 +103,57 @@ def list_daily_closings(
     if to_date:
         statement = statement.where(DailyClosing.business_date <= to_date)
     return list(db.scalars(statement).all())
+
+
+@router.get(
+    "/adjustment-history",
+    response_model=DailyClosingAdjustmentHistoryPage,
+)
+def get_daily_closing_adjustment_history(
+    company_id: UUID,
+    site_id: UUID,
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    status: str | None = Query(default=None, pattern="^(PENDING|APPROVED|REJECTED)$"),
+    target_metric: str | None = Query(default=None),
+    payment_method: str | None = Query(default=None, pattern="^(CASH|CARD|MIXED|TRANSFER|OTHER)$"),
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    site = db.get(Site, site_id)
+    if site is None or site.company_id != company_id:
+        raise HTTPException(status_code=404, detail="找不到指定營運據點。")
+    try:
+        rows, total = search_daily_closing_adjustments(
+            db,
+            company_id=company_id,
+            site_id=site_id,
+            from_date=from_date,
+            to_date=to_date,
+            status=status,
+            target_metric=target_metric,
+            payment_method=payment_method,
+            query=q,
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    items = [
+        DailyClosingAdjustmentHistoryItem.model_validate({
+            **row.__dict__,
+            "business_date": business_date,
+        })
+        for row, business_date in rows
+    ]
+    return {
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 @router.get("/{closing_id}", response_model=DailyClosingRead)
