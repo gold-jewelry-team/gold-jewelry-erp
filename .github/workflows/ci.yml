@@ -352,6 +352,27 @@ jobs:
               f"Missing daily closing adjustment check constraints: {adjustment_checks}"
           )
 
+          adjustment_unique_constraints = {
+              item.get("name")
+              for item in inspector.get_unique_constraints("daily_closing_adjustments")
+          }
+          assert {
+              "uq_daily_closing_adjustments_id_company_site_closing",
+              "uq_daily_closing_adjustments_closing_idempotency",
+          }.issubset(adjustment_unique_constraints), (
+              f"Missing daily closing adjustment unique constraints: {adjustment_unique_constraints}"
+          )
+          adjustment_indexes = {
+              item.get("name"): item
+              for item in inspector.get_indexes("daily_closing_adjustments")
+          }
+          reversal_index = adjustment_indexes.get(
+              "uq_daily_closing_adjustments_active_reversal_target"
+          )
+          assert reversal_index is not None and reversal_index.get("unique"), (
+              f"Missing active reversal unique index: {adjustment_indexes}"
+          )
+
           print("PostgreSQL schema verification passed.")
           engine.dispose()
           PY
