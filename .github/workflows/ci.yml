@@ -319,6 +319,14 @@ jobs:
           python scripts/verify_migration_0035_seed.py verify
         env:
           DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/gold_jewelry_erp
+      - name: Verify Migration 0039 backfills supplier reversal methods
+        run: |
+          alembic downgrade 0038_bank_recon_book_balance
+          python scripts/verify_supplier_reversal_method_migration.py seed
+          alembic upgrade head
+          python scripts/verify_supplier_reversal_method_migration.py verify
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/gold_jewelry_erp
       - name: Verify full downgrade
         run: alembic downgrade base
         env:
