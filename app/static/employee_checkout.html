@@ -469,16 +469,27 @@
         card.append(info);
         const controls=node("div","cart-controls");
         const oldWrap=node("div","");
-        oldWrap.append(node("label","","舊金折抵重量（選填）"));
+        const tradeInToggle=node("input","");
+        tradeInToggle.type="checkbox";
+        tradeInToggle.checked=Number(line.old_gold_weight)>0;
+        tradeInToggle.setAttribute("aria-label",line.product.name+"使用舊金折抵");
+        const toggleLabel=node("label","");
+        toggleLabel.style.display="flex";toggleLabel.style.alignItems="center";toggleLabel.style.gap="7px";
+        toggleLabel.style.marginBottom="7px";
+        toggleLabel.append(tradeInToggle,document.createTextNode("使用舊金折抵"));
+        oldWrap.append(toggleLabel);
+        const tradeInFields=node("div","");
+        tradeInFields.hidden=!tradeInToggle.checked;
         const oldInput=node("input","");
         oldInput.type="number";oldInput.min="0";oldInput.step="0.0001";oldInput.inputMode="decimal";
         oldInput.value=line.old_gold_weight;oldInput.setAttribute("aria-label",line.product.name+"舊金折抵重量");
+        oldInput.placeholder="輸入折抵重量";
         oldInput.addEventListener("input",()=>line.old_gold_weight=oldInput.value);
-        oldWrap.append(oldInput);
+        tradeInFields.append(node("label","","舊金折抵重量"),oldInput);
         const sourceWrap=node("div","");
         sourceWrap.append(node("label","","折抵來源"));
         const source=node("select","");
-        source.add(new Option("無折抵",""));
+        source.add(new Option("選擇折抵來源",""));
         source.add(new Option("本店舊金","LOCAL"));
         source.add(new Option("外店舊金","EXTERNAL"));
         source.value=line.trade_in_source;
@@ -489,6 +500,12 @@
           if(source.disabled){source.value="";line.trade_in_source="";}
         });
         sourceWrap.append(source);
+        tradeInFields.append(sourceWrap);
+        tradeInToggle.addEventListener("change",()=>{
+          tradeInFields.hidden=!tradeInToggle.checked;
+          if(!tradeInToggle.checked){line.old_gold_weight="0";line.trade_in_source="";oldInput.value="";source.value="";source.disabled=true;}
+        });
+        oldWrap.append(tradeInFields);
         const remove=node("button","remove","移除");
         remove.type="button";remove.setAttribute("aria-label","移除 "+line.product.name);
         remove.addEventListener("click",()=>{cart.splice(index,1);renderCart();});
@@ -624,15 +641,24 @@
       const key=paymentStorageKey(saleId);
       const fingerprint=JSON.stringify(payload);
       let saved=null;
-      try{saved=JSON.parse(localStorage.getItem(key)||"null");}catch(_error){}
-      saved=saved||paymentKeyMemory.get(key)||null;
+      try{
+        saved=JSON.parse(localStorage.getItem(key)||"null");
+      }catch(_error){
+        throw new Error("瀏覽器無法讀取安全重試紀錄，為避免重複收付款，請允許此網站使用本機儲存空間後再試。");
+      }
       if(saved&&saved.fingerprint!==fingerprint){
         throw new Error("上一筆收付款尚未確認結果。請先用原本相同的金額與方式重試，避免重複記帳。");
       }
       if(saved)return saved.key;
       const entry={key:crypto.randomUUID(),fingerprint};
+      try{
+        localStorage.setItem(key,JSON.stringify(entry));
+        const verified=JSON.parse(localStorage.getItem(key)||"null");
+        if(!verified||verified.key!==entry.key||verified.fingerprint!==fingerprint)throw new Error("storage verification failed");
+      }catch(_error){
+        throw new Error("無法保存收付款安全重試紀錄，本次尚未送出。請允許此網站使用本機儲存空間後再試。");
+      }
       paymentKeyMemory.set(key,entry);
-      try{localStorage.setItem(key,JSON.stringify(entry));}catch(_error){}
       return entry.key;
     }
     function clearPaymentIdempotencyKey(saleId,key){
