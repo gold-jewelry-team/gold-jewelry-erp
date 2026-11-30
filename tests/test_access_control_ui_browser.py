@@ -1453,6 +1453,14 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
         page.locator("#productList button").click()
         assert page.locator("#cartList .cart-item").count() == 2
         assert "（2 件）" == page.locator("#cartCount").inner_text()
+        trade_in_toggles = page.locator("#cartList .cart-controls input[type=checkbox]")
+        assert trade_in_toggles.count() == 2
+        first_trade_in_fields = page.locator("#cartList .cart-item").first.locator(".cart-controls [hidden]")
+        assert first_trade_in_fields.count() == 1
+        trade_in_toggles.first.check()
+        assert page.locator("#cartList .cart-item").first.locator(".cart-controls [hidden]").count() == 0
+        trade_in_toggles.first.uncheck()
+        assert page.locator("#cartList .cart-item").first.locator(".cart-controls [hidden]").count() == 1
 
         page.locator("#paymentMethod").select_option("MIXED")
         page.locator("#cardAmount").fill("500")
