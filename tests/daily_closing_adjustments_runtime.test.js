@@ -70,3 +70,18 @@ test("payment method choices reject MIXED for actual payment metrics", () => {
   assert.match(html, /option\.value===\"MIXED\"/);
   assert.match(html, /drawer\?option\.value!==\"CASH\"/);
 });
+
+
+test("linked reversal selection only exposes approved, unreversed adjustments", () => {
+  assert.match(html, /id="closingAdjustmentReverseTarget"/);
+  assert.match(renderer, /activeReverseTargets/);
+  assert.match(renderer, /row\.status==="APPROVED"&&!activeReverseTargets\.has\(row\.id\)/);
+  assert.match(html, /reverses_adjustment_id/);
+});
+
+test("selecting a reversal fixes the original metric and tender and applies the opposite delta", () => {
+  assert.match(html, /metric\.disabled=true;method\.disabled=true/);
+  assert.match(html, /originalDelta\.startsWith\("-"\)\?originalDelta\.slice\(1\):"-"\+originalDelta/);
+  assert.match(handlers, /reverses_adjustment_id:\$\("closingAdjustmentReverseTarget"\)\.value\|\|null/);
+  assert.match(html, /反向更正原紀錄：/);
+});
