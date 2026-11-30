@@ -94,3 +94,28 @@ def test_daily_closing_adjustment_endpoints_use_create_and_update_permissions():
         base + "/adjustments/44444444-4444-4444-8444-444444444444/review",
         "POST",
     ) == "daily_closing.update"
+
+
+
+def test_post_close_adjustments_do_not_require_unrelated_daily_summary_permissions():
+    from app.core.company_access import additional_permissions_for_request
+
+    company_id = "11111111-1111-4111-8111-111111111111"
+    site_id = "22222222-2222-4222-8222-222222222222"
+    closing_id = "33333333-3333-4333-8333-333333333333"
+    adjustment_id = "44444444-4444-4444-8444-444444444444"
+    base = f"/companies/{company_id}/sites/{site_id}/daily-closings/{closing_id}"
+
+    assert additional_permissions_for_request(base, "GET") == [
+        "cash_drawer.view",
+        "expenses.view",
+        "payments.view",
+        "sales.view",
+        "sales_returns.view",
+        "supplier_payables.view",
+    ]
+    assert additional_permissions_for_request(base + "/adjustments", "GET") == []
+    assert additional_permissions_for_request(base + "/adjustments", "POST") == []
+    assert additional_permissions_for_request(
+        base + f"/adjustments/{adjustment_id}/review", "POST"
+    ) == []
