@@ -416,6 +416,17 @@ def test_product_weight_unit_change_requires_converted_gross_and_net_weights():
     assert unit_only.status_code == 422, unit_only.text
     assert "同時提交換算後的總重與淨重" in unit_only.json()["detail"]
 
+    null_weight = client.patch(
+        f"/companies/{company_id}/products/{product_id}",
+        json={
+            "weight_unit_code": "GRAM",
+            "gross_weight": None,
+            "net_weight": "3.7500",
+        },
+    )
+    assert null_weight.status_code == 422, null_weight.text
+    assert "有效且換算後的總重與淨重" in null_weight.json()["detail"]
+
     unchanged = client.get(f"/companies/{company_id}/products")
     row = next(item for item in unchanged.json() if item["id"] == product_id)
     assert row["weight_unit_code"] == "QIAN"
