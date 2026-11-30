@@ -371,6 +371,7 @@
       $("billNote").value=bill?.note||"";
       $("billConfirm").checked=false;
       $("billPurchase").disabled=Boolean(bill);
+      renderPurchaseAmountHint(bill?.purchase_id?purchases.find(p=>p.id===bill.purchase_id):null);
       $("billFormNotice").textContent=bill?"僅能修改尚未付款的帳單。":"若有對應採購單，可以選擇關聯；未連結採購單的帳單仍可正常記錄。";
       $("billEditor").hidden=false;
       $("billEditor").scrollIntoView({behavior:"smooth",block:"start"});
@@ -423,7 +424,7 @@
       }else{
         message+="已驗收到貨成本估算 "+money(estimate.receivedCents/100,currency)+"；此採購單已有有效帳單 "+money(estimate.invoicedCents/100,currency)+"；尚未連結帳單的參考差額 "+money(estimate.remainingCents/100,currency)+
           "。估算依已驗收數量 ×（每件進貨成本＋每件工費），不含稅額、運費、折讓或其他調整，請以供應商實際帳單為準。";
-        button.hidden=estimate.remainingCents<=0;
+        button.hidden=estimate.remainingCents<=0||Boolean(editingBillId);
       }
       $("purchaseEstimateText").textContent=message;
       hint.hidden=false;
