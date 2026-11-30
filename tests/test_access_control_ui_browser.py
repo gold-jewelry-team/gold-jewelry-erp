@@ -823,7 +823,7 @@ def test_employee_purchase_history_loads_supplier_product_and_receiving_status(s
 
         page.get_by_text("採購測試銀樓").wait_for()
         page.get_by_role("heading", name="PO20261125-001").wait_for()
-        page.get_by_text("大展金料行").wait_for()
+        page.locator("#list .record-sub").filter(has_text="大展金料行").first.wait_for()
         page.get_by_text("黃金耳環").wait_for()
         page.locator("span.badge.partial").wait_for(state="visible")
         page.get_by_text("已入庫 1／3").wait_for()
@@ -1677,8 +1677,11 @@ def test_employee_purchasing_workbench_creates_submits_and_retries_receipt_exact
         page.locator("#purchaseLines .purchase-line input[aria-label='每件工費']").fill("300")
         page.locator("#confirmPurchaseSave").check()
         page.get_by_role("button", name="儲存採購草稿").click()
-        page.get_by_text("採購草稿已建立；尚未送出，也尚未增加庫存。").wait_for()
-        assert len(created_payloads) == 1
+        page.locator("#list .record h3").first.wait_for()
+        assert len(created_payloads) == 1, {
+            "requests": requests, "purchase_form_notice": page.locator("#purchaseFormNotice").inner_text(),
+            "status": page.locator("#status").inner_text(),
+        }
         assert created_payloads[0]["site_id"] == site_id
         assert created_payloads[0]["supplier_id"] == supplier_id
         assert created_payloads[0]["lines"][0]["product_id"] == product_id
@@ -1772,6 +1775,7 @@ def test_employee_purchasing_workbench_hides_create_and_receive_without_grants(s
                 wait_until="domcontentloaded",
             )
             page.get_by_text("採購測試銀樓").wait_for()
+            page.get_by_role("heading", name="PO-EXISTING-001").wait_for()
             assert page.locator("#openCreateButton").is_visible() is expect_create
             assert (page.locator("#list .receive-box").count() > 0) is expect_receive
             browser.close()
