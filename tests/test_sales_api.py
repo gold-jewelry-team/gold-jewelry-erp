@@ -137,6 +137,23 @@ def test_sale_api_prices_snapshots_and_deducts_inventory_atomically():
             changed_product = db.get(Product, product_id)
             changed_product.weight_unit_code = "GRAM"
             db.commit()
+        stale_cart_sale = client.post(
+            f"/companies/{company_id}/sales",
+            json={
+                "site_id": str(site_id),
+                "sale_no": "SO-API-STALE-UNIT",
+                "payment_method": "CASH",
+                "lines": [{
+                    "product_id": str(product_id),
+                    "source_location_id": str(location_id),
+                    "net_weight": "1.0000",
+                    "weight_unit_code": "QIAN",
+                }],
+            },
+        )
+        assert stale_cart_sale.status_code == 422, stale_cart_sale.text
+        assert "商品重量單位已由 錢 變更為 公克" in stale_cart_sale.json()["detail"]
+
         stale_draft_edit = client.patch(
             f"/companies/{company_id}/sales/{sale['id']}",
             json={
