@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -44,3 +44,15 @@ class DailyClosingAdjustmentRead(BaseModel):
     reviewed_by_name: str | None
     reviewed_at: datetime | None
     review_note: str | None
+
+
+
+class DailyClosingAdjustmentHistoryItem(DailyClosingAdjustmentRead):
+    business_date: date
+
+
+class DailyClosingAdjustmentHistoryPage(BaseModel):
+    items: list[DailyClosingAdjustmentHistoryItem]
+    total: int
+    limit: int
+    offset: int
