@@ -142,7 +142,7 @@ test("post-close actual payment supplements require explicit evidence and a sepa
 test("post-close reference totals include only approved real supplements and preserve the original snapshot", () => {
   assert.match(renderer, /postClosePaymentRows\.filter\(row=>row\.status==="APPROVED"/);
   assert.match(renderer, /row\.direction===direction/);
-  assert.match(renderer, /原始結帳快照\+已核准的差額更正\+已核准的正式補登流水/);
+  assert.match(renderer, /原始結帳快照＋已核准的差額更正＋已核准的正式補登流水/);
   assert.match(renderer, /原結帳實收/);
   assert.match(renderer, /調整後參考實收/);
   assert.match(renderer, /原結帳退款/);
