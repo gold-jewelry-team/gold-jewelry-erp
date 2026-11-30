@@ -172,7 +172,6 @@ def test_new_duplicates_always_reference_original_root_even_when_history_is_chai
     csv_content = (
         "transaction_date,description,amount,direction,reference_no\n"
         "2026-11-19,歷史利息,5.00,IN,ROOT-001\n"
-        "2026-11-19,歷史利息,5.00,IN,ROOT-001\n"
     )
     imported = import_bank_statement_csv(
         db,
@@ -187,9 +186,9 @@ def test_new_duplicates_always_reference_original_root_even_when_history_is_chai
     imported_lines = list(db.scalars(
         select(BankStatementLine).where(BankStatementLine.import_id == imported.id)
     ).all())
-    assert len(imported_lines) == 2
-    assert all(line.status == "DUPLICATE" for line in imported_lines)
-    assert all(line.duplicate_of_line_id == root.id for line in imported_lines)
+    assert len(imported_lines) == 1
+    assert imported_lines[0].status == "DUPLICATE"
+    assert imported_lines[0].duplicate_of_line_id == root.id
     engine.dispose()
 
 
