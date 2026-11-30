@@ -93,7 +93,7 @@ def test_import_preserves_repeated_rows_in_same_csv_and_matches_only_once():
         db,
         company_id=company.id,
         bank_account_id=account.id,
-        csv_content=csv_content.splitlines()[0] + "\n" + csv_content.splitlines()[1] + "\n",
+        csv_content=csv_content,
         source_file_name="later-import.csv",
         imported_by_name="測試人員",
     )
