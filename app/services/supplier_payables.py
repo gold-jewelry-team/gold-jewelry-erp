@@ -288,6 +288,7 @@ def record_supplier_payment_reversal(
     reversal_no: str,
     allocations: list[dict],
     reason: str,
+    payment_method: str | None = None,
     return_created: bool = False,
 ) -> SupplierPaymentReversal | tuple[SupplierPaymentReversal, bool]:
     """Append a partial/full reversal against exact original payment allocations."""
@@ -316,6 +317,9 @@ def record_supplier_payment_reversal(
     ))
     if preliminary is None:
         raise ValueError("找不到指定供應商付款紀錄。")
+    reversal_payment_method = (payment_method or preliminary.payment_method).strip().upper()
+    if reversal_payment_method not in PAYMENT_METHODS:
+        raise ValueError("不支援的供應商退款方式。")
 
     # Lock the site first, matching supplier payment creation. This serializes
     # duplicate reversal requests and competing balance adjustments.
@@ -341,6 +345,7 @@ def record_supplier_payment_reversal(
             existing.company_id != company_id
             or existing.payment_id != payment_id
             or existing.total_amount != reversal_total
+            or existing.payment_method != reversal_payment_method
             or existing.reason != memo
             or existing_allocations != requested
         ):
@@ -406,6 +411,7 @@ def record_supplier_payment_reversal(
         payment_id=payment.id,
         reversal_no=number,
         total_amount=reversal_total,
+        payment_method=reversal_payment_method,
         currency_code=payment.currency_code,
         reversed_at=now,
         reason=memo,
