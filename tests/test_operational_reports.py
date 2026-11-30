@@ -252,7 +252,7 @@ def test_operational_period_report_keeps_sales_obligations_receipts_and_outflows
             row for row in twd["payment_methods"]
             if row["payment_method"] == "TRANSFER"
         )
-        assert transfer_method["customer_order_collected_amount"] == "80.00"
+        assert transfer_method["customer_collected_amount"] == "80.00"
         assert transfer_method["supplier_payment_reversed_amount"] == "15.00"
         assert transfer_method["net_operating_cash_flow"] == "95.00"
 
