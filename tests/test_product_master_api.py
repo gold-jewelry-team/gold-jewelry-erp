@@ -414,7 +414,7 @@ def test_product_weight_unit_change_requires_converted_gross_and_net_weights():
         json={"weight_unit_code": "GRAM"},
     )
     assert unit_only.status_code == 422, unit_only.text
-    assert "同時提交換算後的總重與淨重" in unit_only.json()["detail"]
+    assert "同時提交有效且換算後的總重與淨重" in unit_only.json()["detail"]
 
     null_weight = client.patch(
         f"/companies/{company_id}/products/{product_id}",
