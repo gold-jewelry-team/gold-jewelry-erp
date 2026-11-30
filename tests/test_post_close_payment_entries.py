@@ -12,6 +12,7 @@ from app import models  # noqa: F401
 from app.core.actor_context import ActorContext, bind_actor
 from app.db.base import Base
 from app.models.company import Company
+from app.models.cash_count import DailyCashCount
 from app.models.customer_order import CustomerOrder
 from app.models.daily_closing import DailyClosing, DailyClosingPaymentSummary
 from app.models.payment_transaction import PaymentTransaction
@@ -20,6 +21,7 @@ from app.models.sale import Sale
 from app.models.sale_return import SaleReturn
 from app.models.site import Site
 from app.models.user_identity import User
+from app.services.cash_counts import create_cash_count, cash_count_read_data
 from app.services.post_close_payments import (
     PostClosePaymentIdempotencyConflict,
     create_post_close_payment_entry,
@@ -451,6 +453,97 @@ def test_post_close_payment_rejects_source_currency_different_from_closing_curre
         with Session() as db:
             assert db.query(PostClosePaymentEntry).count() == 0
             assert db.query(PaymentTransaction).count() == 1
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def _approve_cash_supplement(Session, ids):
+    payload = _create_payload(ids, idempotency_key=uuid4())
+    with Session() as db, bind_actor(_actor_admin("cash-entry-creator")):
+        entry, created = create_post_close_payment_entry(db, **payload)
+        assert created
+        entry_id = entry.id
+        db.commit()
+    with Session() as db, bind_actor(_actor_admin("cash-entry-reviewer")):
+        review_post_close_payment_entry(
+            db,
+            company_id=ids["company_id"],
+            site_id=ids["site_id"],
+            entry_id=entry_id,
+            decision="APPROVE",
+            review_note="已核對現金收據。",
+        )
+        db.commit()
+    return entry_id
+
+
+def _set_cash_summary_net(Session, closing_id):
+    with Session() as db:
+        summary = db.scalar(select(DailyClosingPaymentSummary).where(
+            DailyClosingPaymentSummary.closing_id == closing_id,
+            DailyClosingPaymentSummary.payment_method == "CASH",
+        ))
+        summary.net_cash_flow = Decimal("600.00")
+        db.commit()
+
+
+def test_post_close_cash_supplement_approved_before_count_is_in_original_count_snapshot():
+    engine, Session, ids = _context()
+    try:
+        _set_cash_summary_net(Session, ids["closing_id"])
+        _approve_cash_supplement(Session, ids)
+
+        with Session() as db:
+            row = create_cash_count(
+                db,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                closing_id=ids["closing_id"],
+                opening_cash_float=Decimal("500.00"),
+                counted_cash_amount=Decimal("1500.00"),
+                counted_by_name="現金盤點人",
+            )
+            db.commit()
+            db.refresh(row)
+            data = cash_count_read_data(db, row)
+            assert row.expected_cash_amount == Decimal("1500.00")
+            assert row.cash_variance == Decimal("0.00")
+            assert data["post_close_cash_delta"] == Decimal("0.00")
+            assert data["adjusted_expected_cash_amount"] == Decimal("1500.00")
+            assert data["adjusted_cash_variance"] == Decimal("0.00")
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_post_close_cash_supplement_approved_after_count_adds_reference_only_and_preserves_count():
+    engine, Session, ids = _context()
+    try:
+        _set_cash_summary_net(Session, ids["closing_id"])
+        with Session() as db:
+            row = create_cash_count(
+                db,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                closing_id=ids["closing_id"],
+                opening_cash_float=Decimal("500.00"),
+                counted_cash_amount=Decimal("1100.00"),
+                counted_by_name="現金盤點人",
+            )
+            count_id = row.id
+            db.commit()
+
+        _approve_cash_supplement(Session, ids)
+
+        with Session() as db:
+            row = db.get(DailyCashCount, count_id)
+            data = cash_count_read_data(db, row)
+            assert row.expected_cash_amount == Decimal("1100.00")
+            assert row.cash_variance == Decimal("0.00")
+            assert data["post_close_cash_delta"] == Decimal("400.00")
+            assert data["adjusted_expected_cash_amount"] == Decimal("1500.00")
+            assert data["adjusted_cash_variance"] == Decimal("-400.00")
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
