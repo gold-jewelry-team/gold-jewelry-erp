@@ -192,6 +192,55 @@ def record_sale_payment(
     return (transaction, True) if return_created else transaction
 
 
+def _sale_available_refund_amount(session: Session, sale: Sale) -> Decimal:
+    """Return how much of the original sale's net customer receipts remains refundable.
+
+    Direct-sale receipts are linked to sale_id. Customer-order sale receipts stay
+    linked to customer_order_id, including deposits collected before delivery.
+    Refunds already paid through any return document reduce the same sale-wide
+    allowance, regardless of the method actually used to issue the refund.
+    """
+    if sale.customer_order_id is not None:
+        source_filter = PaymentTransaction.customer_order_id == sale.customer_order_id
+    else:
+        source_filter = PaymentTransaction.sale_id == sale.id
+
+    source_rows = session.execute(
+        select(
+            PaymentTransaction.direction,
+            func.coalesce(func.sum(PaymentTransaction.amount), 0),
+        )
+        .where(
+            PaymentTransaction.company_id == sale.company_id,
+            PaymentTransaction.site_id == sale.site_id,
+            PaymentTransaction.currency_code == sale.currency_code,
+            source_filter,
+        )
+        .group_by(PaymentTransaction.direction)
+    ).all()
+    net_collected = sum(
+        (
+            Decimal(total or 0) if direction == "IN" else -Decimal(total or 0)
+            for direction, total in source_rows
+        ),
+        Decimal("0"),
+    )
+
+    already_refunded = Decimal(session.scalar(
+        select(func.coalesce(func.sum(PaymentTransaction.amount), 0))
+        .select_from(PaymentTransaction)
+        .join(SaleReturn, PaymentTransaction.sale_return_id == SaleReturn.id)
+        .where(
+            SaleReturn.company_id == sale.company_id,
+            SaleReturn.sale_id == sale.id,
+            PaymentTransaction.company_id == sale.company_id,
+            PaymentTransaction.currency_code == sale.currency_code,
+            PaymentTransaction.direction == "OUT",
+        )
+    ) or 0)
+    return max(Decimal("0"), net_collected - already_refunded)
+
+
 def record_return_payment(
     session: Session,
     *,
@@ -204,17 +253,47 @@ def record_return_payment(
     idempotency_key: UUID | None = None,
     return_created: bool = False,
 ) -> PaymentTransaction | tuple[PaymentTransaction, bool]:
-    """Record the actual refund or customer collection for a return obligation."""
+    """Record the actual refund or customer collection for a return obligation.
+
+    A refund is bounded both by this return's remaining obligation and by the
+    original sale's net receipts after all refunds from all its return records.
+    The actual refund method may differ from the original collection method.
+    """
     _validate_amount(amount)
     _validate_method(payment_method)
+
+    # Lock the parent sale first. This serializes refunds across separate return
+    # documents for the same sale, preventing two concurrent requests from both
+    # spending the same remaining refundable balance.
+    sale_id = session.scalar(
+        select(SaleReturn.sale_id).where(
+            SaleReturn.id == return_id,
+            SaleReturn.company_id == company_id,
+        )
+    )
+    if sale_id is None:
+        raise ValueError("找不到指定退貨單。")
+    sale = session.execute(
+        select(Sale).where(
+            Sale.id == sale_id,
+            Sale.company_id == company_id,
+        ).with_for_update()
+    ).scalar_one_or_none()
+    if sale is None:
+        raise ValueError("退貨單找不到原銷售單，無法核對實際收款。")
+
     returned = session.execute(
         select(SaleReturn).where(
             SaleReturn.id == return_id,
             SaleReturn.company_id == company_id,
+            SaleReturn.sale_id == sale.id,
         ).with_for_update()
     ).scalar_one_or_none()
     if returned is None:
         raise ValueError("找不到指定退貨單。")
+    if returned.site_id != sale.site_id or returned.currency_code != sale.currency_code:
+        raise ValueError("退貨單據點或幣別與原銷售不一致，請先核對原始紀錄。")
+
     obligation = returned.settlement_reversal_amount
     if obligation == 0:
         raise ValueError("此退貨單結算金額為零，無需建立收付款紀錄。")
@@ -238,6 +317,15 @@ def record_return_payment(
     if amount > remaining:
         raise ValueError(f"收付款金額超過未結清餘額，目前尚可登錄：{remaining}。")
 
+    if direction == "OUT":
+        sale_refundable = _sale_available_refund_amount(session, sale)
+        if amount > sale_refundable:
+            raise ValueError(
+                "退款金額超過原銷售單實際淨收款的可退款餘額；"
+                f"目前所有退貨單合計尚可退款：{sale_refundable}。"
+                "請先核對原收款及先前退款紀錄。"
+            )
+
     transaction = PaymentTransaction(
         company_id=company_id,
         site_id=returned.site_id,
@@ -254,8 +342,6 @@ def record_return_payment(
     session.add(transaction)
     session.flush()
     return (transaction, True) if return_created else transaction
-
-
 
 
 def _customer_order_payment_method_net(
