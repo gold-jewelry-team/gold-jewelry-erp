@@ -1,0 +1,350 @@
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlparse
+import json
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+
+STATIC_DIR = Path(__file__).resolve().parents[1] / "app" / "static"
+COMPANY_ID = "company-1"
+SITE_ID = "site-1"
+SUPPLIER_ID = "supplier-1"
+BILL_ID = "bill-1"
+
+
+class QuietStaticHandler(SimpleHTTPRequestHandler):
+    def log_message(self, _format, *_args):
+        pass
+
+
+@pytest.fixture(scope="module")
+def static_server():
+    handler = partial(QuietStaticHandler, directory=str(STATIC_DIR))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def json_response(route, payload, status=200):
+    route.fulfill(
+        status=status,
+        content_type="application/json; charset=utf-8",
+        body=json.dumps(payload, ensure_ascii=False),
+    )
+
+
+def permission(code, allowed=True, scope="ALL"):
+    resource, action = code.split(".", 1)
+    return {
+        "code": code,
+        "name": code,
+        "resource_code": resource,
+        "action_code": action,
+        "is_allowed": allowed,
+        "data_scope": scope,
+    }
+
+
+def workspace_with(*codes):
+    return {
+        "authenticated": True,
+        "user": {
+            "id": "user-1",
+            "display_name": "測試店員",
+            "email": "payables@example.com",
+        },
+        "status": "ACTIVE",
+        "memberships": [{
+            "id": "membership-1",
+            "company_id": COMPANY_ID,
+            "company_name": "供應商帳款測試銀樓",
+            "company_code": "TEST",
+            "status": "ACTIVE",
+            "permissions": [permission(code) for code in codes],
+        }],
+    }
+
+
+def base_bill(*, paid="0.00", outstanding="100.00", status="OPEN"):
+    return {
+        "id": BILL_ID,
+        "company_id": COMPANY_ID,
+        "site_id": SITE_ID,
+        "supplier_id": SUPPLIER_ID,
+        "purchase_id": None,
+        "bill_no": "INV-TEST-001",
+        "bill_date": "2026-11-30",
+        "due_date": "2026-12-15",
+        "currency_code": "TWD",
+        "total_amount": "100.00",
+        "paid_amount": paid,
+        "outstanding_amount": outstanding,
+        "status": status,
+        "note": None,
+        "created_at": "2026-11-30T00:00:00+00:00",
+        "updated_at": "2026-11-30T00:00:00+00:00",
+    }
+
+
+def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent(static_server):
+    grants = [
+        "supplier_payables.view",
+        "supplier_payables.create",
+        "supplier_payables.update",
+        "supplier_payables.void",
+        "payments.view",
+        "payments.create",
+        "payments.void",
+        "suppliers.view",
+        "company_settings.view",
+        "purchases.view",
+        "products.view",
+    ]
+    committed = {"payment": None, "payment_payload": None, "reversal": None, "reversal_payload": None}
+    payment_attempts = []
+    reversal_attempts = []
+
+    def current_payment():
+        saved = committed["payment"]
+        if saved is None:
+            return None
+        reversed_amount = "0.00"
+        if committed["reversal"] is not None:
+            reversed_amount = committed["reversal"]["total_amount"]
+        amount = saved["total_amount"]
+        reversible = f"{float(amount) - float(reversed_amount):.2f}"
+        allocation = {
+            "id": "allocation-1",
+            "payment_id": "payment-1",
+            "bill_id": BILL_ID,
+            "amount": amount,
+            "reversed_amount": reversed_amount,
+            "reversible_amount": reversible,
+            "created_at": "2026-11-30T01:00:00+00:00",
+        }
+        reversals = []
+        if committed["reversal"] is not None:
+            reversal = committed["reversal"]
+            reversals = [{
+                "id": "reversal-1",
+                "payment_id": "payment-1",
+                "reversal_no": reversal["reversal_no"],
+                "total_amount": reversal["total_amount"],
+                "payment_method": reversal["payment_method"],
+                "currency_code": "TWD",
+                "reversed_at": "2026-11-30T02:00:00+00:00",
+                "reason": reversal["reason"],
+            }]
+        return {
+            "id": "payment-1",
+            "company_id": COMPANY_ID,
+            "site_id": SITE_ID,
+            "supplier_id": SUPPLIER_ID,
+            "payment_no": saved["payment_no"],
+            "payment_method": saved["payment_method"],
+            "total_amount": amount,
+            "currency_code": "TWD",
+            "reference_no": saved.get("reference_no"),
+            "paid_at": "2026-11-30T01:00:00+00:00",
+            "note": saved.get("note"),
+            "created_at": "2026-11-30T01:00:00+00:00",
+            "allocations": [allocation],
+            "reversals": reversals,
+            "reversed_amount": reversed_amount,
+            "reversible_amount": reversible,
+            "status": "POSTED" if reversed_amount == "0.00" else "PARTIALLY_REVERSED",
+        }
+
+    def handle_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        method = request.method
+
+        if path == "/auth/google/workspace" and method == "GET":
+            json_response(route, workspace_with(*grants))
+        elif path == f"/companies/{COMPANY_ID}/suppliers" and method == "GET":
+            json_response(route, [{
+                "id": SUPPLIER_ID, "company_id": COMPANY_ID,
+                "code": "SUP-01", "name": "測試供應商", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/sites" and method == "GET":
+            json_response(route, [{
+                "id": SITE_ID, "company_id": COMPANY_ID,
+                "code": "MAIN", "name": "總店", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/purchases" and method == "GET":
+            json_response(route, [])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and method == "GET":
+            if committed["payment"] is None:
+                json_response(route, [base_bill()])
+            elif committed["reversal"] is None:
+                json_response(route, [base_bill(paid="75.00", outstanding="25.00", status="PARTIALLY_PAID")])
+            else:
+                json_response(route, [base_bill(paid="55.00", outstanding="45.00", status="PARTIALLY_PAID")])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/aging" and method == "GET":
+            json_response(route, {"as_of_date": "2026-11-30", "rows": []})
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/payments" and method == "GET":
+            payment = current_payment()
+            json_response(route, [payment] if payment else [])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/payments" and method == "POST":
+            payload = request.post_data_json
+            payment_attempts.append(payload)
+            if committed["payment"] is None:
+                committed["payment_payload"] = payload
+                committed["payment"] = {
+                    "payment_no": payload["payment_no"],
+                    "payment_method": payload["payment_method"],
+                    "total_amount": "75.00",
+                    "reference_no": payload.get("reference_no"),
+                    "note": payload.get("note"),
+                }
+                # Simulate the server committing successfully, then the browser losing the response.
+                route.abort("failed")
+                return
+            assert payload == committed["payment_payload"]
+            json_response(route, current_payment(), status=200)
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/payments/payment-1/reverse" and method == "POST":
+            payload = request.post_data_json
+            reversal_attempts.append(payload)
+            if committed["reversal"] is None:
+                committed["reversal_payload"] = payload
+                committed["reversal"] = {
+                    "reversal_no": payload["reversal_no"],
+                    "payment_method": payload["payment_method"],
+                    "total_amount": "25.00",
+                    "reason": payload["reason"],
+                }
+                # Same lost-response scenario for a partial reversal.
+                route.abort("failed")
+                return
+            assert payload == committed["reversal_payload"]
+            json_response(route, {
+                "id": "reversal-1",
+                "company_id": COMPANY_ID,
+                "site_id": SITE_ID,
+                "supplier_id": SUPPLIER_ID,
+                "payment_id": "payment-1",
+                "reversal_no": payload["reversal_no"],
+                "total_amount": "25.00",
+                "payment_method": payload["payment_method"],
+                "currency_code": "TWD",
+                "reversed_at": "2026-11-30T02:00:00+00:00",
+                "reason": payload["reason"],
+                "created_at": "2026-11-30T02:00:00+00:00",
+                "allocations": [{
+                    "id": "reversal-allocation-1",
+                    "reversal_id": "reversal-1",
+                    "payment_allocation_id": "allocation-1",
+                    "amount": "25.00",
+                    "created_at": "2026-11-30T02:00:00+00:00",
+                }],
+            }, status=200)
+        else:
+            raise AssertionError(f"Unexpected API request: {method} {path}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(viewport={"width": 390, "height": 844})
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_api)
+        page.route("**/companies/**", handle_api)
+        page.goto(f"{static_server}/employee_payables.html?company_id={COMPANY_ID}", wait_until="domcontentloaded")
+
+        page.get_by_role("button", name="＋ 登記付款").wait_for()
+        page.get_by_role("button", name="＋ 登記付款").click()
+        page.locator(".allocation-check").check()
+        page.locator(".allocation-amount").fill("75.00")
+        page.locator("#paymentConfirm").check()
+        page.get_by_role("button", name="確認登記付款").click()
+
+        page.get_by_role("button", name="安全重試付款").wait_for()
+        assert len(payment_attempts) == 1
+        assert committed["payment"] is not None
+
+        # Reload must restore the exact pending request; it must never invent another payment number.
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("button", name="安全重試付款").wait_for()
+        page.get_by_role("button", name="安全重試付款").click()
+        page.get_by_text("供應商付款已確認", exact=False).wait_for()
+        assert len(payment_attempts) == 2
+        assert payment_attempts[1] == payment_attempts[0]
+        assert committed["payment"]["payment_no"] == payment_attempts[0]["payment_no"]
+
+        page.get_by_role("button", name="付款紀錄").click()
+        page.get_by_role("button", name="部分／全額沖銷").wait_for()
+        page.get_by_role("button", name="部分／全額沖銷").click()
+        page.locator(".reversal-check").check()
+        page.locator(".reversal-amount").fill("25.00")
+        page.locator("#reversalReason").fill("測試部分退款")
+        page.locator("#reversalConfirm").check()
+        page.get_by_role("button", name="確認沖銷付款").click()
+
+        page.get_by_role("button", name="安全重試沖銷").wait_for()
+        assert len(reversal_attempts) == 1
+        assert committed["reversal"] is not None
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("button", name="安全重試沖銷").wait_for()
+        page.get_by_role("button", name="安全重試沖銷").click()
+        page.get_by_text("原付款紀錄仍保留", exact=False).wait_for()
+
+        assert len(reversal_attempts) == 2
+        assert reversal_attempts[1] == reversal_attempts[0]
+        assert committed["payment"]["payment_no"] == payment_attempts[0]["payment_no"]
+        assert committed["reversal"]["reversal_no"] == reversal_attempts[0]["reversal_no"]
+        assert not page_errors, page_errors
+
+        browser.close()
+
+
+def test_employee_payables_read_only_member_does_not_see_write_controls(static_server):
+    workspace = workspace_with("supplier_payables.view", "suppliers.view")
+    calls = []
+
+    def handle_read_only(route):
+        request = route.request
+        path = urlparse(request.url).path
+        calls.append((request.method, path))
+        if path == "/auth/google/workspace":
+            json_response(route, workspace)
+        elif path == f"/companies/{COMPANY_ID}/suppliers":
+            json_response(route, [{
+                "id": SUPPLIER_ID, "company_id": COMPANY_ID,
+                "code": "SUP-01", "name": "測試供應商", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills":
+            json_response(route, [base_bill()])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/aging":
+            json_response(route, {"as_of_date": "2026-11-30", "rows": []})
+        else:
+            raise AssertionError(f"Unexpected read-only API request: {request.method} {path}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_read_only)
+        page.route("**/companies/**", handle_read_only)
+        page.goto(f"{static_server}/employee_payables.html?company_id={COMPANY_ID}", wait_until="domcontentloaded")
+
+        page.get_by_text("INV-TEST-001").wait_for()
+        assert page.locator("#openBillEditor").is_hidden()
+        assert page.locator("#paymentsTab").is_hidden()
+        assert page.get_by_role("button", name="＋ 登記付款").count() == 0
+        assert page.locator("#paymentEditor").is_hidden()
+        assert page.get_by_role("button", name="作廢帳單").count() == 0
+        assert not any(method in {"POST", "PATCH", "PUT", "DELETE"} for method, _path in calls)
+        assert not page_errors, page_errors
+        browser.close()
