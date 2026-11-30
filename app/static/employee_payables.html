@@ -934,7 +934,6 @@
         $("billDate").value=localDateValue();
         await loadBills();
         if(canViewPayments)await loadPayments();
-        await loadAging();
         if(canCreateBill&&storageAvailable)$("openBillEditor").disabled=(!sites.length||!suppliers.length);
         if(canCreatePayment&&storageAvailable&&sites.length&&suppliers.length)$("paymentEditor").hidden=true;
         setStatus(storageAvailable?
