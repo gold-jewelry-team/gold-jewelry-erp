@@ -143,6 +143,31 @@ def test_customer_order_converts_to_one_sale_without_duplicate_cash_or_stock():
                 "source_location_id": str(location_id),
             }],
         }
+
+        # The customer order captured QIAN when it was quoted. If the product
+        # master changes to GRAM before delivery, the old numeric weight and
+        # trade-in weight must not be silently reinterpreted as grams.
+        with TestSession() as db:
+            changed_product = db.get(Product, product_id)
+            changed_product.weight_unit_code = "GRAM"
+            db.commit()
+        stale_unit_sale = client.post(
+            f"/companies/{company_id}/sales", json=sale_payload
+        )
+        assert stale_unit_sale.status_code == 422, stale_unit_sale.text
+        assert "客訂重量單位已由 錢 變更為 公克" in stale_unit_sale.json()["detail"]
+        with TestSession() as db:
+            assert db.scalar(
+                select(Sale.id).where(Sale.customer_order_id == order_id)
+            ) is None
+
+        # Restore the original unit after the stale-order guard is verified;
+        # the customer can then proceed with the original order snapshot.
+        with TestSession() as db:
+            changed_product = db.get(Product, product_id)
+            changed_product.weight_unit_code = "QIAN"
+            db.commit()
+
         created_sale = client.post(
             f"/companies/{company_id}/sales", json=sale_payload
         )
