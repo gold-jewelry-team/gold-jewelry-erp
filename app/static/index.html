@@ -3082,6 +3082,7 @@ function openProductEditor(product){
  $("editGrossWeight").value=product.gross_weight;
  $("editNetWeight").value=product.net_weight;
  $("editWeightUnit").value=product.weight_unit_code;
+ $("editWeightUnit").dataset.previousUnit=product.weight_unit_code;
  $("editLaborFee").value=product.labor_fee;
  const chainLengthMatch=String(product.chain_length||"").match(/^([0-9]+(?:\.[0-9]+)?)\s*(尺|cm)$/i);
  $("editChainLength").value=chainLengthMatch?chainLengthMatch[1]:"";
@@ -3103,6 +3104,22 @@ function openProductEditor(product){
  $("productEditPanel").classList.remove("hidden");
  $("productEditPanel").scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
 }
+
+$("editWeightUnit").addEventListener("change",()=>{
+ const select=$("editWeightUnit");
+ const previous=select.dataset.previousUnit||editingProduct?.weight_unit_code;
+ const next=select.value;
+ if(!previous||previous===next){select.dataset.previousUnit=next;return;}
+ const previousGrams=GOLD_UNIT_GRAMS[previous],nextGrams=GOLD_UNIT_GRAMS[next];
+ if(!previousGrams||!nextGrams){select.value=previous;message("productEditStatus","重量單位無法換算，請重新選擇。",true);return;}
+ const factor=previousGrams/nextGrams;
+ const gross=Number($("editGrossWeight").value),net=Number($("editNetWeight").value);
+ if(!Number.isFinite(gross)||!Number.isFinite(net)){select.value=previous;message("productEditStatus","請先確認總重與淨重都是有效數字。",true);return;}
+ $("editGrossWeight").value=(gross*factor).toFixed(4);
+ $("editNetWeight").value=(net*factor).toFixed(4);
+ select.dataset.previousUnit=next;
+ message("productEditStatus","已由 "+goldUnitLabel(previous)+" 換算為 "+goldUnitLabel(next)+"，總重與淨重已同步換算至小數四位；請再次核對重量。");
+});
 
 $("labelLotSelect").addEventListener("change",renderLabelLotDetails);
 $("cancelLabelLot").addEventListener("click",closeLabelLotModal);
