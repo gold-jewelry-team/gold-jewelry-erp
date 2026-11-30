@@ -96,7 +96,7 @@ async def security_middleware(request: Request, call_next):
     if path in health_paths:
         return await call_next(request)
 
-    if path in {"/login", "/theme.css", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/role-management"}:
+    if path in {"/login", "/theme.css", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/checkout", "/role-management"}:
         # /employee serves only a static onboarding shell; its API independently
         # validates the HttpOnly Google session and returns only the current user's data.
         return await call_next(request)
@@ -258,6 +258,12 @@ def employee_payables_workspace() -> FileResponse:
 def employee_customer_orders_workspace() -> FileResponse:
     """Serve a read-only employee customer order and payment history shell."""
     return FileResponse(Path(__file__).parent / "static" / "employee_customer_orders.html")
+
+
+@app.get("/employee/checkout", tags=["workspace"], include_in_schema=False)
+def employee_sales_checkout_workspace() -> FileResponse:
+    """Serve the permission-gated employee sales checkout shell."""
+    return FileResponse(Path(__file__).parent / "static" / "employee_checkout.html")
 
 
 @app.get("/app", tags=["workspace"], include_in_schema=False)

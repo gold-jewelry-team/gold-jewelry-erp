@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f3e9">
+  <meta name="robots" content="noindex,nofollow">
+  <title>銀樓 ERP｜員工銷售結帳</title>
+  <link rel="stylesheet" href="/theme.css?v=botanical-jewelry-bunny-global-20261127e">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;padding:0 0 env(safe-area-inset-bottom);color:#3e443d}
+    header{padding:18px 16px 16px}
+    .header-inner,main{width:min(100%,900px);margin:0 auto}
+    .back{display:inline-flex;align-items:center;min-height:38px;color:#52785e;text-decoration:none;font-size:13px;font-weight:750}
+    header h1{font-size:22px;margin:8px 0 4px}
+    header p{font-size:13px;margin:0;line-height:1.6}
+    main{padding:14px;display:grid;gap:12px}
+    .panel{background:#fff;border:1px solid #e5e5d9;border-radius:16px;padding:14px;box-shadow:0 5px 18px rgba(42,68,97,.075);min-width:0}
+    .identity{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+    .identity strong{font-size:15px;display:block}
+    .muted{color:#74796f;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+    .notice{border:1px solid #dce5dc;background:#f6faf6;border-radius:12px;padding:12px;color:#34463a;font-size:13px;line-height:1.65;margin-top:10px}
+    .notice.warning{background:#fff9ec;border-color:#f0dfb8;color:#74501b}
+    .notice.error{background:#fff4f2;border-color:#f0d1cb;color:#9a3327}
+    .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+    .step{border-radius:11px;padding:9px 7px;background:#f2f5ef;color:#758173;text-align:center;font-size:12px;font-weight:750}
+    .step.active{background:#e7f0e7;color:#426d4c;border:1px solid #cbdcc9}
+    .step.done{background:#f8f1df;color:#82672d}
+    h2{font-size:16px;margin:0 0 10px}
+    h3{font-size:14px;margin:0}
+    label{display:block;font-size:12px;font-weight:750;color:#5d6e5e;margin-bottom:5px}
+    input,select,textarea{width:100%;min-width:0;min-height:44px;border:1px solid #cbd9c8;border-radius:10px;background:#fff;color:#3e443d;padding:9px 11px;font:inherit;font-size:16px}
+    textarea{min-height:76px;resize:vertical}
+    input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid rgba(123,157,135,.28);outline-offset:2px}
+    .fields{display:grid;grid-template-columns:1fr;gap:10px}
+    .search-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+    button{min-height:44px;border:1px solid #d5e2d4;border-radius:10px;padding:9px 13px;background:#6f9678;color:#fff;font:inherit;font-size:14px;font-weight:750;cursor:pointer}
+    button.secondary{background:#edf4ed;color:#527b62}
+    button.gold{background:linear-gradient(180deg,#dfc98f,#c4a15c);border-color:#cdb16d;color:#493a1c}
+    button:disabled{opacity:.55;cursor:not-allowed}
+    .product-list,.cart-list,.payment-list{display:grid;gap:9px;margin-top:10px}
+    .product-card,.cart-item,.payment-card{border:1px solid #e4e8df;border-radius:12px;padding:11px;background:#fff;min-width:0}
+    .product-head,.cart-head,.summary-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+    .product-title{font-size:14px;font-weight:800;line-height:1.45;overflow-wrap:anywhere}
+    .code{font-size:12px;color:#66806a;margin-top:2px;overflow-wrap:anywhere}
+    .pill{display:inline-flex;align-items:center;border-radius:999px;padding:4px 8px;background:#edf4ed;color:#4f7356;font-size:11px;font-weight:800;white-space:nowrap}
+    .pill.gold{background:#f8f1df;color:#80662e}
+    .product-meta{font-size:12px;color:#6b756e;line-height:1.6;margin-top:7px}
+    .product-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:9px}
+    .product-actions label{margin-bottom:4px}
+    .cart-item{display:grid;gap:8px}
+    .cart-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+    .cart-controls input,.cart-controls select{min-height:40px;font-size:14px}
+    .remove{min-width:42px;padding:8px 10px;background:#f9ece8;color:#97483b;border-color:#f0d1cb}
+    .price-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+    .price{background:#f7f8f2;border-radius:10px;padding:9px;min-width:0}
+    .price small{display:block;color:#74796f;font-size:11px}
+    .price strong{display:block;font-size:16px;margin-top:3px;overflow-wrap:anywhere}
+    .summary{background:linear-gradient(135deg,#f5f7f0,#fbf5e8);border:1px solid #e6dfca;border-radius:13px;padding:12px}
+    .total{font-size:25px;font-weight:850;letter-spacing:.01em;color:#4c5e4d}
+    .summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+    .summary-cell{background:rgba(255,255,255,.72);border-radius:9px;padding:8px}
+    .summary-cell small{display:block;color:#72786d;font-size:11px}
+    .summary-cell strong{display:block;margin-top:3px;font-size:14px;overflow-wrap:anywhere}
+    .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .actions>*{flex:1}
+    .confirm-row{display:flex;align-items:flex-start;gap:9px;margin-top:12px;padding:10px;border-radius:10px;background:#f7f8f2;font-size:13px;line-height:1.55}
+    .confirm-row input{width:20px;min-width:20px;min-height:20px;margin:1px 0 0;accent-color:#527b62}
+    .confirm-row label{margin:0;font-size:13px;font-weight:650;color:#4e5b4e}
+    .payment-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .empty{padding:20px 8px;text-align:center;color:#74796f;font-size:13px;line-height:1.7}
+    .fine-print{font-size:11px;line-height:1.6;color:#73796f;margin-top:8px}
+    .hidden{display:none!important}
+    [hidden]{display:none!important}
+    @media(min-width:620px){
+      main{padding:18px}
+      .panel{padding:16px}
+      .fields.two{grid-template-columns:1fr 1fr}
+      .product-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .product-card{display:flex;flex-direction:column;justify-content:space-between}
+      .product-actions{margin-top:auto;padding-top:10px}
+      .cart-item{grid-template-columns:minmax(0,1fr) minmax(300px,.9fr);align-items:center}
+      .cart-controls{grid-template-columns:minmax(0,1fr) 44px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a class="back" href="/employee">← 回員工工作區</a>
+      <h1>銷售結帳</h1>
+      <p id="companyName">正在確認公司與操作權限…</p>
+    </div>
+  </header>
+  <aside class="bunny-page-guide" data-scene="sales" role="note" aria-label="道奇兔店長小提醒">
+    <span class="bunny-page-guide-art">
+      <svg viewBox="0 0 100 100" role="img" aria-label="黑白道奇兔店長">
+        <ellipse cx="38" cy="24" rx="11" ry="24" fill="#252729" transform="rotate(-13 38 24)"/>
+        <ellipse cx="64" cy="23" rx="10" ry="23" fill="#fff" stroke="#d7d8d2" stroke-width="2" transform="rotate(12 64 23)"/>
+        <path d="M29 24q8-5 15 1" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <ellipse cx="50" cy="62" rx="34" ry="29" fill="#fff" stroke="#d7d8d2" stroke-width="2"/>
+        <path d="M22 51q2-19 25-18 14 0 20 13 3 8-3 14-11 9-26 5-14-3-16-14Z" fill="#252729"/>
+        <path d="M58 38q16-9 28 6 9 11 0 22-9 10-22 3-9-5-7-17Z" fill="#252729"/>
+        <ellipse cx="40" cy="60" rx="5" ry="6" fill="#252729"/><ellipse cx="69" cy="60" rx="5" ry="6" fill="#252729"/>
+        <circle cx="41.5" cy="58" r="1.8" fill="#fff"/><circle cx="70.5" cy="58" r="1.8" fill="#fff"/>
+        <ellipse cx="55" cy="72" rx="5" ry="3.5" fill="#e8a9a4"/>
+        <path d="M55 75q-5 6-10 1m10-1q5 6 10 1" fill="none" stroke="#8b7771" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="m83 17 3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#e4c16e"/>
+      </svg>
+      <svg class="bunny-page-guide-prop" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="11" fill="#f8f0d9" stroke="#b88b3e" stroke-width="2"/>
+        <circle cx="16" cy="16" r="6.5" fill="none" stroke="#d3ad61" stroke-width="2"/>
+        <path d="M9 16h14M16 9v14" stroke="#8e6b35" stroke-width="1.2" opacity=".7"/>
+        <path d="m23 4 1.5 3.5L28 9l-3.5 1.5L23 14l-1.5-3.5L18 9l3.5-1.5z" fill="#e4c16e"/>
+      </svg>
+    </span>
+    <span class="bunny-page-guide-copy"><strong>結帳前先核對商品與櫃位</strong><span>金額由系統依目前有效金價計算；確認成交才會扣庫存。</span></span>
+    <span class="bunny-page-guide-sparkle" aria-hidden="true">✦</span>
+  </aside>
+
+  <main>
+    <section class="panel">
+      <div class="identity">
+        <div><strong id="displayName">載入中…</strong><div id="companyCode" class="muted"></div></div>
+        <span class="pill gold">單件商品結帳</span>
+      </div>
+      <div id="status" class="notice" role="status" aria-live="polite">正在確認登入與權限…</div>
+    </section>
+
+    <section class="panel" id="workspace" hidden>
+      <div class="steps" aria-label="結帳步驟">
+        <div class="step active" id="step1">1．選商品</div>
+        <div class="step" id="step2">2．確認成交</div>
+        <div class="step" id="step3">3．實際收付款</div>
+      </div>
+
+      <section id="selectionPane">
+        <h2 style="margin-top:14px">選擇營業據點</h2>
+        <div class="fields two">
+          <div><label for="site">營業據點</label><select id="site"><option value="">載入據點…</option></select></div>
+          <div><label for="saleNo">銷售單號（系統先產生，可修改）</label><input id="saleNo" maxlength="40" autocomplete="off"></div>
+        </div>
+        <div id="priceInfo" class="price-grid">
+          <div class="price"><small>目前買進金價</small><strong>尚未載入</strong></div>
+          <div class="price"><small>目前賣出金價</small><strong>尚未載入</strong></div>
+        </div>
+        <p class="fine-print">價格只作為本次結帳前的參考；建立銷售草稿時，伺服器會再次依交易時間取得有效買進／賣出金價並計算成交金額。</p>
+
+        <h2 style="margin-top:18px">掃描或搜尋商品</h2>
+        <div class="search-row">
+          <input id="productSearch" type="search" autocomplete="off" placeholder="商品編號、條碼或名稱" aria-label="搜尋或掃描商品">
+          <button id="searchButton" type="button">搜尋</button>
+        </div>
+        <div id="productCount" class="muted" style="margin-top:8px">選擇據點後即可搜尋有庫存的商品。</div>
+        <div id="productList" class="product-list" aria-live="polite"><div class="empty">請先選擇營業據點。</div></div>
+
+        <h2 style="margin-top:18px">本次銷售商品 <span class="muted" id="cartCount">（0 件）</span></h2>
+        <div id="cartList" class="cart-list"><div class="empty">尚未選擇商品。</div></div>
+
+        <div class="fields two" style="margin-top:14px">
+          <div><label for="paymentMethod">預計付款方式</label>
+            <select id="paymentMethod">
+              <option value="CASH">現金</option><option value="CARD">全額刷卡</option>
+              <option value="MIXED">部分刷卡＋其他款項</option><option value="TRANSFER">轉帳</option><option value="OTHER">其他</option>
+            </select>
+          </div>
+          <div id="cardAmountWrap" hidden><label for="cardAmount">刷卡本金（整數元）</label><input id="cardAmount" type="number" min="1" step="1" inputmode="numeric" placeholder="輸入刷卡本金"></div>
+        </div>
+        <div><label for="saleNote" style="margin-top:10px">銷售備註（選填）</label><textarea id="saleNote" maxlength="500" placeholder="例如：客人指定包裝、特殊約定"></textarea></div>
+        <div class="actions"><button id="createDraftButton" type="button" disabled>建立銷售草稿並試算</button></div>
+        <p class="fine-print">建立草稿不會扣庫存；系統會保存商品、重量、金價與計價規則快照。每加入一件會形成一筆明細，且不可超過所選櫃位的現有件數。</p>
+      </section>
+
+      <section id="draftPane" hidden>
+        <div class="summary-head"><h2>銷售試算結果</h2><span class="pill gold" id="saleStatus">草稿</span></div>
+        <div class="summary">
+          <div class="muted" id="draftSaleNo">銷售單號</div>
+          <div class="total" id="draftTotal">NT$ 0</div>
+          <div class="summary-grid">
+            <div class="summary-cell"><small>商品小計</small><strong id="draftSubtotal">NT$ 0</strong></div>
+            <div class="summary-cell"><small>刷卡手續費</small><strong id="draftCardFee">NT$ 0</strong></div>
+            <div class="summary-cell"><small>刷卡本金</small><strong id="draftCardAmount">NT$ 0</strong></div>
+            <div class="summary-cell"><small>商品件數</small><strong id="draftLines">0 件</strong></div>
+          </div>
+        </div>
+        <div id="draftLinesList" class="cart-list"></div>
+        <div class="notice warning">請再次核對商品、重量、折抵、單價與總額。按下「確認成交」後會正式扣除商品庫存，且不可直接作廢已完成銷售。</div>
+        <div class="confirm-row">
+          <input id="confirmStock" type="checkbox">
+          <label for="confirmStock">我已核對商品與金額，確認要完成這筆銷售並扣除庫存。</label>
+        </div>
+        <div class="actions">
+          <button id="completeButton" class="gold" type="button" disabled>確認成交並扣除庫存</button>
+          <button id="backToSelection" class="secondary" type="button">返回修改草稿</button>
+        </div>
+      </section>
+
+      <section id="paymentPane" hidden>
+        <div class="summary-head"><h2>實際收付款登記</h2><span class="pill" id="paymentDirection">待收款</span></div>
+        <div class="summary">
+          <div class="muted" id="completedSaleNo">已完成銷售</div>
+          <div class="total" id="paymentRemaining">NT$ 0</div>
+          <div class="muted" id="paymentRemainingLabel">尚未登記的收付款餘額</div>
+        </div>
+        <div id="paymentsList" class="payment-list"><div class="empty">正在載入收付款紀錄…</div></div>
+        <form id="paymentForm" style="margin-top:12px">
+          <div class="payment-row">
+            <div><label for="actualPaymentMethod">實際收付款方式</label>
+              <select id="actualPaymentMethod"><option value="CASH">現金</option><option value="CARD">刷卡</option><option value="TRANSFER">轉帳</option><option value="OTHER">其他</option></select>
+            </div>
+            <div><label for="actualPaymentAmount">本次實際金額</label><input id="actualPaymentAmount" type="number" min="0.01" step="0.01" inputmode="decimal" required></div>
+          </div>
+          <div id="paymentMethodHint" class="fine-print" style="margin-top:6px"></div>
+          <div class="fields two" style="margin-top:9px">
+            <div><label for="paymentReference">交易末五碼／參考號碼（選填）</label><input id="paymentReference" maxlength="100" autocomplete="off"></div>
+            <div><label for="paymentNote">收付款備註（選填）</label><input id="paymentNote" maxlength="500" autocomplete="off"></div>
+          </div>
+          <div class="confirm-row">
+            <input id="confirmActualPayment" type="checkbox">
+            <label for="confirmActualPayment">我已實際收到款項／已實際付退款，確認登記這筆收付款。</label>
+          </div>
+          <button id="recordPaymentButton" type="submit" style="width:100%;margin-top:10px" disabled>確認實際收付款並登記</button>
+        </form>
+        <div id="paymentStatus" class="notice" role="status" aria-live="polite">成交後請依現場實際收到或付出的金額逐筆登記；系統不會自動假設已收款。</div>
+        <div class="actions"><button id="newSaleButton" type="button" class="secondary">開始下一筆銷售</button></div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const $=id=>document.getElementById(id);
+    const companyId=new URLSearchParams(window.location.search).get("company_id")||"";
+    const REQUIRED_ALL=[
+      "company_settings.view","products.view","inventory.view","inventory.create",
+      "gold_prices.view","sales.view","sales.create","sales.update",
+      "payments.view","payments.create","payments.update"
+    ];
+    let membership=null;
+    let sites=[];
+    let products=[];
+    let stockRows=[];
+    let priceReady=false;
+    let cart=[];
+    let currentSale=null;
+    let payments=[];
+    const paymentKeyMemory=new Map();
+
+    function node(tag,cls,text){
+      const el=document.createElement(tag);
+      if(cls)el.className=cls;
+      if(text!==undefined)el.textContent=text;
+      return el;
+    }
+    function setStatus(message,kind){
+      const box=$("status");
+      box.className="notice"+(kind?" "+kind:"");
+      box.textContent=message;
+    }
+    function setPaymentStatus(message,kind){
+      const box=$("paymentStatus");
+      box.className="notice"+(kind?" "+kind:"");
+      box.textContent=message;
+    }
+    function grantScope(code){
+      const grant=(membership?.permissions||[]).find(item=>item.code===code);
+      return grant&&grant.is_allowed!==false?grant.data_scope:null;
+    }
+    function hasAllGrant(code){return grantScope(code)==="ALL";}
+    async function fetchJson(path,options={}){
+      const response=await fetch(path,{
+        credentials:"same-origin",cache:"no-store",
+        ...options,
+        headers:{"Content-Type":"application/json",...(options.headers||{})}
+      });
+      const data=await response.json().catch(()=>({}));
+      if(response.status===401){
+        window.location.replace("/login");
+        const error=new Error("登入已失效，請重新登入。");error.status=401;throw error;
+      }
+      if(!response.ok){
+        const error=new Error(data.detail||"操作失敗，請檢查資料後再試。");
+        error.status=response.status;throw error;
+      }
+      return data;
+    }
+    function money(value){
+      const amount=Number(value);
+      if(!Number.isFinite(amount))return "—";
+      return "NT$ "+amount.toLocaleString("zh-TW",{minimumFractionDigits:0,maximumFractionDigits:2});
+    }
+    const unitLabels={QIAN:"錢",GRAM:"公克",TAEL:"兩",TWD_PER_QIAN:"每錢",TWD_PER_GRAM:"每公克",TWD_PER_TAEL:"每兩"};
+    function weight(value,unit){
+      const n=Number(value);
+      return (Number.isFinite(n)?n.toLocaleString("zh-TW",{maximumFractionDigits:4}):"—")+" "+(unitLabels[unit]||unit||"");
+    }
+    function generateSaleNo(){
+      const parts=new Intl.DateTimeFormat("en-CA",{
+        timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",
+        hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"
+      }).formatToParts(new Date());
+      const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+      const suffix=crypto.getRandomValues(new Uint16Array(1))[0].toString(36).toUpperCase().padStart(3,"0").slice(-4);
+      return "S"+values.year+values.month+values.day+"-"+values.hour+values.minute+values.second+"-"+suffix;
+    }
+    function setStep(number){
+      [1,2,3].forEach(n=>{
+        const item=$("step"+n);
+        item.className="step"+(n===number?" active":n<number?" done":"");
+      });
+    }
+    function showPane(name){
+      $("selectionPane").hidden=name!=="selection";
+      $("draftPane").hidden=name!=="draft";
+      $("paymentPane").hidden=name!=="payment";
+      setStep(name==="selection"?1:name==="draft"?2:3);
+    }
+    function formatPrice(price){
+      if(!price)return "尚未設定";
+      return money(price.price_value)+"／"+(unitLabels[price.unit_code]||price.unit_code||"");
+    }
+    async function loadSites(){
+      sites=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sites");
+      $("site").replaceChildren(new Option(sites.length?"請選擇營業據點":"尚無啟用據點",""));
+      sites.forEach(site=>$("site").add(new Option(site.name+"（"+site.code+"）",site.id)));
+      if(sites.length===1){
+        $("site").value=sites[0].id;
+        await onSiteChange();
+      }
+    }
+    async function onSiteChange(){
+      priceReady=false;
+      cart=[];
+      products=[];
+      stockRows=[];
+      $("productList").replaceChildren(node("div","empty","正在載入此據點庫存…"));
+      $("productCount").textContent="正在載入庫存與有效金價…";
+      $("cartList").replaceChildren(node("div","empty","尚未選擇商品。"));
+      $("cartCount").textContent="（0 件）";
+      const siteId=$("site").value;
+      $("createDraftButton").disabled=true;
+      if(!siteId){
+        $("productList").replaceChildren(node("div","empty","請先選擇營業據點。"));
+        $("productCount").textContent="選擇據點後即可搜尋有庫存的商品。";
+        $("priceInfo").replaceChildren();
+        return;
+      }
+      const base="/companies/"+encodeURIComponent(companyId);
+      try{
+        const [stock,buy,sell]=await Promise.all([
+          fetchJson(base+"/inventory/stock?site_id="+encodeURIComponent(siteId)),
+          fetchJson(base+"/gold-prices/effective?site_id="+encodeURIComponent(siteId)+"&price_type=BUY"),
+          fetchJson(base+"/gold-prices/effective?site_id="+encodeURIComponent(siteId)+"&price_type=SELL")
+        ]);
+        priceReady=Boolean(buy&&sell&&Number(buy.price_value)>0&&Number(sell.price_value)>0);
+        stockRows=(Array.isArray(stock)?stock:[]).filter(row=>Number(row.quantity)>=1);
+        $("priceInfo").replaceChildren();
+        const buyBox=node("div","price"),sellBox=node("div","price");
+        buyBox.append(node("small","","目前買進金價"),node("strong","",formatPrice(buy)));
+        sellBox.append(node("small","","目前賣出金價"),node("strong","",formatPrice(sell)));
+        $("priceInfo").append(buyBox,sellBox);
+        $("productList").replaceChildren(node("div","empty",stockRows.length?"請掃描或輸入商品編號、條碼或名稱。":"此據點目前沒有可銷售庫存。"));
+        $("productCount").textContent="目前有 "+stockRows.length+" 個商品／櫃位庫存項目可供查詢。";
+        if(!priceReady){
+          setStatus("此據點尚未建立有效且大於 0 的買進及賣出金價。請管理者先更新金價，才可建立銷售草稿。","warning");
+        }else{
+          setStatus("據點、庫存與目前有效金價已載入。成交價格仍會由伺服器重新核算。");
+        }
+      }catch(error){
+        setStatus(error.message||"載入據點資料失敗。","error");
+        $("productList").replaceChildren(node("div","empty",error.message||"載入失敗。"));
+      }
+    }
+    function locationsFor(productId){
+      return stockRows.filter(row=>row.product_id===productId&&Number(row.quantity)>=1);
+    }
+    function renderProducts(rows){
+      const list=$("productList");
+      list.replaceChildren();
+      const visible=(rows||[]).filter(product=>locationsFor(product.id).length>0);
+      if(!visible.length){
+        list.append(node("div","empty","沒有找到此據點有庫存的商品。請確認商品編號、條碼或名稱。"));
+        $("productCount").textContent="符合條件 0 件商品";
+        return;
+      }
+      visible.forEach(product=>{
+        const card=node("article","product-card");
+        const head=node("div","product-head");
+        const title=node("div","");
+        title.append(node("div","product-title",product.name||"未命名商品"));
+        title.append(node("div","code",(product.product_code||"—")+(product.barcode?"　｜　"+product.barcode:"")));
+        head.append(title,node("span","pill", "有庫存"));
+        card.append(head);
+        card.append(node("div","product-meta",
+          "淨重 "+weight(product.net_weight,product.weight_unit_code)+
+          "　總重 "+weight(product.gross_weight,product.weight_unit_code)+
+          "　工錢 "+money(product.labor_fee)
+        ));
+        const actions=node("div","product-actions");
+        const wrap=node("div","");
+        const label=node("label","","出貨櫃位／儲位");
+        const select=node("select","");
+        const slots=locationsFor(product.id);
+        slots.forEach(row=>select.add(new Option(
+          row.location_name+"（"+row.location_code+"，庫存 "+Number(row.quantity).toLocaleString("zh-TW")+"）",
+          row.location_id
+        )));
+        wrap.append(label,select);
+        const button=node("button","","加入 1 件");
+        const updateAddState=()=>{
+          const available=slots.reduce((sum,row)=>sum+Math.floor(Number(row.quantity||0)),0);
+          const selected=slots.find(row=>row.location_id===select.value);
+          const used=cart.filter(line=>line.product_id===product.id).length;
+          const usedAtSelected=selected?cart.filter(line=>line.product_id===product.id&&line.source_location_id===selected.location_id).length:0;
+          const remaining=available-used;
+          button.disabled=!selected||remaining<=0||usedAtSelected>=Math.floor(Number(selected.quantity||0));
+          button.textContent=remaining<=0?"本次已選滿": "加入 1 件（尚可選 "+remaining+" 件）";
+        };
+        select.addEventListener("change",updateAddState);
+        button.addEventListener("click",()=>{
+          const chosen=slots.find(row=>row.location_id===select.value);
+          if(!chosen)return;
+          const used=cart.filter(line=>line.product_id===product.id&&line.source_location_id===chosen.location_id).length;
+          if(used>=Math.floor(Number(chosen.quantity||0)))return;
+          cart.push({product,product_id:product.id,source_location_id:chosen.location_id,
+            old_gold_weight:"0",trade_in_source:""});
+          renderCart();
+          updateAddState();
+        });
+        updateAddState();
+        actions.append(wrap,button);
+        card.append(actions);
+        list.append(card);
+      });
+      $("productCount").textContent="搜尋到 "+visible.length+" 件目前有庫存的商品；每件商品只能加入一次。";
+    }
+    async function searchProducts(){
+      const siteId=$("site").value;
+      if(!siteId){setStatus("請先選擇營業據點。","warning");return;}
+      const query=$("productSearch").value.trim();
+      if(!query){$("productList").replaceChildren(node("div","empty","請輸入商品編號、條碼或名稱；也可直接使用掃描器輸入條碼。"));return;}
+      $("searchButton").disabled=true;
+      $("productList").replaceChildren(node("div","empty","正在搜尋商品…"));
+      try{
+        const path="/companies/"+encodeURIComponent(companyId)+"/products?limit=200&q="+encodeURIComponent(query);
+        products=await fetchJson(path);
+        renderProducts(Array.isArray(products)?products:[]);
+      }catch(error){
+        $("productList").replaceChildren(node("div","empty",error.message||"商品查詢失敗。"));
+      }finally{$("searchButton").disabled=false;}
+    }
+    function renderCart(){
+      const list=$("cartList");
+      list.replaceChildren();
+      $("cartCount").textContent="（"+cart.length+" 件）";
+      $("site").disabled=cart.length>0||Boolean(currentSale&&currentSale.status==="DRAFT");
+      if(!cart.length){
+        list.append(node("div","empty","尚未選擇商品。"));
+        $("createDraftButton").disabled=true;
+        if(products.length)renderProducts(products);
+        return;
+      }
+      cart.forEach((line,index)=>{
+        const card=node("article","cart-item");
+        const info=node("div","");
+        info.append(node("div","product-title",line.product.name));
+        info.append(node("div","code",line.product.product_code));
+        info.append(node("div","product-meta","淨重 "+weight(line.product.net_weight,line.product.weight_unit_code)+"　工錢 "+money(line.product.labor_fee)));
+        card.append(info);
+        const controls=node("div","cart-controls");
+        const oldWrap=node("div","");
+        const tradeInToggle=node("input","");
+        tradeInToggle.type="checkbox";
+        tradeInToggle.checked=Number(line.old_gold_weight)>0;
+        tradeInToggle.setAttribute("aria-label",line.product.name+"使用舊金折抵");
+        const toggleLabel=node("label","");
+        toggleLabel.style.display="flex";toggleLabel.style.alignItems="center";toggleLabel.style.gap="7px";
+        toggleLabel.style.marginBottom="7px";
+        toggleLabel.append(tradeInToggle,document.createTextNode("使用舊金折抵"));
+        oldWrap.append(toggleLabel);
+        const tradeInFields=node("div","");
+        tradeInFields.hidden=!tradeInToggle.checked;
+        const oldInput=node("input","");
+        oldInput.type="number";oldInput.min="0";oldInput.step="0.0001";oldInput.inputMode="decimal";
+        oldInput.value=line.old_gold_weight;oldInput.setAttribute("aria-label",line.product.name+"舊金折抵重量");
+        oldInput.placeholder="輸入折抵重量";
+        oldInput.addEventListener("input",()=>line.old_gold_weight=oldInput.value);
+        tradeInFields.append(node("label","","舊金折抵重量"),oldInput);
+        const sourceWrap=node("div","");
+        sourceWrap.append(node("label","","折抵來源"));
+        const source=node("select","");
+        source.add(new Option("選擇折抵來源",""));
+        source.add(new Option("本店舊金","LOCAL"));
+        source.add(new Option("外店舊金","EXTERNAL"));
+        source.value=line.trade_in_source;
+        source.disabled=Number(line.old_gold_weight)<=0;
+        source.addEventListener("change",()=>line.trade_in_source=source.value);
+        oldInput.addEventListener("input",()=>{
+          source.disabled=Number(oldInput.value)<=0;
+          if(source.disabled){source.value="";line.trade_in_source="";}
+        });
+        sourceWrap.append(source);
+        tradeInFields.append(sourceWrap);
+        tradeInToggle.addEventListener("change",()=>{
+          tradeInFields.hidden=!tradeInToggle.checked;
+          if(!tradeInToggle.checked){line.old_gold_weight="0";line.trade_in_source="";oldInput.value="";source.value="";source.disabled=true;}
+        });
+        oldWrap.append(tradeInFields);
+        const remove=node("button","remove","移除");
+        remove.type="button";remove.setAttribute("aria-label","移除 "+line.product.name);
+        remove.addEventListener("click",()=>{cart.splice(index,1);renderCart();});
+        controls.append(oldWrap,remove);
+        card.append(controls);
+        list.append(card);
+      });
+      $("createDraftButton").disabled=!priceReady;
+      if(products.length)renderProducts(products);
+    }
+    function buildSalePayload(){
+      const method=$("paymentMethod").value;
+      const payload={
+        site_id:$("site").value,
+        sale_no:$("saleNo").value.trim(),
+        payment_method:method,
+        note:$("saleNote").value.trim()||null,
+        lines:cart.map(line=>{
+          const item={product_id:line.product_id,source_location_id:line.source_location_id};
+          if(Number(line.old_gold_weight)>0){
+            item.old_gold_weight=line.old_gold_weight;
+            item.trade_in_source=line.trade_in_source;
+          }
+          return item;
+        })
+      };
+      if(method==="MIXED")payload.card_amount=$("cardAmount").value;
+      return payload;
+    }
+    function salePayloadIsValid(payload){
+      if(!payload.site_id||!payload.sale_no||payload.lines.length===0)return false;
+      if(payload.payment_method==="MIXED"){
+        const amount=Number(payload.card_amount);
+        if(!Number.isInteger(amount)||amount<=0)return false;
+      }
+      return payload.lines.every(line=>
+        !line.old_gold_weight||(Number(line.old_gold_weight)>0&&Boolean(line.trade_in_source))
+      );
+    }
+    function renderDraft(sale,allowEdit=true){
+      currentSale=sale;
+      try{
+        const recoveryKey="gold-erp-employee-active-sale:"+companyId;
+        if(sale.status==="COMPLETED")sessionStorage.setItem(recoveryKey,sale.id);
+        else sessionStorage.setItem(recoveryKey,sale.id);
+      }catch(_error){}
+      $("draftSaleNo").textContent="銷售單號："+sale.sale_no;
+      $("draftTotal").textContent=money(sale.final_amount);
+      $("draftSubtotal").textContent=money(sale.subtotal);
+      $("draftCardFee").textContent=money(sale.card_fee);
+      $("draftCardAmount").textContent=money(sale.card_amount);
+      $("draftLines").textContent=(sale.lines||[]).length+" 件";
+      $("saleStatus").textContent=sale.status==="COMPLETED"?"已完成":"草稿";
+      const list=$("draftLinesList");
+      list.replaceChildren();
+      (sale.lines||[]).forEach(line=>{
+        const row=node("div","cart-item");
+        const info=node("div","");
+        info.append(node("div","product-title",line.product_name_snapshot||"商品"));
+        info.append(node("div","code",line.product_code_snapshot||""));
+        info.append(node("div","product-meta","淨重 "+weight(line.net_weight,line.weight_unit_code)+
+          "　舊金折抵 "+weight(line.old_gold_weight,line.weight_unit_code)));
+        const amount=node("div","summary-cell","");
+        amount.append(node("small","","本項成交金額"),node("strong","",money(line.final_amount)));
+        row.append(info,amount);
+        list.append(row);
+      });
+      $("completeButton").disabled=sale.status!=="DRAFT"||!$("confirmStock").checked;
+      $("completeButton").textContent=sale.status==="COMPLETED"?"已完成成交":"確認成交並扣除庫存";
+      $("backToSelection").hidden=sale.status!=="DRAFT"||!allowEdit;
+      $("createDraftButton").textContent=allowEdit?"儲存草稿修改並重新試算":"建立銷售草稿並試算";
+      $("createDraftButton").disabled=false;
+      showPane("draft");
+    }
+    async function createDraft(){
+      if(!priceReady){
+        setStatus("目前沒有有效買進及賣出金價，無法建立銷售草稿。","warning");
+        return;
+      }
+      const payload=buildSalePayload();
+      if(!salePayloadIsValid(payload)){
+        setStatus("請確認單號、商品、付款方式與舊金折抵來源。部分刷卡請輸入大於 0 的整數刷卡本金。","warning");
+        return;
+      }
+      $("createDraftButton").disabled=true;
+      const editing=Boolean(currentSale&&currentSale.status==="DRAFT");
+      setStatus(editing?"正在更新銷售草稿並重新試算…":"正在建立銷售草稿，金額由伺服器依目前有效金價計算…");
+      try{
+        const path="/companies/"+encodeURIComponent(companyId)+"/sales"+(editing?"/"+encodeURIComponent(currentSale.id):"");
+        const sale=await fetchJson(path,{
+          method:editing?"PATCH":"POST",body:JSON.stringify(payload)
+        });
+        renderDraft(sale);
+        setStatus(editing?"銷售草稿已更新，尚未扣除庫存。請重新核對試算結果。":"銷售草稿已建立，尚未扣除庫存。請核對試算結果後再確認成交。");
+      }catch(error){
+        $("createDraftButton").disabled=false;
+        setStatus((error.message||"建立銷售草稿失敗。")+
+          " 若剛才發生連線中斷，請先到銷售紀錄查詢此單號，不要直接另建新單。","error");
+        $("createDraftButton").disabled=false;
+      }
+    }
+    async function completeSale(){
+      if(!currentSale||currentSale.status!=="DRAFT"||!$("confirmStock").checked)return;
+      $("completeButton").disabled=true;
+      setStatus("正在確認銷售並原子化扣除庫存…");
+      try{
+        const sale=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(currentSale.id)+"/complete",{
+          method:"POST",body:"{}"
+        });
+        if(sale.status!=="COMPLETED")throw new Error("伺服器尚未確認銷售完成，請重新查詢銷售單。");
+        currentSale=sale;
+        try{sessionStorage.setItem("gold-erp-employee-active-sale:"+companyId,sale.id);}catch(_error){}
+        $("completedSaleNo").textContent="銷售單號："+sale.sale_no;
+        $("confirmStock").checked=false;
+        renderDraft(sale);
+        await loadPayments();
+        showPane("payment");
+        setStatus("銷售已完成，庫存異動已保存。請依實際收到或付出的金額逐筆登記。");
+      }catch(error){
+        if(currentSale?.status==="COMPLETED"){
+          showPane("payment");
+          setPaymentStatus("銷售已完成；收付款明細暫時無法載入。重新整理後會重新查詢原交易。","warning");
+        }else{
+          $("completeButton").disabled=false;
+        }
+        setStatus((error.message||"成交結果尚未確認。")+" 可重新按下確認，系統會檢查原銷售單，不會重複扣庫存。","error");
+      }
+    }
+    function paymentStorageKey(saleId){
+      return "gold-erp-employee-payment:"+companyId+":"+saleId;
+    }
+    function getPaymentIdempotencyKey(saleId,payload){
+      const key=paymentStorageKey(saleId);
+      const fingerprint=JSON.stringify(payload);
+      let saved=null;
+      try{
+        saved=JSON.parse(localStorage.getItem(key)||"null");
+      }catch(_error){
+        throw new Error("瀏覽器無法讀取安全重試紀錄，為避免重複收付款，請允許此網站使用本機儲存空間後再試。");
+      }
+      if(saved&&saved.resolved!==true&&saved.fingerprint!==fingerprint){
+        throw new Error("上一筆收付款尚未確認結果。請先用原本相同的金額與方式重試，避免重複記帳。");
+      }
+      if(saved&&saved.resolved!==true)return saved.key;
+      const entry={key:crypto.randomUUID(),fingerprint};
+      try{
+        localStorage.setItem(key,JSON.stringify(entry));
+        const verified=JSON.parse(localStorage.getItem(key)||"null");
+        if(!verified||verified.key!==entry.key||verified.fingerprint!==fingerprint)throw new Error("storage verification failed");
+      }catch(_error){
+        throw new Error("無法保存收付款安全重試紀錄，本次尚未送出。請允許此網站使用本機儲存空間後再試。");
+      }
+      paymentKeyMemory.set(key,entry);
+      return entry.key;
+    }
+    function clearPaymentIdempotencyKey(saleId,key){
+      const storageKey=paymentStorageKey(saleId);
+      const existing=paymentKeyMemory.get(storageKey);
+      if(existing&&existing.key===key)paymentKeyMemory.delete(storageKey);
+      try{
+        const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(!saved||saved.key!==key)return true;
+        localStorage.removeItem(storageKey);
+        if(localStorage.getItem(storageKey)===null)return true;
+      }catch(_error){}
+      // If removal is blocked, persist a verified tombstone. The server has
+      // already confirmed this key, so a later payment may safely use a new one.
+      try{
+        const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(!saved||saved.key!==key)return false;
+        const resolved={key,fingerprint:saved.fingerprint,resolved:true};
+        localStorage.setItem(storageKey,JSON.stringify(resolved));
+        const verified=JSON.parse(localStorage.getItem(storageKey)||"null");
+        return Boolean(verified&&verified.key===key&&verified.resolved===true);
+      }catch(_error){return false;}
+    }
+    function reconcilePaymentIdempotencyKey(saleId,paymentRows){
+      const storageKey=paymentStorageKey(saleId);
+      let saved=null;
+      try{saved=JSON.parse(localStorage.getItem(storageKey)||"null");}
+      catch(_error){return false;}
+      if(!saved||!saved.key||saved.resolved===true)return false;
+      const confirmed=(Array.isArray(paymentRows)?paymentRows:[])
+        .some(payment=>payment&&payment.idempotency_key===saved.key);
+      return confirmed?clearPaymentIdempotencyKey(saleId,saved.key):false;
+    }
+    function restorePendingPaymentInputs(saleId){
+      try{
+        const saved=JSON.parse(localStorage.getItem(paymentStorageKey(saleId))||"null");
+        if(!saved||!saved.key||saved.resolved===true||!saved.fingerprint)return false;
+        const payload=JSON.parse(saved.fingerprint);
+        if(!payload||typeof payload!=="object")return false;
+        const method=$("actualPaymentMethod");
+        if(!Array.from(method.options).some(option=>option.value===payload.payment_method))return false;
+        method.value=payload.payment_method;
+        $("actualPaymentAmount").value=String(payload.amount??"");
+        $("paymentReference").value=payload.reference_no||"";
+        $("paymentNote").value=payload.note||"";
+        // The original payment must be reconfirmed by the operator after reload.
+        $("confirmActualPayment").checked=false;
+        $("recordPaymentButton").disabled=true;
+        return true;
+      }catch(_error){return false;}
+    }
+    function paymentMethodRemaining(method){
+      if(!currentSale)return 0;
+      const direction=Number(currentSale.final_amount)<0?"OUT":"IN";
+      const total=Math.abs(Number(currentSale.final_amount));
+      const settled=payments.filter(item=>item.direction===direction).reduce((sum,item)=>sum+Number(item.amount||0),0);
+      const overallRemaining=Math.max(0,total-settled);
+      if(direction!=="IN"||currentSale.payment_method!=="MIXED")return overallRemaining;
+      let methodLimit=0;
+      if(method==="CARD"){
+        methodLimit=Number(currentSale.card_amount||0)+Number(currentSale.card_fee||0);
+      }else if(method==="CASH"){
+        methodLimit=Math.max(0,Number(currentSale.subtotal||0)-Number(currentSale.card_amount||0));
+      }
+      const methodSettled=payments.filter(item=>item.direction==="IN"&&item.payment_method===method)
+        .reduce((sum,item)=>sum+Number(item.amount||0),0);
+      return Math.max(0,Math.min(overallRemaining,methodLimit-methodSettled));
+    }
+    function setPaymentAmountForSelectedMethod(){
+      const method=$("actualPaymentMethod").value;
+      const remaining=paymentMethodRemaining(method);
+      $("actualPaymentAmount").max=remaining.toFixed(2);
+      $("actualPaymentAmount").value=remaining>0?remaining.toFixed(2):"";
+      $("actualPaymentAmount").disabled=remaining<=0;
+      $("confirmActualPayment").checked=false;
+      $("confirmActualPayment").disabled=remaining<=0;
+      $("recordPaymentButton").disabled=remaining<=0||!$("confirmActualPayment").checked;
+    }
+
+    function renderPayments(){
+      const list=$("paymentsList");
+      list.replaceChildren();
+      const direction=Number(currentSale?.final_amount||0)<0?"OUT":"IN";
+      const total=Math.abs(Number(currentSale?.final_amount||0));
+      const settled=payments.filter(item=>item.direction===direction).reduce((sum,item)=>sum+Number(item.amount||0),0);
+      const remaining=Math.max(0,total-settled);
+      $("paymentRemaining").textContent=money(remaining);
+      $("paymentDirection").textContent=direction==="IN"?"待收款":"待退款／付款";
+      $("paymentRemainingLabel").textContent=direction==="IN"?"尚未登記的應收餘額":"尚未登記的應付餘額";
+      const methodSelect=$("actualPaymentMethod");
+      const isMixedReceipt=direction==="IN"&&currentSale.payment_method==="MIXED";
+      const isFixedReceipt=direction==="IN"&&!isMixedReceipt;
+      const previousMethod=methodSelect.value;
+      const methodLabels={CASH:"現金",CARD:"刷卡（含 5% 手續費）",TRANSFER:"轉帳",OTHER:"其他"};
+      const choices=isMixedReceipt
+        ?[["CASH","現金"],["CARD","刷卡（含 5% 手續費）"]]
+        :isFixedReceipt
+          ?[[currentSale.payment_method,methodLabels[currentSale.payment_method]||currentSale.payment_method]]
+          :[["CASH","現金"],["CARD","刷卡"],["TRANSFER","轉帳"],["OTHER","其他"]];
+      methodSelect.replaceChildren();
+      choices.forEach(([value,label])=>methodSelect.add(new Option(label,value)));
+      methodSelect.value=choices.some(([value])=>value===previousMethod)?previousMethod:choices[0][0];
+      methodSelect.disabled=remaining<=0||isFixedReceipt;
+      $("paymentReference").disabled=remaining<=0;
+      $("paymentNote").disabled=remaining<=0;
+      $("paymentMethodHint").textContent=isMixedReceipt
+        ?"部分刷卡須分開登記：刷卡金額上限為刷卡本金加 5% 手續費，現金上限為未刷卡本金；此類銷售不接受轉帳或其他方式。"
+        :isFixedReceipt
+          ?"依銷售單原設定的"+(methodLabels[currentSale.payment_method]||currentSale.payment_method)+"收款；若需改用混合收款，請在建立草稿前選擇「部分刷卡＋現金」。"
+          :"退款／付款請依實際方式逐筆登記，可分次完成。";
+      setPaymentAmountForSelectedMethod();
+      if(!payments.length)list.append(node("div","empty","尚無收付款流水；實際收付款完成後，才會出現在這裡。"));
+      payments.forEach(item=>{
+        const card=node("article","payment-card");
+        const top=node("div","product-head");
+        top.append(node("strong","",item.direction==="IN"?"實際收款":"實際付款／退款"));
+        top.append(node("span","pill",item.payment_method==="CASH"?"現金":item.payment_method==="CARD"?"刷卡":item.payment_method==="TRANSFER"?"轉帳":"其他"));
+        card.append(top);
+        card.append(node("div","product-title",money(item.amount)));
+        card.append(node("div","muted",new Date(item.paid_at).toLocaleString("zh-TW",{hour12:false})+
+          (item.reference_no?"　參考："+item.reference_no:"")));
+        if(item.note)card.append(node("div","muted","備註："+item.note));
+        list.append(card);
+      });
+      if(remaining<=0){
+        try{sessionStorage.removeItem("gold-erp-employee-active-sale:"+companyId);}catch(_error){}
+        setPaymentStatus("此銷售單應收／應付金額已全數登記。若實際退款或收款有後續更正，請走已結帳補登與覆核流程。");
+      }else{
+        setPaymentStatus("請先完成實際收款／付款，再按確認登記。可分多次、使用不同方式逐筆登記；登記金額不可超過剩餘餘額。");
+      }
+    }
+    async function loadPayments(){
+      if(!currentSale)return;
+      payments=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(currentSale.id)+"/payments");
+      payments=Array.isArray(payments)?payments:[];
+      // Reconcile a request whose server commit succeeded but whose browser
+      // never received the response before disconnecting or refreshing.
+      const paymentWasConfirmed=reconcilePaymentIdempotencyKey(currentSale.id,payments);
+      renderPayments();
+      if(!paymentWasConfirmed)restorePendingPaymentInputs(currentSale.id);
+    }
+    async function recordPayment(event){
+      event.preventDefault();
+      if(!currentSale||currentSale.status!=="COMPLETED"||!$("confirmActualPayment").checked)return;
+      const amount=Number($("actualPaymentAmount").value);
+      const rawAmount=$("actualPaymentAmount").value.trim();
+      if(!/^\d+(\.\d{1,2})?$/.test(rawAmount)){
+        setPaymentStatus("金額最多輸入到小數點後 2 位，請檢查後再送出。","warning");return;
+      }
+      const payload={
+        payment_method:$("actualPaymentMethod").value,
+        amount:rawAmount,
+        reference_no:$("paymentReference").value.trim()||null,
+        note:$("paymentNote").value.trim()||null
+      };
+      const direction=Number(currentSale.final_amount)<0?"OUT":"IN";
+      const total=Math.abs(Number(currentSale.final_amount));
+      const settled=payments.filter(item=>item.direction===direction).reduce((sum,item)=>sum+Number(item.amount||0),0);
+      const remaining=Math.max(0,total-settled);
+      const methodRemaining=paymentMethodRemaining(payload.payment_method);
+      if(!Number.isFinite(amount)||amount<=0||amount>remaining||amount>methodRemaining){
+        setPaymentStatus("本次金額不可超過總餘額，且部分刷卡銷售須符合該付款方式的專屬上限。","warning");return;
+      }
+      let idempotencyKey;
+      try{idempotencyKey=getPaymentIdempotencyKey(currentSale.id,payload);}
+      catch(error){setPaymentStatus(error.message,"warning");return;}
+      $("recordPaymentButton").disabled=true;
+      let paymentSaved=false;
+      try{
+        const recorded=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(currentSale.id)+"/payments",{
+          method:"POST",body:JSON.stringify({...payload,idempotency_key:idempotencyKey})
+        });
+        paymentSaved=true;
+        clearPaymentIdempotencyKey(currentSale.id,idempotencyKey);
+        if(recorded&&recorded.id&&!payments.some(item=>item.id===recorded.id)){
+          payments.push(recorded);
+          renderPayments();
+        }
+        $("paymentReference").value="";
+        $("paymentNote").value="";
+        $("confirmActualPayment").checked=false;
+        $("recordPaymentButton").disabled=true;
+        try{
+          await loadPayments();
+        }catch(refreshError){
+          setPaymentStatus("收付款已收到伺服器成功回應，並已用回傳流水更新本頁；查詢同步暫時失敗。請重新整理核對，不要重複登記。","warning");
+        }
+      }catch(error){
+        if(error.status===422)clearPaymentIdempotencyKey(currentSale.id,idempotencyKey);
+        setPaymentStatus((error.message||"收付款登記結果尚未確認。")+
+          " 若連線中斷，請先用原本相同內容重試；不要改金額另送一筆。","error");
+      }finally{
+        if(!paymentSaved){
+          $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||
+            Number($("actualPaymentAmount").value)<=0;
+        }
+      }
+    }
+    function resetForNewSale(){
+      currentSale=null;payments=[];cart=[];products=[];
+      try{sessionStorage.removeItem("gold-erp-employee-active-sale:"+companyId);}catch(_error){}
+      $("saleNo").value=generateSaleNo();
+      $("createDraftButton").textContent="建立銷售草稿並試算";
+      $("saleNote").value="";
+      $("productSearch").value="";
+      $("cardAmount").value="";
+      $("paymentMethod").value="CASH";
+      $("cardAmountWrap").hidden=true;
+      $("confirmStock").checked=false;
+      $("confirmActualPayment").checked=false;
+      $("draftLinesList").replaceChildren();
+      $("paymentsList").replaceChildren();
+      $("productList").replaceChildren(node("div","empty","請掃描或搜尋商品。"));
+      $("productCount").textContent="可搜尋商品編號、條碼或名稱。";
+      renderCart();
+      showPane("selection");
+      setStatus("可開始下一筆銷售。請重新核對據點及商品。");
+    }
+    async function recoverActiveSale(){
+      let saleId="";
+      try{saleId=sessionStorage.getItem("gold-erp-employee-active-sale:"+companyId)||"";}catch(_error){}
+      if(!saleId)return;
+      try{
+        const sale=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(saleId));
+        if(sale.status==="DRAFT"){
+          renderDraft(sale,false);
+          $("confirmStock").checked=false;
+          $("completeButton").disabled=true;
+          setStatus("已恢復尚未完成的銷售草稿。請重新核對金額後再確認成交。","warning");
+          return;
+        }
+        if(sale.status==="COMPLETED"){
+          currentSale=sale;
+          $("completedSaleNo").textContent="銷售單號："+sale.sale_no;
+          await loadPayments();
+          showPane("payment");
+          setStatus("已恢復這筆已完成銷售，請核對實際收付款紀錄。");
+          return;
+        }
+        sessionStorage.removeItem("gold-erp-employee-active-sale:"+companyId);
+      }catch(error){
+        setStatus("無法自動恢復上一筆銷售。請先到銷售紀錄核對單號，勿重複建立交易。","warning");
+      }
+    }
+
+    async function loadWorkspace(){
+      if(!companyId){
+        setStatus("缺少公司識別資訊，請從員工工作區重新進入。","warning");
+        return;
+      }
+      try{
+        const data=await fetchJson("/auth/google/workspace");
+        $("displayName").textContent=data.user?.display_name||"Google 使用者";
+        membership=(data.memberships||[]).find(item=>item.company_id===companyId)||null;
+        if(!membership){setStatus("此帳號沒有這間公司的成員資格。","error");return;}
+        $("companyName").textContent=membership.company_name||"公司工作區";
+        $("companyCode").textContent="公司代碼："+(membership.company_code||"—");
+        if(membership.status!=="ACTIVE"){setStatus("此公司成員資格尚未核准或已停用。","warning");return;}
+        const missing=REQUIRED_ALL.filter(code=>!hasAllGrant(code));
+        if(missing.length){
+          setStatus("目前權限不足，尚需管理者授予全公司範圍的銷售新增／修改、庫存新增、商品／庫存／金價查看、收付款新增／修改／查看及據點查看權限。","warning");
+          return;
+        }
+        $("workspace").hidden=false;
+        $("saleNo").value=generateSaleNo();
+        await loadSites();
+        if(!sites.length){
+          setStatus("目前公司沒有啟用中的營業據點，請管理者先設定據點。","warning");
+        }else{
+          setStatus("已確認完整結帳權限。請先選擇據點；價格由伺服器計算，只有確認成交才會扣庫存。");
+          await recoverActiveSale();
+        }
+      }catch(error){setStatus(error.message||"目前無法確認登入與公司權限。","error");}
+    }
+
+    $("site").addEventListener("change",onSiteChange);
+    $("searchButton").addEventListener("click",searchProducts);
+    $("productSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();searchProducts();}});
+    $("paymentMethod").addEventListener("change",()=>{
+      $("cardAmountWrap").hidden=$("paymentMethod").value!=="MIXED";
+    });
+    $("createDraftButton").addEventListener("click",createDraft);
+    $("confirmStock").addEventListener("change",()=>{
+      $("completeButton").disabled=!currentSale||currentSale.status!=="DRAFT"||!$("confirmStock").checked;
+    });
+    $("completeButton").addEventListener("click",completeSale);
+    $("backToSelection").addEventListener("click",()=>{
+      if(!currentSale||currentSale.status!=="DRAFT")return;
+      showPane("selection");
+      $("createDraftButton").textContent="儲存草稿修改並重新試算";
+      setStatus("正在編輯原銷售草稿。儲存後會更新同一張草稿，不會額外新增一張銷售單。","warning");
+    });
+    $("paymentForm").addEventListener("submit",recordPayment);
+    $("actualPaymentMethod").addEventListener("change",setPaymentAmountForSelectedMethod);
+    $("confirmActualPayment").addEventListener("change",()=>{
+      $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||
+        Number($("actualPaymentAmount").value)<=0||
+        Number($("actualPaymentAmount").value)>paymentMethodRemaining($("actualPaymentMethod").value);
+    });
+    $("actualPaymentAmount").addEventListener("input",()=>{
+      $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||
+        Number($("actualPaymentAmount").value)<=0||
+        Number($("actualPaymentAmount").value)>paymentMethodRemaining($("actualPaymentMethod").value);
+    });
+    $("newSaleButton").addEventListener("click",resetForNewSale);
+    loadWorkspace();
+  </script>
+</body>
+</html>

@@ -1218,3 +1218,293 @@ def test_employee_customer_order_page_hides_when_payments_all_scope_is_missing(s
         assert requests == []
         assert not page_errors, page_errors
         browser.close()
+
+
+def employee_checkout_workspace_payload(*, missing_permission=None, denied_permission=None):
+    required = [
+        ("company_settings.view", "公司設定－查看", "company_settings", "view"),
+        ("products.view", "商品－查看", "products", "view"),
+        ("inventory.view", "庫存－查看", "inventory", "view"),
+        ("inventory.create", "庫存－新增", "inventory", "create"),
+        ("gold_prices.view", "金價－查看", "gold_prices", "view"),
+        ("sales.view", "銷售－查看", "sales", "view"),
+        ("sales.create", "銷售－新增", "sales", "create"),
+        ("sales.update", "銷售－修改", "sales", "update"),
+        ("payments.view", "收付款－查看", "payments", "view"),
+        ("payments.create", "收付款－新增", "payments", "create"),
+        ("payments.update", "收付款－修改", "payments", "update"),
+    ]
+    return {
+        "authenticated": True,
+        "user": {"id": "checkout-user", "display_name": "結帳員工", "email": "checkout@example.com"},
+        "status": "ACTIVE",
+        "memberships": [{
+            "id": "checkout-membership",
+            "company_id": "company-checkout",
+            "company_name": "結帳測試銀樓",
+            "company_code": "CHECKOUT",
+            "company_is_active": True,
+            "status": "ACTIVE",
+            "roles": [{"code": "SALES", "name": "銷售人員"}],
+            "permissions": [
+                permission(code, name, resource, action, code != denied_permission, "ALL")
+                for code, name, resource, action in required
+                if code != missing_permission
+            ],
+        }],
+    }
+
+
+def test_employee_home_shows_checkout_only_with_all_required_grants(static_server):
+    cases = [
+        (None, None, 1),
+        ("payments.update", None, 0),
+        (None, "inventory.create", 0),
+    ]
+    for missing_permission, denied_permission, expected_count in cases:
+        workspace = employee_checkout_workspace_payload(
+            missing_permission=missing_permission, denied_permission=denied_permission
+        )
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.route("**/auth/google/workspace", lambda route: json_response(route, workspace))
+            page.goto(f"{static_server}/employee.html", wait_until="domcontentloaded")
+            page.get_by_text("結帳測試銀樓").wait_for()
+            link = page.get_by_role("link", name="銷售結帳")
+            assert link.count() == expected_count
+            if expected_count:
+                assert "/employee/checkout?company_id=company-checkout" in link.get_attribute("href")
+            browser.close()
+
+
+def test_employee_sales_checkout_does_not_call_company_apis_without_all_grants(static_server):
+    workspace = employee_checkout_workspace_payload(missing_permission="inventory.create")
+    requests = []
+
+    def unexpected_company_api(route):
+        requests.append(route.request.url)
+        raise AssertionError("Checkout must not request company data without all required permissions.")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", lambda route: json_response(route, workspace))
+        page.route("**/companies/company-checkout/**", unexpected_company_api)
+        page.goto(
+            f"{static_server}/employee_checkout.html?company_id=company-checkout",
+            wait_until="domcontentloaded",
+        )
+
+        page.get_by_text("結帳測試銀樓").wait_for()
+        page.get_by_text("全公司範圍").wait_for()
+        assert page.locator("#workspace").is_hidden()
+        assert requests == []
+        assert not page_errors, page_errors
+        browser.close()
+
+
+def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_actual_payment(static_server):
+    workspace = employee_checkout_workspace_payload()
+    requests = []
+    payment_rows = []
+    payment_payloads = []
+    created_payloads = []
+    product = {
+        "id": "product-checkout-1",
+        "company_id": "company-checkout",
+        "category_id": None,
+        "product_code": "GOLD-001",
+        "barcode": "150702001",
+        "name": "黃金耳環",
+        "material_code": "GOLD",
+        "gross_weight": "2.5000",
+        "net_weight": "2.3000",
+        "weight_unit_code": "QIAN",
+        "labor_fee": "300.00",
+        "chain_length": None,
+        "style_code": "E",
+        "note": None,
+        "is_active": True,
+        "created_at": "2026-11-25T00:00:00+00:00",
+        "updated_at": "2026-11-25T00:00:00+00:00",
+    }
+
+    def sale_record(payload, status="DRAFT"):
+        lines = []
+        for index, line in enumerate(payload["lines"], start=1):
+            lines.append({
+                "id": f"sale-line-{index}",
+                "sale_id": "sale-checkout-1",
+                "line_no": index,
+                "product_id": line["product_id"],
+                "source_location_id": line["source_location_id"],
+                "product_code_snapshot": product["product_code"],
+                "barcode_snapshot": product["barcode"],
+                "product_name_snapshot": product["name"],
+                "gross_weight": product["gross_weight"],
+                "net_weight": product["net_weight"],
+                "weight_unit_code": product["weight_unit_code"],
+                "labor_fee": product["labor_fee"],
+                "old_gold_weight": line.get("old_gold_weight", "0"),
+                "final_amount": "1000.00",
+            })
+        card_amount = int(payload.get("card_amount") or 0)
+        card_fee = round(card_amount * 0.05)
+        final_amount = 2000 + card_fee
+        return {
+            "id": "sale-checkout-1",
+            "company_id": "company-checkout",
+            "site_id": "site-checkout",
+            "customer_order_id": None,
+            "sale_no": payload["sale_no"],
+            "status": status,
+            "payment_method": payload["payment_method"],
+            "currency_code": "TWD",
+            "subtotal": "2000.00",
+            "card_amount": f"{card_amount:.2f}",
+            "card_fee": f"{card_fee:.2f}",
+            "final_amount": f"{final_amount:.2f}",
+            "completed_at": "2026-11-30T06:00:00+00:00" if status == "COMPLETED" else None,
+            "voided_at": None,
+            "note": payload.get("note"),
+            "created_at": "2026-11-30T05:55:00+00:00",
+            "updated_at": "2026-11-30T06:00:00+00:00",
+            "lines": lines,
+        }
+
+    def handle_company_api(route):
+        request = route.request
+        url = request.url
+        path = url.split("?", 1)[0]
+        requests.append((request.method, url))
+        if request.method == "GET" and path.endswith("/sites"):
+            json_response(route, [{
+                "id": "site-checkout", "company_id": "company-checkout",
+                "code": "SHOP01", "name": "本店", "address": None, "phone": None,
+                "is_active": True, "created_at": "2026-11-25T00:00:00+00:00",
+                "updated_at": "2026-11-25T00:00:00+00:00",
+            }])
+        elif request.method == "GET" and path.endswith("/inventory/stock"):
+            json_response(route, [{
+                "company_id": "company-checkout", "site_id": "site-checkout",
+                "site_name": "本店", "product_id": product["id"],
+                "product_code": product["product_code"], "barcode": product["barcode"],
+                "product_name": product["name"], "location_id": "location-checkout",
+                "location_code": "A01", "location_name": "一樓展示櫃", "quantity": "2.000",
+            }])
+        elif request.method == "GET" and path.endswith("/gold-prices/effective"):
+            price_type = "BUY" if "price_type=BUY" in url else "SELL"
+            json_response(route, {
+                "id": "price-" + price_type.lower(), "company_id": "company-checkout",
+                "site_id": "site-checkout", "price_type": price_type,
+                "price_value": "14000.0000" if price_type == "BUY" else "14500.0000",
+                "currency_code": "TWD", "unit_code": "QIAN",
+                "effective_at": "2026-11-30T05:00:00+00:00",
+                "source": "MANUAL", "note": None, "created_at": "2026-11-30T05:00:00+00:00",
+            })
+        elif request.method == "GET" and path.endswith("/products"):
+            json_response(route, [product])
+        elif request.method == "POST" and path.endswith("/sales"):
+            payload = json.loads(request.post_data)
+            created_payloads.append(payload)
+            json_response(route, sale_record(payload), status=201)
+        elif request.method == "POST" and path.endswith("/complete"):
+            payload = created_payloads[-1]
+            json_response(route, sale_record(payload, status="COMPLETED"))
+        elif path.endswith("/sales/sale-checkout-1/payments") and request.method == "GET":
+            json_response(route, payment_rows)
+        elif path.endswith("/sales/sale-checkout-1/payments") and request.method == "POST":
+            payload = json.loads(request.post_data)
+            payment_payloads.append(payload)
+            row = {
+                "id": "payment-checkout-1", "company_id": "company-checkout",
+                "site_id": "site-checkout", "sale_id": "sale-checkout-1",
+                "sale_return_id": None, "post_close_entry_id": None,
+                "direction": "IN", "payment_method": payload["payment_method"],
+                "amount": payload["amount"], "currency_code": "TWD",
+                "reference_no": payload.get("reference_no"), "paid_at": "2026-11-30T06:01:00+00:00",
+                "note": payload.get("note"), "created_at": "2026-11-30T06:01:00+00:00",
+            }
+            payment_rows.append(row)
+            json_response(route, row, status=201)
+        else:
+            raise AssertionError(f"Unexpected employee checkout API: {request.method} {url}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", lambda route: json_response(route, workspace))
+        page.route("**/companies/company-checkout/**", handle_company_api)
+        page.goto(
+            f"{static_server}/employee_checkout.html?company_id=company-checkout",
+            wait_until="domcontentloaded",
+        )
+
+        page.get_by_text("結帳測試銀樓").wait_for()
+        page.get_by_role("searchbox", name="搜尋或掃描商品").fill("150702001")
+        page.get_by_role("button", name="搜尋").click()
+        page.get_by_text("黃金耳環").wait_for()
+        page.locator("#productList button").click()
+        page.locator("#productList button").click()
+        assert page.locator("#cartList .cart-item").count() == 2
+        assert "（2 件）" == page.locator("#cartCount").inner_text()
+        trade_in_toggles = page.locator("#cartList .cart-controls input[type=checkbox]")
+        assert trade_in_toggles.count() == 2
+        first_trade_in_fields = page.locator("#cartList .cart-item").first.locator(".cart-controls [hidden]")
+        assert first_trade_in_fields.count() == 1
+        trade_in_toggles.first.check()
+        assert page.locator("#cartList .cart-item").first.locator(".cart-controls [hidden]").count() == 0
+        trade_in_toggles.first.uncheck()
+        assert page.locator("#cartList .cart-item").first.locator(".cart-controls [hidden]").count() == 1
+
+        page.locator("#paymentMethod").select_option("MIXED")
+        page.locator("#cardAmount").fill("500")
+        page.get_by_role("button", name="建立銷售草稿並試算").click()
+        page.locator("#draftPane").wait_for(state="visible")
+        assert page.get_by_text("NT$ 2,000").count() >= 1
+        assert len(created_payloads) == 1
+        assert created_payloads[0]["payment_method"] == "MIXED"
+        assert created_payloads[0]["card_amount"] == "500"
+        assert len(created_payloads[0]["lines"]) == 2
+        assert all(line["product_id"] == product["id"] for line in created_payloads[0]["lines"])
+        assert all(line["source_location_id"] == "location-checkout" for line in created_payloads[0]["lines"])
+
+        assert page.locator("#completeButton").is_disabled()
+        page.locator("#confirmStock").check()
+        page.get_by_role("button", name="確認成交並扣除庫存").click()
+        page.locator("#paymentPane").wait_for(state="visible")
+        assert any(method == "POST" and url.endswith("/complete") for method, url in requests)
+        assert page.locator("#recordPaymentButton").is_disabled()
+
+        assert page.locator("#actualPaymentMethod").input_value() == "CASH"
+        page.locator("#actualPaymentAmount").fill("1000.00")
+        page.locator("#confirmActualPayment").check()
+        page.get_by_role("button", name="確認實際收付款並登記").click()
+        page.locator("#paymentsList .payment-card").first.wait_for()
+        page.wait_for_function("document.querySelector('#actualPaymentAmount').value === '500.00'")
+        assert len(payment_rows) == 1
+        assert payment_payloads[0]["payment_method"] == "CASH"
+        assert payment_payloads[0]["amount"] == "1000.00"
+
+        # The mixed-sale cash balance is capped at the remaining cash principal;
+        # the card balance separately includes the 5% fee.
+        assert page.locator("#actualPaymentAmount").input_value() == "500.00"
+        page.locator("#actualPaymentMethod").select_option("CARD")
+        assert page.locator("#actualPaymentAmount").input_value() == "525.00"
+        page.locator("#confirmActualPayment").check()
+        page.get_by_role("button", name="確認實際收付款並登記").click()
+        page.wait_for_function("document.querySelectorAll('#paymentsList .payment-card').length === 2")
+        assert len(payment_rows) == 2
+        assert len(payment_payloads) == 2
+        assert payment_payloads[0]["idempotency_key"]
+        assert payment_payloads[1]["idempotency_key"]
+        assert payment_payloads[1]["payment_method"] == "CARD"
+        assert payment_payloads[1]["amount"] == "525.00"
+        assert any(method == "POST" and url.endswith("/payments") for method, url in requests)
+        assert not page_errors, page_errors
+        browser.close()

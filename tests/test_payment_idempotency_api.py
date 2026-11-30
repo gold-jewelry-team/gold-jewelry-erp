@@ -99,6 +99,12 @@ def test_sale_and_return_payment_retries_are_idempotent_and_payload_bound():
         repeated = client.post(f"{base}/sales/{sale_id}/payments", json=payload)
         assert repeated.status_code == 200, repeated.text
         assert repeated.json()["id"] == created.json()["id"]
+        assert created.json()["idempotency_key"] == sale_key
+        assert repeated.json()["idempotency_key"] == sale_key
+
+        listed = client.get(f"{base}/sales/{sale_id}/payments")
+        assert listed.status_code == 200, listed.text
+        assert any(row["idempotency_key"] == sale_key for row in listed.json())
 
         changed = {**payload, "amount": "120.00"}
         conflict = client.post(f"{base}/sales/{sale_id}/payments", json=changed)

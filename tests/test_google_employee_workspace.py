@@ -170,6 +170,12 @@ def test_employee_pages_are_public_shells_and_workspace_requires_google_session(
     assert "供應商帳款" in payables_page.text
     assert "/auth/google/workspace" in payables_page.text
 
+    checkout_page = client.get("/employee/checkout")
+    assert checkout_page.status_code == 200
+    assert "銷售結帳" in checkout_page.text
+    assert "/auth/google/workspace" in checkout_page.text
+    assert "確認成交並扣除庫存" in checkout_page.text
+
     customer_orders_page = client.get("/employee/customer-orders")
     assert customer_orders_page.status_code == 200
     assert "客戶訂單" in customer_orders_page.text
