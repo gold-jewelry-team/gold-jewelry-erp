@@ -31,4 +31,4 @@ def test_post_close_payment_routes_require_all_scope_for_closing_and_sources():
 
     assert additional_permissions_for_request(base, "GET") == expected
     assert additional_permissions_for_request(base, "POST") == expected
-    assert additional_permissions_for_request(f"{base}/{entry_id}/review", "POST") == expected
+    assert additional_permissions_for_request(f"{base}/{entry_id}/review", "POST") == sorted([*expected, "payments.create"])
