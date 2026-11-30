@@ -1477,7 +1477,8 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
         page.locator("#actualPaymentAmount").fill("1000.00")
         page.locator("#confirmActualPayment").check()
         page.get_by_role("button", name="確認實際收付款並登記").click()
-        page.get_by_text("實際收款").wait_for()
+        page.locator("#paymentsList .payment-card").first.wait_for()
+        page.wait_for_function("document.querySelector('#actualPaymentAmount').value === '500.00'")
         assert len(payment_rows) == 1
         assert payment_payloads[0]["payment_method"] == "CASH"
         assert payment_payloads[0]["amount"] == "1000.00"
@@ -1489,6 +1490,7 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
         assert page.locator("#actualPaymentAmount").input_value() == "525.00"
         page.locator("#confirmActualPayment").check()
         page.get_by_role("button", name="確認實際收付款並登記").click()
+        page.wait_for_function("document.querySelectorAll('#paymentsList .payment-card').length === 2")
         assert len(payment_rows) == 2
         assert len(payment_payloads) == 2
         assert payment_payloads[0]["idempotency_key"]
