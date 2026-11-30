@@ -490,7 +490,7 @@
         card.append(controls);
         list.append(card);
       });
-      $("createDraftButton").disabled=false;
+      $("createDraftButton").disabled=!priceReady;
       if(products.length)renderProducts(products);
     }
     function buildSalePayload(){
