@@ -108,6 +108,15 @@ def _validate_customer_order_lines(order: CustomerOrder, sale_lines: list[SaleLi
             raise ValueError(f"第 {index} 項舊金折抵重量與客訂明細不一致。")
         if item.get("trade_in_source") != line.trade_in_source:
             raise ValueError(f"第 {index} 項舊金來源與客訂明細不一致。")
+        stored_weight_unit = item.get("weight_unit_code")
+        if stored_weight_unit and stored_weight_unit != line.weight_unit_code:
+            unit_labels = {"QIAN": "錢", "GRAM": "公克", "TAEL": "兩"}
+            stored_label = unit_labels.get(stored_weight_unit, stored_weight_unit)
+            current_label = unit_labels.get(line.weight_unit_code, line.weight_unit_code)
+            raise ValueError(
+                f"第 {index} 項客訂重量單位已由 {stored_label} 變更為 {current_label}；"
+                "請先修正客訂重量與舊金折抵重量，再建立正式銷售。"
+            )
 
 
 def create_sale_draft(
@@ -393,6 +402,7 @@ def update_sale_draft(
                 product_name_snapshot=(item.get("product_name") or "").strip() or "臨時估價",
                 old_gold_weight=Decimal(str(item.get("old_gold_weight") or "0")),
                 trade_in_source=item.get("trade_in_source"),
+                weight_unit_code=item.get("weight_unit_code"),
             )
             for item in lines
         ]
