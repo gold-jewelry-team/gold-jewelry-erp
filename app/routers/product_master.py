@@ -254,13 +254,22 @@ def update_product(
         changes.get("weight_unit_code") is not None
         and changes["weight_unit_code"] != product.weight_unit_code
     ):
-        if not {"gross_weight", "net_weight"}.issubset(changes):
+        if (
+            not {"gross_weight", "net_weight"}.issubset(changes)
+            or changes["gross_weight"] is None
+            or changes["net_weight"] is None
+        ):
             raise HTTPException(
                 status_code=422,
-                detail="變更重量單位時，必須同時提交換算後的總重與淨重，避免只改單位造成重量錯算。",
+                detail="變更重量單位時，必須同時提交有效且換算後的總重與淨重，避免只改單位造成重量錯算。",
             )
-        previous_grams = _PRODUCT_WEIGHT_UNIT_GRAMS[product.weight_unit_code]
-        next_grams = _PRODUCT_WEIGHT_UNIT_GRAMS[changes["weight_unit_code"]]
+        previous_grams = _PRODUCT_WEIGHT_UNIT_GRAMS.get(product.weight_unit_code)
+        next_grams = _PRODUCT_WEIGHT_UNIT_GRAMS.get(changes["weight_unit_code"])
+        if previous_grams is None or next_grams is None:
+            raise HTTPException(
+                status_code=422,
+                detail="商品原重量單位或新重量單位不支援換算，請先核對商品資料。",
+            )
         expected_gross = (
             product.gross_weight * previous_grams / next_grams
         ).quantize(_PRODUCT_WEIGHT_QUANTUM, rounding=ROUND_HALF_UP)
