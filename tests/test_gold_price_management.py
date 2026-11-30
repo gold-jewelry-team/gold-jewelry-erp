@@ -78,6 +78,7 @@ def test_site_must_belong_to_selected_company():
         {"price_type": "MID"},
         {"price_value": Decimal("0")},
         {"unit_code": ""},
+        {"unit_code": "OUNCE"},
         {"currency_code": "NT"},
         {"source": "UNKNOWN"},
     ],
