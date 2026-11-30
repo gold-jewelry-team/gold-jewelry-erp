@@ -114,6 +114,14 @@ def test_stocktake_batch_applies_all_differences_and_exact_retry_is_safe():
         assert first.json()["no_change_count"] == 0
         assert first.json()["replayed"] is False
 
+        # A committed stocktake retry remains tied to its original unit snapshot,
+        # even if the product master is edited after the first successful commit.
+        db = TestSession()
+        product = db.get(Product, first_id)
+        product.weight_unit_code = "GRAM"
+        db.commit()
+        db.close()
+
         replay = client.post(f"{base}/stocktake-adjustments", json=payload)
         assert replay.status_code == 200, replay.text
         assert replay.json()["replayed"] is True
