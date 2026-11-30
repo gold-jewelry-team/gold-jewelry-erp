@@ -856,7 +856,7 @@
           .then(rows=>{suppliers=Array.isArray(rows)?rows:[];suppliersById=new Map(suppliers.map(x=>[x.id,x]));})
           .catch(()=>{suppliers=[];suppliersById=new Map();}));
       }
-      if(canCreateBill||canCreatePayment){
+      if(canCreateBill||canEditBill||canCreatePayment){
         tasks.push(fetchJson("/companies/"+encodeURIComponent(companyId)+"/sites")
           .then(rows=>{sites=(Array.isArray(rows)?rows:[]).filter(x=>x.is_active!==false);})
           .catch(()=>{sites=[];}));
@@ -904,7 +904,7 @@
         const canViewSites=hasAllGrant(membership,"company_settings.view");
         canViewPurchases=hasAllGrant(membership,"purchases.view")&&canSuppliers;
         canCreateBill=hasAllGrant(membership,"supplier_payables.create")&&canSuppliers&&canViewSites;
-        canEditBill=hasAllGrant(membership,"supplier_payables.update");
+        canEditBill=hasAllGrant(membership,"supplier_payables.update")&&canSuppliers&&canViewSites;
         canVoidBill=hasAllGrant(membership,"supplier_payables.void");
         canCreatePayment=hasAllGrant(membership,"supplier_payables.create")&&
           hasAllGrant(membership,"payments.create")&&canSuppliers&&canViewSites;
