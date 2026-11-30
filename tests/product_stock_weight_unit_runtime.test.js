@@ -49,3 +49,10 @@ test("stocktake drafts and API payloads preserve the weight-unit snapshot", () =
 test("stocktake conflicts explain that the weight unit changed", () => {
   assert.match(html, /商品淨重或重量單位已改變/);
 });
+
+
+test("gold price conversion supports historical denomination unit codes", () => {
+  assert.match(html, /TWD_PER_QIAN:3\.75/);
+  assert.match(html, /TWD_PER_GRAM:1/);
+  assert.match(html, /TWD_PER_TAEL:37\.5/);
+});
