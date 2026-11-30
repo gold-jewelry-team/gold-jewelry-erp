@@ -56,3 +56,8 @@ test("gold price conversion supports historical denomination unit codes", () => 
   assert.match(html, /TWD_PER_GRAM:1/);
   assert.match(html, /TWD_PER_TAEL:37\.5/);
 });
+
+
+test("direct sale trade-in weight is explicitly tied to the product unit", () => {
+  assert.match(html, /舊金折抵重量（同商品單位）/);
+});
