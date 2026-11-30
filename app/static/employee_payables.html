@@ -481,13 +481,13 @@
         if(actions.childElementCount)card.append(actions);
         list.append(card);
       });
-      $("billsCount").textContent="共 "+rows.length+" 張帳單（最多顯示 100 張）";
+      $("billsCount").textContent="共 "+rows.length+" 張帳單（最多顯示 500 張）";
     }
     async function loadBills(){
       $("billSearchButton").disabled=true;
       $("billsList").replaceChildren(node("div","empty","正在載入供應商帳單…"));
       try{
-        const query=new URLSearchParams({limit:"100"});
+        const query=new URLSearchParams({limit:"500"});
         if($("billStatus").value)query.set("status",$("billStatus").value);
         const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/supplier-payables/bills?"+query.toString());
         bills=Array.isArray(rows)?rows:[];
@@ -503,7 +503,7 @@
       if(!canViewPayments)return;
       $("paymentsList").replaceChildren(node("div","empty","正在載入供應商付款…"));
       try{
-        const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/supplier-payables/payments?limit=100");
+        const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/supplier-payables/payments?limit=500");
         payments=Array.isArray(rows)?rows:[];
         renderPayments(applyPaymentSearch(payments));
       }catch(error){
@@ -566,7 +566,7 @@
         }
         list.append(card);
       });
-      $("paymentsCount").textContent="共 "+rows.length+" 筆付款紀錄（最多顯示 100 筆）";
+      $("paymentsCount").textContent="共 "+rows.length+" 筆付款紀錄（最多顯示 500 筆）";
     }
     function renderAllocationRows(){
       const siteId=$("paymentSite").value;
