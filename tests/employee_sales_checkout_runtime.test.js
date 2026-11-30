@@ -23,6 +23,8 @@ test("server owns gold pricing and draft totals; browser submits item IDs and sn
   assert.match(html, /\/sales"\+\(editing\?/);
   assert.match(html, /money\(sale\.final_amount\)/);
   assert.match(html, /money\(sale\.card_fee\)/);
+  assert.match(html, /priceReady=Boolean\(buy&&sell&&Number\(buy\.price_value\)>0&&Number\(sell\.price_value\)>0\)/);
+  assert.match(html, /if\(!priceReady\)/);
   assert.doesNotMatch(html, /CARD_FEE_RATE|subtotal\s*\*\s*0\.05|price_value\s*\*/);
 });
 
@@ -38,6 +40,8 @@ test("actual payment submission requires physical-payment confirmation and limit
   assert.match(html, /\/payments",\{\s*method:"POST"/);
   assert.match(html, /idempotency_key:idempotencyKey/);
   assert.match(html, /paymentSaved=true/);
+  assert.match(html, /remaining<=0\|\|!\$\("confirmActualPayment"\)\.checked/);
+  assert.match(html, /amount>methodRemaining/);
 });
 
 const startMarker = "    function paymentStorageKey(saleId){";
