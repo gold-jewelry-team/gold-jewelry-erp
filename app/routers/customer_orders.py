@@ -122,7 +122,6 @@ def _customer_order_create_matches(
         and _same_order_datetime(order.expected_delivery_date, payload.expected_delivery_date)
         and order.items == payload.items
         and order.total_amount == payload.total_amount
-        and order.deposit_amount >= payload.initial_deposit
         and order.note == payload.note
     )
 
