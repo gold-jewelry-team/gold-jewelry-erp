@@ -318,7 +318,7 @@ def refund_customer_order_payment(
                 or existing.payment_method != payment_method
                 or existing.amount != amount
                 or existing.currency_code != order.currency_code
-                or existing.note != note
+                or existing.note != (note or "客訂訂金退款")
             ):
                 raise CustomerOrderPaymentIdempotencyConflict(
                     "此退款識別碼已用於不同的退款內容，請確認原退款紀錄。"
