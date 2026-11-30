@@ -256,8 +256,12 @@
       fillSelect(select,Array.from(productsById.values()),"請選擇商品",row=>row.product_code+"　"+row.name);
       if(selectedId)select.value=selectedId;
     }
-    async function fetchJson(path){
-      const response=await fetch(path,{credentials:"same-origin",cache:"no-store"});
+    async function fetchJson(path,options={}){
+      const response=await fetch(path,{
+        ...options,
+        credentials:"same-origin",
+        cache:"no-store"
+      });
       const data=await response.json().catch(()=>({}));
       if(response.status===401){
         window.location.replace("/login");
