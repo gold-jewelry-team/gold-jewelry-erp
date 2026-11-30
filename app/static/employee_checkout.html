@@ -534,7 +534,6 @@
       });
       $("completeButton").disabled=sale.status!=="DRAFT"||!$("confirmStock").checked;
       $("completeButton").textContent=sale.status==="COMPLETED"?"已完成成交":"確認成交並扣除庫存";
-      $("backToSelection").hidden=sale.status!=="DRAFT";
       showPane("draft");
     }
     async function createDraft(){
@@ -575,7 +574,12 @@
         showPane("payment");
         setStatus("銷售已完成，庫存異動已保存。請依實際收到或付出的金額逐筆登記。");
       }catch(error){
-        $("completeButton").disabled=false;
+        if(currentSale?.status==="COMPLETED"){
+          showPane("payment");
+          setPaymentStatus("銷售已完成；收付款明細暫時無法載入。重新整理後會重新查詢原交易。","warning");
+        }else{
+          $("completeButton").disabled=false;
+        }
         setStatus((error.message||"成交結果尚未確認。")+" 可重新按下確認，系統會檢查原銷售單，不會重複扣庫存。","error");
       }
     }
