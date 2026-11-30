@@ -293,6 +293,21 @@ jobs:
               for index in cash_drawer_indexes
           ), "Missing cash drawer idempotency unique index"
 
+          supplier_reversal_columns = {
+              column.get("name")
+              for column in inspector.get_columns("supplier_payment_reversals")
+          }
+          assert "payment_method" in supplier_reversal_columns, (
+              "Missing supplier_payment_reversals.payment_method column"
+          )
+          supplier_reversal_checks = {
+              item.get("name")
+              for item in inspector.get_check_constraints("supplier_payment_reversals")
+          }
+          assert "ck_supplier_payment_reversals_payment_method" in supplier_reversal_checks, (
+              "Missing supplier payment reversal method check constraint"
+          )
+
           print("PostgreSQL schema verification passed.")
           engine.dispose()
           PY
