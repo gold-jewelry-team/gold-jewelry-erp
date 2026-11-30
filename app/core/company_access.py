@@ -221,7 +221,7 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
         if verb == "GET" and endpoint == "movements":
             required.add("supplier_payables.view")
 
-    if "daily-closings" in tail and "adjustments" not in tail:
+    if "daily-closings" in tail and "adjustments" not in tail and "adjustment-history" not in tail:
         # DailyClosingRead includes sales/return totals, payments, supplier
         # disbursements, expense payments and cash-drawer movement totals.
         required.update({
