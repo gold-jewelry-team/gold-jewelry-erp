@@ -422,6 +422,19 @@ def test_product_weight_unit_change_requires_converted_gross_and_net_weights():
     assert row["gross_weight"] == "1.2000"
     assert row["net_weight"] == "1.0000"
 
+    unchanged_numbers = client.patch(
+        f"/companies/{company_id}/products/{product_id}",
+        json={
+            "weight_unit_code": "GRAM",
+            "gross_weight": "1.2000",
+            "net_weight": "1.0000",
+        },
+    )
+    assert unchanged_numbers.status_code == 422, unchanged_numbers.text
+    assert "未依原重量單位換算" in unchanged_numbers.json()["detail"]
+    assert "4.5000" in unchanged_numbers.json()["detail"]
+    assert "3.7500" in unchanged_numbers.json()["detail"]
+
     converted = client.patch(
         f"/companies/{company_id}/products/{product_id}",
         json={
