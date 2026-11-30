@@ -2771,6 +2771,7 @@ async function loadDailyClosings(){
 async function openCashCount(closing){
  selectedClosing=closing;
  closingAdjustmentRows=[];
+ postClosePaymentRows=[];
  renderClosingSummary(closing);
  $("cashCountPanel").classList.remove("hidden");
  $("cashCountCreateForm").reset();
@@ -2789,8 +2790,14 @@ async function openCashCount(closing){
  updateClosingAdjustmentMethodOptions();
  $("closingAdjustmentEffectiveAt").value=closingAdjustmentTaipeiDateTime(selectedClosing.closed_at,selectedClosing.business_date);
  $("closingAdjustmentStatus").textContent="";
+ $("postClosePaymentCreateForm").reset();
+ $("postClosePaidAt").value=closingAdjustmentTaipeiDateTime(selectedClosing.closed_at,selectedClosing.business_date);
+ $("postClosePaymentStatus").textContent="";
+ $("postClosePaymentStatus").classList.remove("error");
  await loadCashCount();
  await loadClosingAdjustments();
+ await loadPostClosePaymentSources();
+ await loadPostClosePaymentEntries();
 }
 async function loadCashCount(){
  if(!selectedClosing||!companyId||!selectedSiteId)return;
@@ -2885,8 +2892,97 @@ function closingAdjustmentMetricLabel(metric){
    return '<article class="item"><strong>'+escapeHtml(closingAdjustmentMetricLabel(row.target_metric))+' · '+escapeHtml(paymentMethodDisplayLabel(row.payment_method))+' · '+signed+' 元</strong><span class="pill">'+escapeHtml(statusLabel[row.status]||row.status)+'</span><span class="muted">有效時間：'+escapeHtml(row.effective_at?new Date(row.effective_at).toLocaleString("zh-TW"):"—")+' · 建立者：'+escapeHtml(row.created_by_name)+' · 建立時間：'+escapeHtml(row.created_at?new Date(row.created_at).toLocaleString("zh-TW"):"—")+'</span><span class="muted">原因：'+escapeHtml(row.reason)+'</span>'+(row.reference_no?'<span class="muted">參考單號：'+escapeHtml(row.reference_no)+'</span>':'')+(row.reviewed_at?'<span class="muted">覆核：'+escapeHtml(row.reviewed_by_name||"")+' · '+escapeHtml(new Date(row.reviewed_at).toLocaleString("zh-TW"))+'</span><span class="muted">覆核備註：'+escapeHtml(row.review_note||"")+'</span>':'')+(row.reverses_adjustment_id?'<span class="muted">反向更正原紀錄：'+escapeHtml(row.reverses_adjustment_id)+'</span>':'')+reviewForm+'</article>';
   }).join("");
   box.innerHTML=(adjustmentSummary?'<h4>已核准調整後參考金額</h4>'+adjustmentSummary:'<div class="empty">目前沒有已核准的結帳更正；待覆核與已退回項目不會計入調整後金額。</div>')+'<h4>更正申請與覆核紀錄</h4>'+(records||'<div class="empty">尚無更正紀錄</div>');
+  renderPostCloseReferenceTotals();
  }
- async function loadClosingAdjustments(){
+ function renderPostCloseReferenceTotals(){
+ const box=$("postCloseReferenceTotals");
+ if(!box||!selectedClosing)return;
+ const summaries=selectedClosing.payment_summaries||[];
+ const methods=new Set([...summaries.map(row=>row.payment_method),...postClosePaymentRows.map(row=>row.payment_method)]);
+ const html=[...methods].sort().map(method=>{
+  const original=summaries.find(row=>row.payment_method===method)||{};
+  const adjustment=metric=>closingAdjustmentRows.filter(row=>row.status==="APPROVED"&&row.payment_method===method&&row.target_metric===metric).reduce((sum,row)=>sum+closingAdjustmentCents(row.delta_amount),0n);
+  const supplement=direction=>postClosePaymentRows.filter(row=>row.status==="APPROVED"&&row.payment_method===method&&row.direction===direction).reduce((sum,row)=>sum+closingAdjustmentCents(row.amount),0n);
+  const collected=closingAdjustmentCents(original.collected_amount||0);
+  const refunded=closingAdjustmentCents(original.refunded_amount||0);
+  const collectDelta=adjustment("collected_amount")+supplement("IN");
+  const refundDelta=adjustment("refunded_amount")+supplement("OUT");
+  return '<article class="item"><strong>'+escapeHtml(paymentMethodDisplayLabel(method))+'</strong><span class="muted">原結帳實收：'+closingAdjustmentMoney(collected)+' 元 · 已核准補登／更正：'+(collectDelta>0n?"+":"")+closingAdjustmentMoney(collectDelta)+' 元</span><strong>調整後參考實收：'+closingAdjustmentMoney(collected+collectDelta)+' 元</strong><span class="muted">原結帳退款：'+closingAdjustmentMoney(refunded)+' 元 · 已核准補登／更正：'+(refundDelta>0n?"+":"")+closingAdjustmentMoney(refundDelta)+' 元</span><strong>調整後參考退款：'+closingAdjustmentMoney(refunded+refundDelta)+' 元</strong></article>';
+ }).join("");
+ box.innerHTML='<h4>補登後參考金流（不改寫原結帳）</h4><p class="muted">計算方式＝原始結帳快照＋已核准的差額更正＋已核准的正式補登流水。待覆核及已退回申請不列入。</p>'+(html||'<div class="empty">目前尚無付款分類資料。</div>');
+}
+function renderPostClosePaymentEntries(rows){
+ postClosePaymentRows=rows||[];
+ const box=$("postClosePaymentList");
+ const statusLabel={PENDING:"待另一人覆核",APPROVED:"已核准並入正式帳",REJECTED:"已退回"};
+ const sourceLabel={SALE:"銷售單",SALE_RETURN:"退貨單",CUSTOMER_ORDER:"客訂單"};
+ const records=postClosePaymentRows.map(row=>{
+  const review=row.status==="PENDING"
+   ?'<div class="field"><label>覆核備註（核准或退回都必填）</label><textarea rows="2" maxlength="500" data-post-close-review-note placeholder="請記錄核對結果"></textarea></div><div class="actions"><button type="button" data-post-close-action="APPROVE" data-entry-id="'+escapeHtml(row.id)+'">核准並正式入帳</button><button type="button" class="secondary" data-post-close-action="REJECT" data-entry-id="'+escapeHtml(row.id)+'">退回申請</button></div>'
+   :"";
+  return '<article class="item"><strong>'+escapeHtml(row.business_date)+' · '+escapeHtml(sourceLabel[row.source_type]||row.source_type)+' '+escapeHtml(row.source_no)+' · '+escapeHtml(directionDisplayLabel(row.direction,{IN:"收款",OUT:"退款"}))+' '+escapeHtml(row.amount)+' 元</strong><span class="pill">'+escapeHtml(statusLabel[row.status]||row.status)+'</span><span class="muted">'+escapeHtml(paymentMethodDisplayLabel(row.payment_method))+' · 實際收付款：'+escapeHtml(row.paid_at?new Date(row.paid_at).toLocaleString("zh-TW"):"—")+'</span><span class="muted">申請人：'+escapeHtml(row.created_by_name)+' · '+escapeHtml(row.created_at?new Date(row.created_at).toLocaleString("zh-TW"):"—")+'</span><span class="muted">原因：'+escapeHtml(row.reason)+'</span>'+(row.reference_no?'<span class="muted">參考單號：'+escapeHtml(row.reference_no)+'</span>':'')+(row.reviewed_at?'<span class="muted">覆核者：'+escapeHtml(row.reviewed_by_name||"")+' · '+escapeHtml(new Date(row.reviewed_at).toLocaleString("zh-TW"))+'</span><span class="muted">覆核備註：'+escapeHtml(row.review_note||"")+'</span>':'')+(row.payment_transaction_id?'<span class="muted">正式收付款流水：'+escapeHtml(row.payment_transaction_id)+'</span>':'')+'<span class="muted">補登申請編號：'+escapeHtml(row.id)+'</span>'+review+'</article>';
+ }).join("");
+ box.innerHTML=records||'<div class="empty">此結帳日尚無補登申請。</div>';
+ renderPostCloseReferenceTotals();
+}
+async function loadPostClosePaymentEntries(){
+ if(!selectedClosing||!companyId||!selectedSiteId)return;
+ try{
+  const params=new URLSearchParams({closing_id:selectedClosing.id,limit:"100",offset:"0"});
+  const page=await api("/companies/"+companyId+"/sites/"+selectedSiteId+"/post-close-payments?"+params.toString());
+  renderPostClosePaymentEntries(page.items||[]);
+ }catch(error){
+  postClosePaymentRows=[];
+  $("postClosePaymentList").innerHTML='<div class="empty">補登紀錄無法載入：'+escapeHtml(error.message)+'</div>';
+  renderPostCloseReferenceTotals();
+  message("postClosePaymentStatus",error.message,true);
+ }
+}
+async function loadPostClosePaymentSources(){
+ if(!companyId||!selectedSiteId)return;
+ try{
+  const [sales,orders]=await Promise.all([
+   api("/companies/"+companyId+"/sales?site_id="+encodeURIComponent(selectedSiteId)+"&status=COMPLETED&limit=500"),
+   api("/companies/"+companyId+"/customer-orders?site_id="+encodeURIComponent(selectedSiteId)+"&limit=500")
+  ]);
+  postCloseSales=(sales||[]).filter(row=>row.status==="COMPLETED");
+  postCloseCustomerOrders=(orders||[]).filter(row=>row.status!=="CANCELLED");
+  $("postCloseSaleSelect").innerHTML='<option value="">請選擇已完成銷售單</option>'+postCloseSales.map(row=>'<option value="'+escapeHtml(row.id)+'">'+escapeHtml(row.sale_no)+' · '+escapeHtml(row.final_amount)+' 元</option>').join("");
+  $("postCloseOrderSelect").innerHTML='<option value="">請選擇客訂單</option>'+postCloseCustomerOrders.map(row=>'<option value="'+escapeHtml(row.id)+'">'+escapeHtml(row.order_no)+' · '+escapeHtml(row.customer_name)+' · 餘額 '+escapeHtml(row.balance_amount)+' 元</option>').join("");
+  await loadPostCloseReturns();
+  updatePostCloseSourceVisibility();
+ }catch(error){
+  message("postClosePaymentStatus","來源單據載入失敗："+error.message,true);
+ }
+}
+async function loadPostCloseReturns(){
+ const saleId=$("postCloseSaleSelect").value;
+ const select=$("postCloseReturnSelect");
+ if(!saleId){select.innerHTML='<option value="">請先選擇原銷售單</option>';return;}
+ try{
+  const rows=await api("/companies/"+companyId+"/sales/"+saleId+"/returns");
+  select.innerHTML='<option value="">請選擇退貨單</option>'+(rows||[]).map(row=>'<option value="'+escapeHtml(row.id)+'">'+escapeHtml(row.return_no)+' · 結算 '+escapeHtml(row.settlement_reversal_amount)+' 元</option>').join("");
+ }catch(error){
+  select.innerHTML='<option value="">退貨單載入失敗</option>';
+  message("postClosePaymentStatus",error.message,true);
+ }
+}
+function updatePostCloseSourceVisibility(){
+ const type=$("postCloseSourceType").value;
+ const saleType=type==="SALE",returnType=type==="SALE_RETURN",orderType=type==="CUSTOMER_ORDER";
+ $("postCloseSaleField").classList.toggle("hidden",!saleType&&!returnType);
+ $("postCloseReturnField").classList.toggle("hidden",!returnType);
+ $("postCloseOrderField").classList.toggle("hidden",!orderType);
+ $("postCloseCustomerOrderActionField").classList.toggle("hidden",!orderType);
+ $("postCloseSaleSelect").required=saleType||returnType;
+ $("postCloseSaleSelect").disabled=!saleType&&!returnType;
+ $("postCloseReturnSelect").required=returnType;
+ $("postCloseReturnSelect").disabled=!returnType;
+ $("postCloseOrderSelect").required=orderType;
+ $("postCloseOrderSelect").disabled=!orderType;
+}
+
+async function loadClosingAdjustments(){
   if(!selectedClosing||!companyId||!selectedSiteId)return;
   const url="/companies/"+companyId+"/sites/"+selectedSiteId+"/daily-closings/"+selectedClosing.id+"/adjustments";
   try{
@@ -4977,6 +5073,51 @@ $("closingAdjustmentHistoryList").addEventListener("click",async event=>{
  if(nextOffset<0||nextOffset>=closingAdjustmentHistoryTotal)return;
  closingAdjustmentHistoryOffset=nextOffset;
  await loadClosingAdjustmentHistory(false);
+});
+$("postCloseSourceType").addEventListener("change",updatePostCloseSourceVisibility);
+$("postCloseSaleSelect").addEventListener("change",()=>loadPostCloseReturns());
+$("postClosePaymentCreateForm").addEventListener("submit",async event=>{
+ event.preventDefault();
+ if(!selectedClosing||!companyId||!selectedSiteId){message("postClosePaymentStatus","請先選擇一筆已結帳紀錄。",true);return;}
+ const sourceType=$("postCloseSourceType").value;
+ const sourceId=sourceType==="SALE"?$("postCloseSaleSelect").value:(sourceType==="SALE_RETURN"?$("postCloseReturnSelect").value:$("postCloseOrderSelect").value);
+ if(!sourceId){message("postClosePaymentStatus","請先選擇要補登的來源單據。",true);return;}
+ const payload={
+  source_type:sourceType,
+  source_id:sourceId,
+  customer_order_action:sourceType==="CUSTOMER_ORDER"?$("postCloseCustomerOrderAction").value:"COLLECT",
+  amount:$("postCloseAmount").value,
+  payment_method:$("postClosePaymentMethod").value,
+  paid_at:$("postClosePaidAt").value,
+  reason:$("postCloseReason").value.trim(),
+  reference_no:$("postCloseReference").value.trim()||null,
+  idempotency_key:newPaymentIdempotencyKey()
+ };
+ if(!payload.paid_at||!payload.reason){message("postClosePaymentStatus","實際收付款時間及補登原因都必須填寫。",true);return;}
+ const button=$("postClosePaymentCreateForm").querySelector('button[type="submit"]');button.disabled=true;
+ try{
+  const row=await api("/companies/"+companyId+"/sites/"+selectedSiteId+"/post-close-payments",{method:"POST",body:JSON.stringify(payload)});
+  $("postCloseAmount").value="";$("postCloseReason").value="";$("postCloseReference").value="";
+  message("postClosePaymentStatus",row.status==="PENDING"?"補登申請已送出；尚未入帳，請由不同登入者核准。":"已找到相同補登申請，未重複建立。");
+  await loadPostClosePaymentEntries();
+ }catch(error){message("postClosePaymentStatus",error.message,true);}
+ finally{button.disabled=false;}
+});
+$("postClosePaymentList").addEventListener("click",async event=>{
+ const button=event.target.closest("button[data-post-close-action]");
+ if(!button||button.disabled)return;
+ const entryId=button.dataset.entryId;
+ const article=button.closest(".item");
+ const reviewNote=article?.querySelector("[data-post-close-review-note]")?.value.trim()||"";
+ if(!reviewNote){message("postClosePaymentStatus","覆核備註不可空白。",true);return;}
+ const decision=button.dataset.postCloseAction;
+ const buttons=article.querySelectorAll("button[data-post-close-action]");
+ buttons.forEach(item=>item.disabled=true);
+ try{
+  const row=await api("/companies/"+companyId+"/sites/"+selectedSiteId+"/post-close-payments/"+entryId+"/review",{method:"POST",body:JSON.stringify({decision,review_note:reviewNote})});
+  message("postClosePaymentStatus",row.status==="APPROVED"?"已核准並建立正式收付款流水；原結帳快照未變更。":"補登申請已退回，沒有建立正式收付款流水。");
+  await loadPostClosePaymentEntries();
+ }catch(error){message("postClosePaymentStatus",error.message,true);buttons.forEach(item=>item.disabled=false);}
 });
 $("closingAdjustmentList").addEventListener("submit",async event=>{
  const form=event.target.closest("form[data-adjustment-review]");
