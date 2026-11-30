@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
 
@@ -218,6 +218,19 @@ def test_adjustment_requires_original_business_date_and_cash_drawer_metric_requi
             outside["effective_at"] = datetime(2026, 11, 25, 0, 0, tzinfo=timezone.utc)
             with pytest.raises(ValueError, match="原結帳日"):
                 create_daily_closing_adjustment(session, **outside)
+
+            mixed_actual_payment = dict(base)
+            mixed_actual_payment.update({
+                "target_metric": "collected_amount",
+                "payment_method": "MIXED",
+            })
+            with pytest.raises(ValueError, match="混合付款只用於銷售／退貨"):
+                create_daily_closing_adjustment(session, **mixed_actual_payment)
+
+            future_time = dict(base)
+            future_time["effective_at"] = datetime.now(timezone.utc) + timedelta(hours=1)
+            with pytest.raises(ValueError, match="不可晚於目前時間"):
+                create_daily_closing_adjustment(session, **future_time)
 
             drawer_wrong_method = dict(base)
             drawer_wrong_method.update({
