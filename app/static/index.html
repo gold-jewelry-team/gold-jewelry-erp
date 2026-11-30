@@ -2047,7 +2047,7 @@ function newStocktakeAdjustmentKey(){
 }
 function persistStocktakeDraft(){
  if(!companyId||!selectedSiteId)return;
- const draft={location_id:stocktakeLocationId,lines:stocktakeLines.map(x=>({product_id:x.product.id,expected:x.expected,expected_net_weight:x.expected_net_weight,counted:x.counted,verified:!!x.verified,applied:!!x.applied,idempotency_key:x.idempotency_key}))};
+ const draft={location_id:stocktakeLocationId,lines:stocktakeLines.map(x=>({product_id:x.product.id,expected:x.expected,expected_net_weight:x.expected_net_weight,expected_weight_unit_code:x.expected_weight_unit_code,counted:x.counted,verified:!!x.verified,applied:!!x.applied,idempotency_key:x.idempotency_key}))};
  try{localStorage.setItem(stocktakeStorageKey(),JSON.stringify(draft));}catch(error){message("stocktakeStatus","瀏覽器無法儲存盤點暫存，請勿關閉此頁面。",true);}
 }
 function stocktakeBunnyFeedbackState({locationSelected,hasLines,pendingCount,verifiedCount,varianceCount,appliedCount}){
@@ -2117,6 +2117,7 @@ async function loadStocktakeBaseline(refreshSnapshot=false){
    if(refreshSnapshot&&!line.applied){
     line.expected=expected;
     line.expected_net_weight=Number(product.net_weight||0);
+    line.expected_weight_unit_code=String(product.weight_unit_code||"");
     line.counted=0;
     line.verified=false;
     line.idempotency_key=newStocktakeAdjustmentKey();
@@ -2124,7 +2125,7 @@ async function loadStocktakeBaseline(refreshSnapshot=false){
    continue;
   }
   if(expected<=0)continue;
-  const added={product,expected,expected_net_weight:Number(product.net_weight||0),counted:0,verified:false,applied:false,idempotency_key:newStocktakeAdjustmentKey()};
+  const added={product,expected,expected_net_weight:Number(product.net_weight||0),expected_weight_unit_code:String(product.weight_unit_code||""),counted:0,verified:false,applied:false,idempotency_key:newStocktakeAdjustmentKey()};
   stocktakeLines.push(added);existing.set(product.id,added);
  }
  if(refreshSnapshot){
@@ -2132,6 +2133,7 @@ async function loadStocktakeBaseline(refreshSnapshot=false){
    if(line.applied||stocktakeExpectedByProduct.has(line.product.id))continue;
    line.expected=0;
    line.expected_net_weight=Number(line.product.net_weight||0);
+   line.expected_weight_unit_code=String(line.product.weight_unit_code||"");
    line.counted=0;
    line.verified=false;
    line.idempotency_key=newStocktakeAdjustmentKey();
@@ -2146,7 +2148,7 @@ function restoreStocktakeDraft(){
   const raw=localStorage.getItem(stocktakeStorageKey());
   if(raw){
    const saved=JSON.parse(raw);stocktakeLocationId=saved.location_id||"";
-   stocktakeLines=(saved.lines||[]).map(line=>{const product=inventoryProducts.find(x=>x.id===line.product_id);return product?{product,expected:Number(line.expected)||0,expected_net_weight:Number(line.expected_net_weight??product.net_weight)||0,counted:Number(line.counted)||0,verified:!!line.verified,applied:!!line.applied,idempotency_key:line.idempotency_key||newStocktakeAdjustmentKey()}:null;}).filter(Boolean);
+   stocktakeLines=(saved.lines||[]).map(line=>{const product=inventoryProducts.find(x=>x.id===line.product_id);return product?{product,expected:Number(line.expected)||0,expected_net_weight:Number(line.expected_net_weight??product.net_weight)||0,expected_weight_unit_code:line.expected_weight_unit_code??null,counted:Number(line.counted)||0,verified:!!line.verified,applied:!!line.applied,idempotency_key:line.idempotency_key||newStocktakeAdjustmentKey()}:null;}).filter(Boolean);
   }
  }catch(error){localStorage.removeItem(stocktakeStorageKey());stocktakeLines=[];stocktakeLocationId="";}
  const select=$("stocktakeLocation");
@@ -2165,7 +2167,7 @@ async function addStocktakeProduct(product){
   line.counted=1;line.verified=true;
  }else{
   const expected=stocktakeExpectedByProduct.get(product.id)||0;
-  line={product,expected,expected_net_weight:Number(product.net_weight||0),counted:1,verified:true,applied:false,idempotency_key:newStocktakeAdjustmentKey()};
+  line={product,expected,expected_net_weight:Number(product.net_weight||0),expected_weight_unit_code:String(product.weight_unit_code||""),counted:1,verified:true,applied:false,idempotency_key:newStocktakeAdjustmentKey()};
   stocktakeLines.push(line);
  }
  persistStocktakeDraft();renderStocktake();scanInput.value="";
@@ -4759,6 +4761,8 @@ $("stocktakeList").addEventListener("click",event=>{const button=event.target.cl
 $("applyStocktake").addEventListener("click",async()=>{
  if(!stocktakeLocationId||!stocktakeLines.length)return;
  const pending=stocktakeLines.filter(line=>!line.applied);
+ const missingWeightUnit=pending.filter(line=>!line.expected_weight_unit_code);
+ if(missingWeightUnit.length){message("stocktakeStatus","盤點暫存缺少重量單位快照，請先按「重新讀取帳面庫存」更新基準，再重新核對。",true);return;}
  const unverified=pending.filter(line=>!line.verified);
  if(unverified.length){message("stocktakeStatus","尚有 "+unverified.length+" 件商品未核對，請逐項確認後才能入帳。",true);return;}
  const button=$("applyStocktake");button.disabled=true;
@@ -4771,6 +4775,7 @@ $("applyStocktake").addEventListener("click",async()=>{
     expected_quantity:String(line.expected),
     actual_quantity:String(line.counted),
     expected_net_weight:String(line.expected_net_weight??line.product.net_weight??0),
+    expected_weight_unit_code:line.expected_weight_unit_code,
     idempotency_key:line.idempotency_key,
     note:"條碼盤點差異（帳面："+line.expected+"；實盤："+line.counted+"）"
    }))
