@@ -1646,6 +1646,7 @@ const movementTypeLabels={RECEIPT:"入庫",SALE:"銷售",TRANSFER:"櫃位調撥"
 const goldPriceSourceLabels={MANUAL:"手動",IMPORT:"匯入",SYSTEM:"系統"};
 let dailyClosingsById=new Map();
 let selectedClosing=null;
+let closingAdjustmentIdempotencyKey=null;
 let saleCartLines=[];
 let currentSaleCustomerOrderId=null;
 let currentSale=null;
@@ -2734,6 +2735,7 @@ async function openCashCount(closing){
  $("cashCountResult").innerHTML="";
  $("cashCountStatus").textContent="";
  $("cashCountPanel").scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+ closingAdjustmentIdempotencyKey=null;
  $("closingAdjustmentCreateForm").reset();
  $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
  $("closingAdjustmentStatus").textContent="";
@@ -4795,13 +4797,15 @@ $("closingAdjustmentCreateForm").addEventListener("submit",async event=>{
   delta_amount:$("closingAdjustmentDelta").value,
   effective_at:effectiveAt.toISOString(),
   reason:$("closingAdjustmentReason").value.trim(),
-  reference_no:$("closingAdjustmentReference").value.trim()||null
+  reference_no:$("closingAdjustmentReference").value.trim()||null,
+  idempotency_key:(closingAdjustmentIdempotencyKey||(closingAdjustmentIdempotencyKey=crypto.randomUUID()))
  };
  const button=$("closingAdjustmentCreateForm").querySelector('button[type="submit"]');
  button.disabled=true;
  const base="/companies/"+companyId+"/sites/"+selectedSiteId+"/daily-closings/"+selectedClosing.id+"/adjustments";
  try{
   const row=await api(base,{method:"POST",body:JSON.stringify(payload)});
+  closingAdjustmentIdempotencyKey=null;
   $("closingAdjustmentCreateForm").reset();
   $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
   message("closingAdjustmentStatus",row.status==="PENDING"?"更正已送出，等待另一位登入者覆核。":"更正紀錄已存在，未重複建立。");
@@ -4809,6 +4813,7 @@ $("closingAdjustmentCreateForm").addEventListener("submit",async event=>{
  }catch(error){message("closingAdjustmentStatus",error.message,true);}
  finally{button.disabled=false;}
 });
+$("closingAdjustmentCreateForm").addEventListener("input",()=>{closingAdjustmentIdempotencyKey=null;});
 $("closingAdjustmentList").addEventListener("submit",async event=>{
  const form=event.target.closest("form[data-adjustment-review]");
  if(!form)return;
