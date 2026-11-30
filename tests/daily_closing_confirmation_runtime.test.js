@@ -14,6 +14,8 @@ test("daily closing clearly warns that the snapshot is permanent", () => {
   assert.match(html, /結帳後不可覆寫/);
   assert.match(html, /同一日期只能結帳一次/);
   assert.match(html, /該日不可再新增銷售或退貨/);
+  assert.match(html, /目前不支援重開或改寫歷史快照/);
+  assert.match(html, /保留相關單據與對帳證據/);
 });
 
 test("daily closing requires an explicit confirmation before creating the snapshot", () => {
