@@ -74,6 +74,9 @@ def test_daily_closing_adjustments_table_has_immutable_review_audit_fields():
     }.issubset({constraint.name for constraint in table.constraints})
     assert "uq_daily_closing_adjustments_closing_idempotency" in _unique_names(table)
     assert table.c.closing_id.foreign_keys
+    assert "fk_daily_closing_adjustments_closing_company_site" in {
+        constraint.name for constraint in table.foreign_key_constraints
+    }
     assert table.c.created_by_user_id.foreign_keys
     assert table.c.reviewed_by_user_id.foreign_keys
 
