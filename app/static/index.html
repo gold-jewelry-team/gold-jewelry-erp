@@ -2776,11 +2776,17 @@ function closingAdjustmentMetricLabel(metric){
   return labels[metric]||metric;
  }
  function closingAdjustmentCents(value){
-  const parsed=Number(value||0);
-  return Number.isFinite(parsed)?Math.round(parsed*100):0;
+  const match=String(value??"0").trim().match(/^([+-]?)(\\d+)(?:\\.(\\d{1,2}))?$/);
+  if(!match)return 0n;
+  const cents=BigInt(match[2])*100n+BigInt((match[3]||"").padEnd(2,"0"));
+  return match[1]==="-"?-cents:cents;
  }
  function closingAdjustmentMoney(cents){
-  return (cents/100).toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const negative=cents<0n;
+  const absolute=negative?-cents:cents;
+  const whole=(absolute/100n).toLocaleString("zh-TW");
+  const fraction=(absolute%100n).toString().padStart(2,"0");
+  return (negative?"-":"")+whole+"."+fraction;
  }
  function renderClosingAdjustments(rows){
   const box=$("closingAdjustmentList");
@@ -2789,19 +2795,19 @@ function closingAdjustmentMetricLabel(metric){
   const groups=new Map();
   approved.forEach(row=>{
    const key=row.target_metric+"|"+row.payment_method;
-   groups.set(key,(groups.get(key)||0)+closingAdjustmentCents(row.delta_amount));
+   groups.set(key,(groups.get(key)||0n)+closingAdjustmentCents(row.delta_amount));
   });
   const adjustmentSummary=[...groups.entries()].map(([key,delta])=>{
    const [metric,method]=key.split("|");
    const summary=(selectedClosing.payment_summaries||[]).find(item=>item.payment_method===method);
    const base=closingAdjustmentCents(summary?.[metric]||0);
    const adjusted=base+delta;
-   const signed=(delta>0?"+":"")+closingAdjustmentMoney(delta);
+   const signed=(delta>0n?"+":"")+closingAdjustmentMoney(delta);
    return '<article class="item"><strong>'+escapeHtml(closingAdjustmentMetricLabel(metric))+' · '+escapeHtml(paymentMethodDisplayLabel(method))+'</strong><span class="muted">原結帳：'+closingAdjustmentMoney(base)+' 元</span><span class="muted">已核准調整：'+escapeHtml(signed)+' 元</span><strong>調整後參考金額：'+closingAdjustmentMoney(adjusted)+' 元</strong></article>';
   }).join("");
   const statusLabel={PENDING:"待獨立覆核",APPROVED:"已核准",REJECTED:"已退回"};
   const records=rows.map(row=>{
-   const signed=(Number(row.delta_amount)>0?"+":"")+escapeHtml(row.delta_amount);
+   const signed=(closingAdjustmentCents(row.delta_amount)>0n?"+":"")+escapeHtml(row.delta_amount);
    const reviewForm=row.status==="PENDING"
     ?'<form class="closing-adjustment-review-form" data-adjustment-review="'+escapeHtml(row.id)+'"><div class="field"><label>覆核備註（核准或退回都必填）</label><textarea name="review_note" rows="2" maxlength="500" required></textarea></div><div class="actions"><button type="submit" data-review-decision="APPROVE">核准更正</button><button type="submit" class="secondary" data-review-decision="REJECT">退回更正</button></div></form>'
     :"";
@@ -4814,6 +4820,7 @@ $("closingAdjustmentCreateForm").addEventListener("submit",async event=>{
  finally{button.disabled=false;}
 });
 $("closingAdjustmentCreateForm").addEventListener("input",()=>{closingAdjustmentIdempotencyKey=null;});
+$("closingAdjustmentCreateForm").addEventListener("change",()=>{closingAdjustmentIdempotencyKey=null;});
 $("closingAdjustmentList").addEventListener("submit",async event=>{
  const form=event.target.closest("form[data-adjustment-review]");
  if(!form)return;
@@ -4832,10 +4839,18 @@ $("closingAdjustmentList").addEventListener("submit",async event=>{
   await loadClosingAdjustments();
  }catch(error){message("closingAdjustmentStatus",error.message,true);buttons.forEach(button=>button.disabled=false);}
 });
-$("closingAdjustmentMetric").addEventListener("change",()=>{
+function updateClosingAdjustmentMethodOptions(){
  const metric=$("closingAdjustmentMetric").value;
- if(metric==="cash_drawer_in_amount"||metric==="cash_drawer_out_amount")$("closingAdjustmentMethod").value="CASH";
-});
+ const method=$("closingAdjustmentMethod");
+ const drawer=metric==="cash_drawer_in_amount"||metric==="cash_drawer_out_amount";
+ const actual=["collected_amount","refunded_amount","supplier_paid_amount","supplier_payment_reversed_amount","expenses_paid_amount","cash_drawer_in_amount","cash_drawer_out_amount"].includes(metric);
+ Array.from(method.options).forEach(option=>{
+  option.disabled=drawer?option.value!=="CASH":(actual&&option.value==="MIXED");
+ });
+ if(method.selectedOptions[0]?.disabled)method.value="CASH";
+}
+$("closingAdjustmentMetric").addEventListener("change",updateClosingAdjustmentMethodOptions);
+updateClosingAdjustmentMethodOptions();
 $("goldPriceEffectiveAt").value=taipeiDateTimeLocalValue();
 $("fillCurrentGoldPrices").addEventListener("click",()=>{
  const unit=$("goldPriceUnit").value;
