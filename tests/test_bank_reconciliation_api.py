@@ -89,9 +89,9 @@ def test_identical_transactions_in_one_csv_are_preserved_and_reimported_by_occur
         client=TestClient(app)
         root=f"/companies/{company_id}/bank-accounts/{account_id}"
         csv_text=(
-            "transaction_date,description,amount,direction\\n"
-            "2026-11-19,臨櫃存款,100.00,IN\\n"
-            "2026-11-19,臨櫃存款,100.00,IN\\n"
+            "transaction_date,description,amount,direction\n"
+            "2026-11-19,臨櫃存款,100.00,IN\n"
+            "2026-11-19,臨櫃存款,100.00,IN\n"
         )
 
         first=client.post(f"{root}/statement-imports",json={
