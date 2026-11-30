@@ -89,9 +89,9 @@ def test_identical_transactions_in_one_csv_are_preserved_and_reimported_by_occur
         client=TestClient(app)
         root=f"/companies/{company_id}/bank-accounts/{account_id}"
         csv_text=(
-            "transaction_date,description,amount,direction\n"
-            "2026-11-19,臨櫃存款,100.00,IN\n"
-            "2026-11-19,臨櫃存款,100.00,IN\n"
+            "transaction_date,description,amount,direction,reference_no\n"
+            "2026-11-19,臨櫃存款,100.00,IN,SEQ-100\n"
+            "2026-11-19,臨櫃存款,100.00,IN,SEQ-100\n"
         )
 
         first=client.post(f"{root}/statement-imports",json={
@@ -117,6 +117,53 @@ def test_identical_transactions_in_one_csv_are_preserved_and_reimported_by_occur
         assert {
             row["duplicate_of_line_id"] for row in replay_rows
         }=={row["id"] for row in first_rows}
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+
+def test_identical_transactions_without_bank_reference_remain_for_manual_review():
+    engine=create_engine("sqlite+pysqlite:///:memory:",connect_args={"check_same_thread":False},poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    Session=sessionmaker(bind=engine,autoflush=False,autocommit=False)
+    with Session() as db:
+        company=Company(code="RECON-NO-REF",name="無參考編號重複交易測試")
+        db.add(company); db.flush()
+        account=BankAccount(company_id=company.id,bank_name="測試銀行",account_name="無參考編號帳戶",
+            account_last4="1357",currency_code="TWD",opening_balance=Decimal("0.00"),
+            opening_balance_at=datetime(2026,11,1,tzinfo=timezone.utc))
+        db.add(account); db.commit()
+        company_id,account_id=company.id,account.id
+
+    def override():
+        session=Session()
+        try: yield session
+        finally: session.close()
+
+    app.dependency_overrides.clear()
+    app.dependency_overrides[bank_reconciliation.get_db]=override
+    try:
+        client=TestClient(app)
+        root=f"/companies/{company_id}/bank-accounts/{account_id}"
+        csv_text=(
+            "transaction_date,description,amount,direction\n"
+            "2026-11-19,臨櫃存款,100.00,IN\n"
+        )
+        first=client.post(f"{root}/statement-imports",json={
+            "csv_content":csv_text,"source_file_name":"no-ref-a.csv","imported_by_name":"店員甲"
+        })
+        second=client.post(f"{root}/statement-imports",json={
+            "csv_content":csv_text,"source_file_name":"no-ref-b.csv","imported_by_name":"店員甲"
+        })
+        assert first.status_code==201,first.text
+        assert second.status_code==201,second.text
+        first_rows=client.get(f"{root}/statement-imports/{first.json()['id']}/lines").json()
+        second_rows=client.get(f"{root}/statement-imports/{second.json()['id']}/lines").json()
+        assert first_rows[0]["status"]=="UNMATCHED"
+        assert second_rows[0]["status"]=="UNMATCHED"
+        assert first_rows[0]["duplicate_of_line_id"] is None
+        assert second_rows[0]["duplicate_of_line_id"] is None
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
