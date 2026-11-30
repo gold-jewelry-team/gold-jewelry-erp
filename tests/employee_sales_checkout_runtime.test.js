@@ -34,6 +34,12 @@ test("stock completion requires an explicit confirmation and uses the idempotent
   assert.match(html, /系統會檢查原銷售單，不會重複扣庫存/);
 });
 
+test("non-mixed sales keep actual receipts on the tender selected in the sale draft", () => {
+  assert.match(html, /const isFixedReceipt=direction==="IN"&&!isMixedReceipt/);
+  assert.match(html, /\[\[currentSale\.payment_method,methodLabels\[currentSale\.payment_method\]\|\|currentSale\.payment_method\]\]/);
+  assert.match(html, /methodSelect\.disabled=remaining<=0\|\|isFixedReceipt/);
+});
+
 test("actual payment submission requires physical-payment confirmation and limits amount to remaining balance", () => {
   assert.match(html, /currentSale\.status!=="COMPLETED"\|\|!\$\("confirmActualPayment"\)\.checked/);
   assert.match(html, /amount>remaining/);
