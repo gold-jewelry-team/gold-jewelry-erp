@@ -2898,7 +2898,7 @@ function closingAdjustmentMetricLabel(metric){
  const box=$("postCloseReferenceTotals");
  if(!box||!selectedClosing)return;
  const summaries=selectedClosing.payment_summaries||[];
- const methods=new Set([...summaries.map(row=>row.payment_method),...postClosePaymentRows.map(row=>row.payment_method)]);
+ const methods=new Set([...summaries.map(row=>row.payment_method),...closingAdjustmentRows.map(row=>row.payment_method),...postClosePaymentRows.map(row=>row.payment_method)]);
  const html=[...methods].sort().map(method=>{
   const original=summaries.find(row=>row.payment_method===method)||{};
   const adjustment=metric=>closingAdjustmentRows.filter(row=>row.status==="APPROVED"&&row.payment_method===method&&row.target_metric===metric).reduce((sum,row)=>sum+closingAdjustmentCents(row.delta_amount),0n);
@@ -5091,12 +5091,21 @@ $("postClosePaymentCreateForm").addEventListener("submit",async event=>{
   paid_at:$("postClosePaidAt").value,
   reason:$("postCloseReason").value.trim(),
   reference_no:$("postCloseReference").value.trim()||null,
-  idempotency_key:newPaymentIdempotencyKey()
+  idempotency_key:null
  };
  if(!payload.paid_at||!payload.reason){message("postClosePaymentStatus","實際收付款時間及補登原因都必須填寫。",true);return;}
+ try{
+  payload.idempotency_key=getPaymentIdempotencyKey("post-close-"+sourceType,sourceId+"-"+selectedClosing.id,{
+   payment_method:payload.payment_method,
+   amount:payload.amount,
+   reference_no:payload.reference_no,
+   note:payload.paid_at+"|"+payload.reason+"|"+payload.customer_order_action
+  });
+ }catch(error){message("postClosePaymentStatus",error.message,true);return;}
  const button=$("postClosePaymentCreateForm").querySelector('button[type="submit"]');button.disabled=true;
  try{
   const row=await api("/companies/"+companyId+"/sites/"+selectedSiteId+"/post-close-payments",{method:"POST",body:JSON.stringify(payload)});
+  clearPaymentIdempotencyKey("post-close-"+sourceType,sourceId+"-"+selectedClosing.id,payload.idempotency_key);
   $("postCloseAmount").value="";$("postCloseReason").value="";$("postCloseReference").value="";
   message("postClosePaymentStatus",row.status==="PENDING"?"補登申請已送出；尚未入帳，請由不同登入者核准。":"已找到相同補登申請，未重複建立。");
   await loadPostClosePaymentEntries();
