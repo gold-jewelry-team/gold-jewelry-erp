@@ -454,7 +454,10 @@ def review_post_close_payment_entry(
     # Closing -> source -> entry locks are always acquired in this order.
     closing, normalized_paid_at = _validate_common(
         session, company_id=company_id, site_id=site_id, closing_id=entry_scope.closing_id,
-        paid_at=entry_scope.paid_at, amount=entry_scope.amount,
+        # Values read back from SQLite may be naive even though the column is
+        # timezone-aware; treat persisted naive values as UTC before the helper
+        # handles naive user input as Taipei local time.
+        paid_at=_utc(entry_scope.paid_at), amount=entry_scope.amount,
         payment_method=entry_scope.payment_method,
     )
     row = session.execute(select(PostClosePaymentEntry).where(
