@@ -126,6 +126,7 @@ def create_daily_closing_adjustment(
     reason: str,
     reference_no: str | None = None,
     idempotency_key: UUID | None = None,
+    reverses_adjustment_id: UUID | None = None,
 ) -> tuple[DailyClosingAdjustment, bool]:
     """Append a proposed delta to a closed-day metric without editing its snapshot."""
     if target_metric not in ADJUSTMENT_METRICS:
@@ -181,6 +182,7 @@ def create_daily_closing_adjustment(
                 and existing.delta_amount == delta_amount
                 and _utc_datetime(existing.effective_at) == effective_utc
                 and existing.reference_no == normalized_reference
+                and existing.reverses_adjustment_id == reverses_adjustment_id
                 and existing.reason == normalized_reason
                 and _same_actor(
                     existing.created_by_actor_type,
@@ -196,6 +198,29 @@ def create_daily_closing_adjustment(
                     "此更正識別碼已用於不同內容，請先查閱原更正紀錄。"
                 )
             return existing, False
+
+    if reverses_adjustment_id is not None:
+        original_adjustment = session.execute(select(DailyClosingAdjustment).where(
+            DailyClosingAdjustment.id == reverses_adjustment_id,
+            DailyClosingAdjustment.company_id == company_id,
+            DailyClosingAdjustment.site_id == site_id,
+            DailyClosingAdjustment.closing_id == closing_id,
+        ).with_for_update()).scalar_one_or_none()
+        if original_adjustment is None or original_adjustment.status != "APPROVED":
+            raise ValueError("只能反向更正同一張結帳中已核准的更正紀錄。")
+        if (
+            original_adjustment.target_metric != target_metric
+            or original_adjustment.payment_method != payment_method
+        ):
+            raise ValueError("反向更正必須使用原更正的相同欄位及付款分類。")
+        if delta_amount != -original_adjustment.delta_amount:
+            raise ValueError("反向更正差額必須與原更正金額完全相反。")
+        active_reversal = session.scalar(select(DailyClosingAdjustment.id).where(
+            DailyClosingAdjustment.reverses_adjustment_id == original_adjustment.id,
+            DailyClosingAdjustment.status.in_({"PENDING", "APPROVED"}),
+        ).with_for_update())
+        if active_reversal is not None:
+            raise ValueError("此更正已有待覆核或已核准的反向紀錄，不可重複反向。")
 
     _validate_nonnegative_adjusted_metric(
         session,
@@ -216,6 +241,7 @@ def create_daily_closing_adjustment(
         reference_no=normalized_reference,
         reason=normalized_reason,
         idempotency_key=idempotency_key,
+        reverses_adjustment_id=reverses_adjustment_id,
         status="PENDING",
         created_by_actor_type=actor_type,
         created_by_user_id=actor_user_id,
