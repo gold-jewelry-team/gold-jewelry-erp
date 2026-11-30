@@ -396,18 +396,28 @@
           row.location_id
         )));
         wrap.append(label,select);
-        const button=node("button","","加入本次銷售");
-        const already=cart.some(line=>line.product_id===product.id);
-        if(already){button.disabled=true;button.textContent="已加入";}
+        const button=node("button","","加入 1 件");
+        const updateAddState=()=>{
+          const available=slots.reduce((sum,row)=>sum+Number(row.quantity||0),0);
+          const selected=slots.find(row=>row.location_id===select.value);
+          const used=cart.filter(line=>line.product_id===product.id).length;
+          const usedAtSelected=selected?cart.filter(line=>line.product_id===product.id&&line.source_location_id===selected.location_id).length:0;
+          const remaining=available-used;
+          button.disabled=!selected||remaining<=0||usedAtSelected>=Number(selected.quantity||0);
+          button.textContent=remaining<=0?"本次已選滿": "加入 1 件（尚可選 "+remaining+" 件）";
+        };
+        select.addEventListener("change",updateAddState);
         button.addEventListener("click",()=>{
-          if(cart.some(line=>line.product_id===product.id))return;
           const chosen=slots.find(row=>row.location_id===select.value);
           if(!chosen)return;
+          const used=cart.filter(line=>line.product_id===product.id&&line.source_location_id===chosen.location_id).length;
+          if(used>=Number(chosen.quantity||0))return;
           cart.push({product,product_id:product.id,source_location_id:chosen.location_id,
             old_gold_weight:"0",trade_in_source:""});
           renderCart();
-          button.disabled=true;button.textContent="已加入";
+          updateAddState();
         });
+        updateAddState();
         actions.append(wrap,button);
         card.append(actions);
         list.append(card);
@@ -507,7 +517,7 @@
         !line.old_gold_weight||(Number(line.old_gold_weight)>0&&Boolean(line.trade_in_source))
       );
     }
-    function renderDraft(sale){
+    function renderDraft(sale,allowEdit=true){
       currentSale=sale;
       try{
         const recoveryKey="gold-erp-employee-active-sale:"+companyId;
@@ -537,8 +547,8 @@
       });
       $("completeButton").disabled=sale.status!=="DRAFT"||!$("confirmStock").checked;
       $("completeButton").textContent=sale.status==="COMPLETED"?"已完成成交":"確認成交並扣除庫存";
-      $("backToSelection").hidden=sale.status!=="DRAFT";
-      $("createDraftButton").textContent="儲存草稿修改並重新試算";
+      $("backToSelection").hidden=sale.status!=="DRAFT"||!allowEdit;
+      $("createDraftButton").textContent=allowEdit?"儲存草稿修改並重新試算":"建立銷售草稿並試算";
       $("createDraftButton").disabled=false;
       showPane("draft");
     }
@@ -741,7 +751,7 @@
       try{
         const sale=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(saleId));
         if(sale.status==="DRAFT"){
-          renderDraft(sale);
+          renderDraft(sale,false);
           $("confirmStock").checked=false;
           $("completeButton").disabled=true;
           setStatus("已恢復尚未完成的銷售草稿。請重新核對金額後再確認成交。","warning");
