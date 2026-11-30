@@ -102,7 +102,9 @@ def permission_for_request(path: str, method: str) -> str:
             else "bank_accounts"
         )
     elif root == "sites":
-        if "cash-drawer-movements" in tail:
+        if "post-close-payments" in tail:
+            resource = "payments"
+        elif "cash-drawer-movements" in tail:
             resource = "cash_drawer"
         elif "operational-report" in tail:
             resource = "reports"
@@ -247,6 +249,16 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
     ):
         # Bank cash deposits/withdrawals also create cash-drawer ledger rows.
         required.add("cash_drawer.create")
+
+    if root == "sites" and "post-close-payments" in tail:
+        # Post-close supplements link a closing snapshot to a sale, return, or
+        # customer-order ledger. Require ALL scope for every source dependency.
+        required.update({
+            "daily_closing.view",
+            "sales.view",
+            "sales_returns.view",
+            "customer_orders.view",
+        })
 
     if root == "sites" and "operational-report" in tail:
         # Period reports combine sales, collections, refunds, supplier payments,
