@@ -99,6 +99,7 @@ class SupplierPaymentReversalAllocationCreate(BaseModel):
 
 class SupplierPaymentReversalCreate(BaseModel):
     reversal_no: str = Field(min_length=1, max_length=50)
+    payment_method: str | None = Field(default=None, pattern="^(CASH|CARD|TRANSFER|OTHER)$")
     allocations: list[SupplierPaymentReversalAllocationCreate] = Field(min_length=1, max_length=100)
     reason: str = Field(min_length=1, max_length=500)
 
@@ -121,6 +122,7 @@ class SupplierPaymentReversalRead(BaseModel):
     payment_id: UUID
     reversal_no: str
     total_amount: Decimal
+    payment_method: str
     currency_code: str
     reversed_at: datetime
     reason: str
