@@ -194,6 +194,19 @@ def create_sale_draft(
             ).scalar_one_or_none()
             if product is None or not product.is_active:
                 raise ValueError("商品不存在、不屬於指定公司或已停用。")
+            requested_weight_unit = item.get("weight_unit_code")
+            if (
+                customer_order_id is None
+                and requested_weight_unit
+                and requested_weight_unit != product.weight_unit_code
+            ):
+                unit_labels = {"QIAN": "錢", "GRAM": "公克", "TAEL": "兩"}
+                requested_label = unit_labels.get(requested_weight_unit, requested_weight_unit)
+                current_label = unit_labels.get(product.weight_unit_code, product.weight_unit_code)
+                raise ValueError(
+                    f"商品重量單位已由 {requested_label} 變更為 {current_label}；"
+                    "請重新載入商品後再加入銷售明細，避免沿用舊單位重量。"
+                )
             location = session.get(StorageLocation, item.get("source_location_id"))
             if location is None or location.site_id != site_id or not location.is_active:
                 raise ValueError("出貨儲存位置不存在、未啟用或不屬於銷售據點。")
