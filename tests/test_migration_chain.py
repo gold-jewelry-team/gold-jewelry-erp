@@ -2,11 +2,12 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
-def test_alembic_history_is_a_single_linear_chain_through_supplier_reversal_method():
+def test_alembic_history_is_a_single_linear_chain_through_daily_closing_adjustments():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0039_sup_reversal_method"]
+    assert script.get_heads() == ["0040_daily_close_adjustments"]
 
     expected = [
+        "0040_daily_close_adjustments",
         "0039_sup_reversal_method",
         "0038_bank_recon_book_balance",
         "0037_customer_order_sale_link",
