@@ -1493,9 +1493,9 @@ button.secondary:disabled{opacity:.42}
    <div class="field wide" id="postCloseSaleField"><label for="postCloseSaleSelect">銷售單（限已完成）</label><select id="postCloseSaleSelect" required><option value="">載入銷售單中…</option></select></div>
    <div class="field wide hidden" id="postCloseReturnField"><label for="postCloseReturnSelect">退貨單</label><select id="postCloseReturnSelect"><option value="">請先選擇原銷售單</option></select></div>
    <div class="field wide hidden" id="postCloseOrderField"><label for="postCloseOrderSelect">客訂單</label><select id="postCloseOrderSelect"><option value="">載入客訂單中…</option></select></div>
-   <div class="field"><label for="postClosePaidAt">實際收付款時間（台灣時間）</label><input id="postClosePaidAt" type="datetime-local" step="60" required></div>
+   <div class="field"><label for="postClosePaidAt">實際收付款時間（台灣時間）</label><input id="postClosePaidAt" type="datetime-local" step="60" placeholder="請選擇實際收付款時間，必須在原結帳時間以前" required></div>
    <div class="field"><label for="postClosePaymentMethod">實際付款方式</label><select id="postClosePaymentMethod" required><option value="CASH">現金</option><option value="CARD">刷卡</option><option value="TRANSFER">轉帳</option><option value="OTHER">其他</option></select></div>
-   <div class="field"><label for="postCloseAmount">實際收付款金額（TWD）</label><input id="postCloseAmount" type="number" min="0.01" step="0.01" required></div>
+   <div class="field"><label for="postCloseAmount">實際收付款金額（來源單幣別）</label><input id="postCloseAmount" type="number" min="0.01" step="0.01" required></div>
    <div class="field"><label for="postCloseReference">收據／轉帳參考單號（選填）</label><input id="postCloseReference" maxlength="100"></div>
    <div class="field wide"><label for="postCloseReason">補登原因與核對依據（必填）</label><textarea id="postCloseReason" rows="2" maxlength="500" required placeholder="例如：核對紙本收據，確認原營業日現金已收但漏登系統。"></textarea></div>
   </div>
@@ -2791,7 +2791,7 @@ async function openCashCount(closing){
  $("closingAdjustmentEffectiveAt").value=closingAdjustmentTaipeiDateTime(selectedClosing.closed_at,selectedClosing.business_date);
  $("closingAdjustmentStatus").textContent="";
  $("postClosePaymentCreateForm").reset();
- $("postClosePaidAt").value=closingAdjustmentTaipeiDateTime(selectedClosing.closed_at,selectedClosing.business_date);
+ $("postClosePaidAt").value="";
  $("postClosePaymentStatus").textContent="";
  $("postClosePaymentStatus").classList.remove("error");
  await loadCashCount();
@@ -2945,8 +2945,8 @@ async function loadPostClosePaymentSources(){
    api("/companies/"+companyId+"/sales?site_id="+encodeURIComponent(selectedSiteId)+"&status=COMPLETED&limit=500"),
    api("/companies/"+companyId+"/customer-orders?site_id="+encodeURIComponent(selectedSiteId)+"&limit=500")
   ]);
-  postCloseSales=(sales||[]).filter(row=>row.status==="COMPLETED");
-  postCloseCustomerOrders=(orders||[]).filter(row=>row.status!=="CANCELLED");
+  postCloseSales=(sales||[]).filter(row=>row.status==="COMPLETED"&&!row.customer_order_id);
+  postCloseCustomerOrders=(orders||[]).filter(row=>!["COMPLETED","CANCELLED"].includes(row.status));
   $("postCloseSaleSelect").innerHTML='<option value="">請選擇已完成銷售單</option>'+postCloseSales.map(row=>'<option value="'+escapeHtml(row.id)+'">'+escapeHtml(row.sale_no)+' · '+escapeHtml(row.final_amount)+' 元</option>').join("");
   $("postCloseOrderSelect").innerHTML='<option value="">請選擇客訂單</option>'+postCloseCustomerOrders.map(row=>'<option value="'+escapeHtml(row.id)+'">'+escapeHtml(row.order_no)+' · '+escapeHtml(row.customer_name)+' · 餘額 '+escapeHtml(row.balance_amount)+' 元</option>').join("");
   await loadPostCloseReturns();
