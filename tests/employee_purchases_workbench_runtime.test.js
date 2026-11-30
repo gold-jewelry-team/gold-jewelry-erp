@@ -13,6 +13,8 @@ test("employee purchase workbench gates each operation by its required scope",()
   assert.match(html,/canReceivePurchase=canSubmitPurchase&&hasAllGrant\(membership,"inventory\.create"\)&&canViewSites/);
   assert.match(html,/const purchaseScope=grantScope\(membership,"purchases\.view"\)/);
   assert.match(html,/本人資料範圍：只顯示您建立的採購單/);
+  assert.match(html,/async function fetchJson\(path,options=\{\}\)/);
+  assert.match(html,/\.\.\.options/);
 });
 
 test("purchase draft stays separate from submit and receipt inventory posting",()=>{
