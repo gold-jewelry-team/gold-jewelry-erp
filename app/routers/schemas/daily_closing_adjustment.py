@@ -36,16 +36,9 @@ class DailyClosingAdjustmentRead(BaseModel):
     effective_at: datetime
     reference_no: str | None
     reason: str
-    idempotency_key: UUID | None
     status: str
-    created_by_actor_type: str
-    created_by_user_id: UUID | None
-    created_by_admin_username: str | None
     created_by_name: str
     created_at: datetime
-    reviewed_by_actor_type: str | None
-    reviewed_by_user_id: UUID | None
-    reviewed_by_admin_username: str | None
     reviewed_by_name: str | None
     reviewed_at: datetime | None
     review_note: str | None
