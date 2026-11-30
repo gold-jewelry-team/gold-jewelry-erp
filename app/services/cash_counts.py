@@ -2,10 +2,66 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.models.cash_count import DailyCashCount
 from app.models.daily_closing import DailyClosing, DailyClosingPaymentSummary
+from app.models.payment_transaction import PaymentTransaction
+from app.models.post_close_payment_entry import PostClosePaymentEntry
+
+
+def _approved_post_close_cash_delta(
+    session: Session, *, closing_id: UUID, reviewed_after: datetime | None = None,
+) -> Decimal:
+    statement = (
+        select(
+            PaymentTransaction.direction,
+            func.coalesce(func.sum(PaymentTransaction.amount), 0),
+        )
+        .join(
+            PostClosePaymentEntry,
+            PostClosePaymentEntry.id == PaymentTransaction.post_close_entry_id,
+        )
+        .where(
+            PostClosePaymentEntry.closing_id == closing_id,
+            PostClosePaymentEntry.status == "APPROVED",
+            PaymentTransaction.payment_method == "CASH",
+        )
+        .group_by(PaymentTransaction.direction)
+    )
+    if reviewed_after is not None:
+        statement = statement.where(PostClosePaymentEntry.reviewed_at > reviewed_after)
+    rows = session.execute(statement).all()
+    return sum(
+        (
+            Decimal(amount or 0) if direction == "IN" else -Decimal(amount or 0)
+            for direction, amount in rows
+        ),
+        Decimal("0.00"),
+    )
+
+
+def cash_count_reference_values(session: Session, row: DailyCashCount) -> dict:
+    """Return an overlay for approved post-close cash entries without rewriting a count."""
+    delta = _approved_post_close_cash_delta(
+        session, closing_id=row.closing_id, reviewed_after=row.counted_at,
+    )
+    adjusted_expected = row.expected_cash_amount + delta
+    return {
+        "post_close_cash_delta": delta,
+        "adjusted_expected_cash_amount": adjusted_expected,
+        "adjusted_cash_variance": row.counted_cash_amount - adjusted_expected,
+    }
+
+
+def cash_count_read_data(session: Session, row: DailyCashCount) -> dict:
+    """Serialize the immutable count plus a derived post-close reference overlay."""
+    data = {
+        column.name: getattr(row, column.name)
+        for column in DailyCashCount.__table__.columns
+    }
+    data.update(cash_count_reference_values(session, row))
+    return data
 
 
 def create_cash_count(session: Session, *, company_id: UUID, site_id: UUID, closing_id: UUID,
@@ -35,18 +91,24 @@ def create_cash_count(session: Session, *, company_id: UUID, site_id: UUID, clos
         cash_summary.cash_drawer_in_amount - cash_summary.cash_drawer_out_amount
         if cash_summary else Decimal("0")
     )
-    expected = opening_cash_float + cash_net + drawer_net
+    # Supplement approvals lock the same closing row. Because this function also
+    # holds that lock, every approved post-close cash transaction visible here is
+    # part of the count's original expected-cash snapshot.
+    post_close_cash_net = _approved_post_close_cash_delta(session, closing_id=closing_id)
+    expected = opening_cash_float + cash_net + drawer_net + post_close_cash_net
     if expected < 0:
         raise ValueError(
             "帳面預期現金為負數，表示現金流出超過期初備用金與現金流入；"
             "請先核對現金櫃異動及付款紀錄，再進行盤點。"
         )
     variance = counted_cash_amount - expected
+    counted_at = datetime.now(timezone.utc)
     row = DailyCashCount(
         company_id=company_id, site_id=site_id, closing_id=closing_id,
         currency_code="TWD", opening_cash_float=opening_cash_float,
         expected_cash_amount=expected, counted_cash_amount=counted_cash_amount,
-        cash_variance=variance, counted_by_name=name, count_note=count_note
+        cash_variance=variance, counted_by_name=name, counted_at=counted_at,
+        count_note=count_note
     )
     session.add(row)
     session.flush()

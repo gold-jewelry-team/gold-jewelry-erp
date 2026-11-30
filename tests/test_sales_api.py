@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -76,10 +77,10 @@ def test_sale_api_prices_snapshots_and_deducts_inventory_atomically():
     session.add_all([
         GoldPrice(company_id=company.id, site_id=None, price_type="SELL",
                   price_value=Decimal("12000"), currency_code="TWD",
-                  unit_code="QIAN", effective_at=effective_at, source="MANUAL"),
+                  unit_code="TWD_PER_QIAN", effective_at=effective_at, source="MANUAL"),
         GoldPrice(company_id=company.id, site_id=None, price_type="BUY",
                   price_value=Decimal("11000"), currency_code="TWD",
-                  unit_code="QIAN", effective_at=effective_at, source="MANUAL"),
+                  unit_code="TWD_PER_QIAN", effective_at=effective_at, source="MANUAL"),
     ])
     create_inventory_movement(
         session,
@@ -128,7 +129,90 @@ def test_sale_api_prices_snapshots_and_deducts_inventory_atomically():
         line = sale["lines"][0]
         assert line["product_code_snapshot"] == "SALE-G-001"
         assert line["sell_gold_price_value"] == "12000.0000"
+        assert line["sell_gold_price_unit_code"] == "TWD_PER_QIAN"
         assert line["pricing_rule_version"] == "legacy-v1"
+
+        # Editing an existing draft must not reinterpret its saved QIAN weight
+        # after the product master unit is changed to GRAM.
+        with TestSession() as db:
+            changed_product = db.get(Product, product_id)
+            changed_product.weight_unit_code = "GRAM"
+            db.commit()
+        stale_cart_sale = client.post(
+            f"/companies/{company_id}/sales",
+            json={
+                "site_id": str(site_id),
+                "sale_no": "SO-API-STALE-UNIT",
+                "payment_method": "CASH",
+                "lines": [{
+                    "product_id": str(product_id),
+                    "source_location_id": str(location_id),
+                    "net_weight": "1.0000",
+                    "weight_unit_code": "QIAN",
+                }],
+            },
+        )
+        assert stale_cart_sale.status_code == 422, stale_cart_sale.text
+        assert "商品重量單位已由 錢 變更為 公克" in stale_cart_sale.json()["detail"]
+
+        stale_draft_edit = client.patch(
+            f"/companies/{company_id}/sales/{sale['id']}",
+            json={
+                "site_id": str(site_id),
+                "sale_no": "SO-API-001",
+                "payment_method": "CASH",
+                "lines": [{
+                    "product_id": str(product_id),
+                    "source_location_id": str(location_id),
+                    "net_weight": "1.0000",
+                    "weight_unit_code": "GRAM",
+                }],
+            },
+        )
+        assert stale_draft_edit.status_code == 422, stale_draft_edit.text
+        assert "商品重量單位已由 錢 變更為 公克" in stale_draft_edit.json()["detail"]
+        with TestSession() as db:
+            unchanged = db.get(Sale, UUID(sale["id"]))
+            assert unchanged.subtotal == Decimal("12300.00")
+            assert unchanged.lines[0].weight_unit_code == "QIAN"
+            changed_product = db.get(Product, product_id)
+            changed_product.weight_unit_code = "QIAN"
+            db.commit()
+
+        # Historical prices quoted per qian must price gram-denominated
+        # temporary estimates at the equivalent rate, including trade-in.
+        gram_sale = client.post(f"/companies/{company_id}/sales", json={
+            "site_id": str(site_id),
+            "sale_no": "SO-API-GRAM-001",
+            "payment_method": "CASH",
+            "lines": [{
+                "product_name": "公克臨時估價",
+                "net_weight": "3.7500",
+                "weight_unit_code": "GRAM",
+                "labor_fee": "300",
+            }],
+        })
+        assert gram_sale.status_code == 201, gram_sale.text
+        assert gram_sale.json()["subtotal"] == "12300.00"
+        assert gram_sale.json()["lines"][0]["sell_gold_price_unit_code"] == "TWD_PER_QIAN"
+
+        gram_trade_in_sale = client.post(f"/companies/{company_id}/sales", json={
+            "site_id": str(site_id),
+            "sale_no": "SO-API-GRAM-TRADE-001",
+            "payment_method": "CASH",
+            "lines": [{
+                "product_name": "公克舊金折抵估價",
+                "net_weight": "3.7500",
+                "weight_unit_code": "GRAM",
+                "labor_fee": "300",
+                "old_gold_weight": "1.2500",
+                "trade_in_source": "LOCAL",
+            }],
+        })
+        assert gram_trade_in_sale.status_code == 201, gram_trade_in_sale.text
+        assert gram_trade_in_sale.json()["subtotal"] == "8300.00"
+        assert gram_trade_in_sale.json()["lines"][0]["adjusted_old_gold_weight"] == "1.2500"
+        assert gram_trade_in_sale.json()["lines"][0]["weight_unit_code"] == "GRAM"
 
         history = client.get(
             f"/companies/{company_id}/sales",
@@ -299,10 +383,24 @@ def test_sale_api_prices_snapshots_and_deducts_inventory_atomically():
         assert movements[0].movement_type == "SALE"
         check_session.close()
 
+        # If the first completion response was lost, retrying the exact
+        # request returns the committed sale instead of looking like failure.
         duplicate_completion = client.post(
             f"/companies/{company_id}/sales/{sale['id']}/complete"
         )
-        assert duplicate_completion.status_code == 422
+        assert duplicate_completion.status_code == 200, duplicate_completion.text
+        assert duplicate_completion.json()["id"] == completed.json()["id"]
+        assert duplicate_completion.json()["status"] == "COMPLETED"
+        assert duplicate_completion.json()["completed_at"] == completed.json()["completed_at"]
+
+        duplicate_check = TestSession()
+        assert duplicate_check.query(InventoryMovement).filter_by(
+            reference_type="SALE_LINE"
+        ).count() == 1
+        assert get_stock_balance(
+            duplicate_check, product_id=product_id, location_id=location_id
+        ) == Decimal("0")
+        duplicate_check.close()
 
         # Closing the Taipei business day must block both new drafts and
         # completion of drafts created before the close.

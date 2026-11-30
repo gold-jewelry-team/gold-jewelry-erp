@@ -26,6 +26,8 @@ class BankReconciliationSnapshot(Base):
     statement_closing_balance: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     statement_net_movement: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     ledger_net_movement: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
+    ledger_opening_balance: Mapped[Decimal | None] = mapped_column(Numeric(18,2), nullable=True)
+    ledger_closing_balance: Mapped[Decimal | None] = mapped_column(Numeric(18,2), nullable=True)
     balance_difference: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     net_difference: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     statement_line_count: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -38,3 +40,15 @@ class BankReconciliationSnapshot(Base):
     reconciled_by_name: Mapped[str] = mapped_column(String(120), nullable=False)
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    @property
+    def opening_balance_difference(self) -> Decimal | None:
+        if self.ledger_opening_balance is None:
+            return None
+        return self.statement_opening_balance - self.ledger_opening_balance
+
+    @property
+    def closing_balance_difference(self) -> Decimal | None:
+        if self.ledger_closing_balance is None:
+            return None
+        return self.statement_closing_balance - self.ledger_closing_balance

@@ -104,6 +104,9 @@ def test_return_uses_original_sale_snapshots_after_product_master_is_edited():
         assert return_line["product_name_snapshot"] == "原始黃金戒指"
         assert return_line["net_weight"] == "1.1250"
         assert return_line["source_location_id"] == str(location_id)
+        assert return_line["weight_unit_code"] == "QIAN"
+        assert Decimal(return_line["settlement_reversal_amount"]) == -Decimal(line["final_amount"])
+        assert Decimal(returned.json()["settlement_reversal_amount"]) == -Decimal(line["final_amount"])
 
         check = TestSession()
         movement = check.query(InventoryMovement).filter_by(reference_type="SALE_RETURN_LINE").one()

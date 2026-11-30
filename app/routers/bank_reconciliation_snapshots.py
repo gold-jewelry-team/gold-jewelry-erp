@@ -37,6 +37,10 @@ class SnapshotRead(BaseModel):
     statement_closing_balance:Decimal
     statement_net_movement:Decimal
     ledger_net_movement:Decimal
+    ledger_opening_balance:Decimal|None
+    ledger_closing_balance:Decimal|None
+    opening_balance_difference:Decimal|None
+    closing_balance_difference:Decimal|None
     balance_difference:Decimal
     net_difference:Decimal
     statement_line_count:int

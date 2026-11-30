@@ -41,6 +41,7 @@ def create_purchase(session: Session, *, company_id: UUID, site_id: UUID, suppli
     if any(p.company_id != company_id or not p.is_active for p in products.values()):
         raise ValueError("採購商品未啟用或不屬於指定公司。")
 
+
     purchase = Purchase(
         company_id=company_id, site_id=site_id, supplier_id=supplier_id,
         purchase_no=purchase_no, order_date=order_date, expected_date=expected_date,
@@ -98,6 +99,7 @@ def update_purchase(
     if any(not p.is_active and product_id not in existing_product_ids for product_id, p in products.items()):
         raise ValueError("不可新增停用中的商品至採購草稿。")
 
+
     purchase.site_id = site_id
     purchase.supplier_id = supplier_id
     purchase.purchase_no = purchase_no
@@ -118,6 +120,11 @@ def submit_purchase(session: Session, *, purchase_id: UUID) -> Purchase:
     purchase = session.execute(select(Purchase).where(Purchase.id == purchase_id).with_for_update()).scalar_one_or_none()
     if purchase is None:
         raise ValueError("找不到採購單。")
+    # A retry may arrive after the original submit committed but its HTTP
+    # response was lost. Receiving can also advance the status before that
+    # retry arrives; all post-submit states therefore confirm the same action.
+    if purchase.status in {"ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"}:
+        return purchase
     if purchase.status != "DRAFT":
         raise ValueError("只有草稿採購單可以送出。")
     if not session.scalar(select(PurchaseLine.id).where(PurchaseLine.purchase_id == purchase_id).limit(1)):
@@ -131,6 +138,10 @@ def cancel_purchase(session: Session, *, purchase_id: UUID) -> Purchase:
     purchase = session.execute(select(Purchase).where(Purchase.id == purchase_id).with_for_update()).scalar_one_or_none()
     if purchase is None:
         raise ValueError("找不到採購單。")
+    # Cancellation is a terminal state transition. Treat an exact retry
+    # after a lost response as success without changing any related records.
+    if purchase.status == "CANCELLED":
+        return purchase
     if purchase.status not in {"DRAFT", "ORDERED"}:
         raise ValueError("只有草稿或尚未收貨的採購單可以取消。")
     linked_bill_id = session.scalar(

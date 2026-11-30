@@ -45,6 +45,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install Chromium for access-control browser tests
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Run access-control UI browser tests
+        run: pytest -q tests/test_access_control_ui_browser.py
       - name: Check inline browser JavaScript syntax
         run: |
           python - <<'PY'
@@ -86,6 +92,8 @@ jobs:
         run: node --test tests/responsive_gold_price_summary_runtime.test.js
       - name: Run category panel bulk status runtime tests
         run: node --test tests/category_panel_bulk_status_runtime.test.js
+      - name: Run settings navigation runtime tests
+        run: node --test tests/settings_navigation_runtime.test.js
       - name: Run mobile scroll target offset runtime tests
         run: node --test tests/mobile_scroll_target_offset_runtime.test.js
       - name: Run back-to-top reduced motion runtime tests
@@ -100,6 +108,10 @@ jobs:
         run: node --test tests/quick_nav_empty_search_runtime.test.js
       - name: Run scanner startup fallback runtime tests
         run: node --test tests/scanner_startup_fallback_runtime.test.js
+      - name: Run Dutch rabbit stocktake feedback runtime tests
+        run: node --test tests/stocktake_bunny_feedback_runtime.test.js
+      - name: Run saved-operation Dutch rabbit feedback runtime tests
+        run: node --test tests/operation_bunny_feedback_runtime.test.js
       - name: Run label dialog close runtime tests
         run: node --test tests/label_dialog_close_runtime.test.js
       - name: Run sticker print formatting runtime tests
@@ -110,10 +122,20 @@ jobs:
         run: node --test tests/product_stock_weight_unit_runtime.test.js
       - name: Run movement and purchase weight unit runtime tests
         run: node --test tests/product_stock_weight_unit_runtime.test.js
+      - name: Run workspace status and unit localization runtime tests
+        run: node --test tests/workspace_status_localization_runtime.test.js
+      - name: Run shared blue-green visual theme tests
+        run: pytest -q tests/test_shared_visual_theme.py
       - name: Run operating expense retry runtime tests
         run: node --test tests/operating_expense_retry_runtime.test.js
       - name: Run cash drawer retry runtime tests
         run: node --test tests/cash_drawer_retry_runtime.test.js
+      - name: Run cash drawer operator memory runtime tests
+        run: node --test tests/cash_drawer_operator_memory_runtime.test.js
+      - name: Run daily closing confirmation runtime tests
+        run: node --test tests/daily_closing_confirmation_runtime.test.js
+      - name: Run daily closing adjustments runtime tests
+        run: node --test tests/daily_closing_adjustments_runtime.test.js
       - name: Run sale and return payment retry runtime tests
         run: node --test tests/payment_retry_runtime.test.js
       - name: Run supplier payment retry runtime tests
@@ -149,7 +171,7 @@ jobs:
       - name: Run sale draft edit runtime tests
         run: node --test tests/sale_draft_edit_runtime.test.js
       - name: Run tests
-        run: pytest -q
+        run: pytest -q --ignore=tests/test_access_control_ui_browser.py --ignore=tests/test_access_control_ui_e2e.py
       - name: Upgrade PostgreSQL schema to head
         run: alembic upgrade head
         env:
@@ -157,7 +179,7 @@ jobs:
       - name: Run inventory idempotency concurrency tests on PostgreSQL
         env:
           DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/gold_jewelry_erp
-        run: pytest -q tests/test_postgres_inventory_idempotency.py tests/test_postgres_inventory_operation_recovery.py
+        run: pytest -q tests/test_postgres_inventory_idempotency.py tests/test_postgres_inventory_operation_recovery.py tests/test_postgres_sale_return_refund_concurrency.py
       - name: Run bank reconciliation scope tests on PostgreSQL
         env:
           DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/gold_jewelry_erp
@@ -187,6 +209,12 @@ jobs:
               "bank_statement_imports",
               "bank_statement_lines",
               "bank_reconciliation_snapshots",
+              "daily_closing_adjustments",
+              "permissions",
+              "company_roles",
+              "company_role_permissions",
+              "company_membership_roles",
+              "record_actors",
           }
           missing = sorted(required_tables - tables)
           assert not missing, f"Missing PostgreSQL tables: {missing}"
@@ -230,6 +258,8 @@ jobs:
               ("bank_statement_lines", "fk_bank_statement_lines_matched_tx_scope"),
               ("bank_reconciliation_snapshots", "fk_bank_reconciliation_account_company"),
               ("bank_reconciliation_snapshots", "fk_bank_reconciliation_import_scope"),
+              ("daily_closing_adjustments", "fk_daily_closing_adjustments_closing_company_site"),
+              ("daily_closing_adjustments", "fk_daily_closing_adjustments_reversal_same_scope"),
           }
           missing_scope_fks = []
           for table, expected_name in expected_scope_fks:
@@ -239,6 +269,15 @@ jobs:
               if expected_name not in actual_names:
                   missing_scope_fks.append(f"{table}.{expected_name}")
           assert not missing_scope_fks, f"Missing ownership-scope foreign keys: {missing_scope_fks}"
+
+          closing_unique_constraints = {
+              item.get("name")
+              for item in inspector.get_unique_constraints("daily_closings")
+          }
+          assert "uq_daily_closings_id_company_site" in closing_unique_constraints, (
+              f"Missing company/site scoped daily closing unique key: {closing_unique_constraints}"
+          )
+
 
           bank_tx_columns = {
               column.get("name")
@@ -268,9 +307,91 @@ jobs:
               for index in cash_drawer_indexes
           ), "Missing cash drawer idempotency unique index"
 
+          supplier_reversal_columns = {
+              column.get("name")
+              for column in inspector.get_columns("supplier_payment_reversals")
+          }
+          assert "payment_method" in supplier_reversal_columns, (
+              "Missing supplier_payment_reversals.payment_method column"
+          )
+          supplier_reversal_checks = {
+              item.get("name")
+              for item in inspector.get_check_constraints("supplier_payment_reversals")
+          }
+          assert "ck_supplier_payment_reversals_payment_method" in supplier_reversal_checks, (
+              "Missing supplier payment reversal method check constraint"
+          )
+
+          adjustment_columns = {
+              column.get("name")
+              for column in inspector.get_columns("daily_closing_adjustments")
+          }
+          assert {
+              "closing_id", "target_metric", "payment_method", "delta_amount", "reverses_adjustment_id",
+              "effective_at", "reason", "status", "created_by_actor_type",
+              "created_by_user_id", "created_by_admin_username",
+              "reviewed_by_actor_type", "reviewed_by_user_id",
+              "reviewed_by_admin_username", "reviewed_at", "review_note",
+          }.issubset(adjustment_columns), (
+              f"Missing daily closing adjustment audit columns: {adjustment_columns}"
+          )
+          adjustment_checks = {
+              item.get("name")
+              for item in inspector.get_check_constraints("daily_closing_adjustments")
+          }
+          assert {
+              "ck_daily_closing_adjustments_target_metric",
+              "ck_daily_closing_adjustments_payment_method",
+              "ck_daily_closing_adjustments_drawer_cash_only",
+              "ck_daily_closing_adjustments_nonzero_delta",
+              "ck_daily_closing_adjustments_not_self_reversing",
+              "ck_daily_closing_adjustments_status",
+              "ck_daily_closing_adjustments_creator_identity",
+              "ck_daily_closing_adjustments_review_identity",
+          }.issubset(adjustment_checks), (
+              f"Missing daily closing adjustment check constraints: {adjustment_checks}"
+          )
+
+          adjustment_unique_constraints = {
+              item.get("name")
+              for item in inspector.get_unique_constraints("daily_closing_adjustments")
+          }
+          assert {
+              "uq_daily_closing_adjustments_id_company_site_closing",
+              "uq_daily_closing_adjustments_closing_idempotency",
+          }.issubset(adjustment_unique_constraints), (
+              f"Missing daily closing adjustment unique constraints: {adjustment_unique_constraints}"
+          )
+          adjustment_indexes = {
+              item.get("name"): item
+              for item in inspector.get_indexes("daily_closing_adjustments")
+          }
+          reversal_index = adjustment_indexes.get(
+              "uq_daily_closing_adjustments_active_reversal_target"
+          )
+          assert reversal_index is not None and reversal_index.get("unique"), (
+              f"Missing active reversal unique index: {adjustment_indexes}"
+          )
+
           print("PostgreSQL schema verification passed.")
           engine.dispose()
           PY
+      - name: Verify Migration 0035 backfills existing companies and memberships
+        run: |
+          alembic downgrade 0034_user_identity_memberships
+          python scripts/verify_migration_0035_seed.py seed
+          alembic upgrade head
+          python scripts/verify_migration_0035_seed.py verify
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/gold_jewelry_erp
+      - name: Verify Migration 0039 backfills supplier reversal methods
+        run: |
+          alembic downgrade 0038_bank_recon_book_balance
+          python scripts/verify_supplier_reversal_method_migration.py seed
+          alembic upgrade head
+          python scripts/verify_supplier_reversal_method_migration.py verify
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/gold_jewelry_erp
       - name: Verify full downgrade
         run: alembic downgrade base
         env:
@@ -291,3 +412,13 @@ jobs:
           test "$current_id" = "$head_id"
         env:
           DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/gold_jewelry_erp
+      - name: Run authenticated admin browser end-to-end test
+        run: pytest -q tests/test_access_control_ui_e2e.py
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/gold_jewelry_erp
+          ENVIRONMENT: production
+          ADMIN_USERNAME: ci-owner
+          ADMIN_PASSWORD: ci-browser-test-password-123456
+          SESSION_SECRET_KEY: ci-browser-test-secret-key-0123456789abcdef
+          SESSION_COOKIE_SECURE: "false"
+          GOOGLE_OAUTH_ENABLED: "false"

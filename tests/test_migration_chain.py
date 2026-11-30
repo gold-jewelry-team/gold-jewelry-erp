@@ -2,11 +2,18 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
-def test_alembic_history_is_a_single_linear_chain_through_user_identity_memberships():
+def test_alembic_history_is_a_single_linear_chain_through_post_close_payment_entries():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0034_user_identity_memberships"]
+    assert script.get_heads() == ["0041_post_close_payment_entries"]
 
     expected = [
+        "0041_post_close_payment_entries",
+        "0040_daily_close_adjustments",
+        "0039_sup_reversal_method",
+        "0038_bank_recon_book_balance",
+        "0037_customer_order_sale_link",
+        "0036_supplier_payment_reversals",
+        "0035_company_role_permissions",
         "0034_user_identity_memberships",
         "0033_inventory_op_requests",
         "0032_bank_operation_idempotency",

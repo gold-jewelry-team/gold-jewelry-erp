@@ -77,6 +77,20 @@ def test_gold_price_api_create_history_and_effective_lookup():
         )
         assert site_price.status_code == 201
 
+        unsupported_unit = client.post(
+            f"/companies/{company_id}/gold-prices",
+            json={
+                "site_id": str(site_id),
+                "price_type": "SELL",
+                "price_value": "350",
+                "currency_code": "TWD",
+                "unit_code": "OUNCE",
+                "effective_at": "2026-11-19T13:00:00Z",
+                "source": "MANUAL",
+            },
+        )
+        assert unsupported_unit.status_code == 422
+
         combined_history = client.get(
             f"/companies/{company_id}/gold-prices",
             params={"price_type": "SELL", "site_id": str(site_id)},

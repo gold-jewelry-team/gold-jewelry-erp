@@ -20,6 +20,7 @@ class PaymentRead(BaseModel):
     site_id: UUID
     sale_id: UUID | None
     sale_return_id: UUID | None
+    post_close_entry_id: UUID | None
     direction: str
     payment_method: str
     amount: Decimal

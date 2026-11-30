@@ -49,6 +49,27 @@ def create_reconciliation_snapshot(session: Session, *, company_id: UUID, bank_a
         for line in lines if line.status!="DUPLICATE"),Decimal("0.00"))
     start=datetime.combine(period_start,time.min,tzinfo=TAIPEI).astimezone(ZoneInfo("UTC"))
     end=datetime.combine(period_end+timedelta(days=1),time.min,tzinfo=TAIPEI).astimezone(ZoneInfo("UTC"))
+    opening_effective_at=account.opening_balance_at
+    if opening_effective_at.tzinfo is None:
+        opening_effective_at=opening_effective_at.replace(tzinfo=ZoneInfo("UTC"))
+    else:
+        opening_effective_at=opening_effective_at.astimezone(ZoneInfo("UTC"))
+    if opening_effective_at>start:
+        raise ValueError(
+            "銀行帳戶期初餘額日期晚於對帳期間開始日，無法還原帳面期初餘額；"
+            "請選擇較晚的對帳期間或先修正帳戶期初設定。"
+        )
+    prior_ledger_rows=list(session.scalars(select(BankTransaction).where(
+        BankTransaction.company_id==company_id,
+        BankTransaction.bank_account_id==bank_account_id,
+        BankTransaction.occurred_at>=opening_effective_at,
+        BankTransaction.occurred_at<start
+    )).all())
+    prior_ledger_net=sum(
+        (tx.amount if tx.direction=="IN" else -tx.amount for tx in prior_ledger_rows),
+        Decimal("0.00"),
+    )
+    ledger_opening=account.opening_balance+prior_ledger_net
     ledger_rows=list(session.scalars(select(BankTransaction).where(
         BankTransaction.company_id==company_id,
         BankTransaction.bank_account_id==bank_account_id,
@@ -56,6 +77,9 @@ def create_reconciliation_snapshot(session: Session, *, company_id: UUID, bank_a
         BankTransaction.occurred_at<end
     ).with_for_update()).all())
     ledger_net=sum((tx.amount if tx.direction=="IN" else -tx.amount for tx in ledger_rows),Decimal("0.00"))
+    ledger_closing=ledger_opening+ledger_net
+    opening_balance_difference=opening-ledger_opening
+    closing_balance_difference=closing-ledger_closing
     matched_ids={line.matched_bank_transaction_id for line in lines
         if line.status=="MATCHED" and line.matched_bank_transaction_id is not None}
     unmatched_ledger=sum(1 for tx in ledger_rows if tx.id not in matched_ids)
@@ -69,12 +93,14 @@ def create_reconciliation_snapshot(session: Session, *, company_id: UUID, bank_a
     status="RECONCILED" if (
         unmatched_count==0 and duplicate_count==0 and ignored_count==0
         and unmatched_ledger==0 and difference==0 and balance_difference==0
+        and opening_balance_difference==0 and closing_balance_difference==0
     ) else "NEEDS_REVIEW"
     snapshot=BankReconciliationSnapshot(
         company_id=company_id,bank_account_id=bank_account_id,import_id=import_id,
         period_start=period_start,period_end=period_end,
         statement_opening_balance=opening,statement_closing_balance=closing,
         statement_net_movement=statement_net,ledger_net_movement=ledger_net,
+        ledger_opening_balance=ledger_opening,ledger_closing_balance=ledger_closing,
         balance_difference=balance_difference,net_difference=difference,statement_line_count=len(lines),
         matched_line_count=matched_count,unmatched_line_count=unmatched_count,
         duplicate_line_count=duplicate_count,ignored_line_count=ignored_count,

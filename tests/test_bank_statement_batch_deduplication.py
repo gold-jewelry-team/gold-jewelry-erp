@@ -56,7 +56,7 @@ def _setup():
     return engine, db, company, account, transaction
 
 
-def test_import_marks_repeated_rows_in_same_csv_as_duplicate_and_matches_once():
+def test_import_preserves_repeated_rows_in_same_csv_and_matches_only_once():
     engine, db, company, account, transaction = _setup()
     csv_content = (
         "transaction_date,description,amount,direction,reference_no\n"
@@ -79,28 +79,33 @@ def test_import_marks_repeated_rows_in_same_csv_as_duplicate_and_matches_once():
     ).all())
     assert len(lines) == 2
     matched = [line for line in lines if line.status == "MATCHED"]
+    unmatched = [line for line in lines if line.status == "UNMATCHED"]
     duplicates = [line for line in lines if line.status == "DUPLICATE"]
     assert len(matched) == 1
-    assert len(duplicates) == 1
+    assert len(unmatched) == 1
+    assert duplicates == []
     assert matched[0].matched_bank_transaction_id == transaction.id
-    assert duplicates[0].duplicate_of_line_id == matched[0].id
+    assert all(line.duplicate_of_line_id is None for line in lines)
 
-    # A later import must also handle multiple historical rows with this fingerprint.
+    # A later import must mark both prior occurrences as duplicates, not collapse
+    # the two canonical rows into one fingerprint slot.
     next_batch = import_bank_statement_csv(
         db,
         company_id=company.id,
         bank_account_id=account.id,
-        csv_content=csv_content.splitlines()[0] + "\n" + csv_content.splitlines()[1] + "\n",
+        csv_content=csv_content,
         source_file_name="later-import.csv",
         imported_by_name="測試人員",
     )
     db.commit()
-    later_line = db.scalar(
+    later_lines = list(db.scalars(
         select(BankStatementLine).where(BankStatementLine.import_id == next_batch.id)
-    )
-    assert later_line is not None
-    assert later_line.status == "DUPLICATE"
-    assert later_line.duplicate_of_line_id is not None
+    ).all())
+    assert len(later_lines) == 2
+    assert all(line.status == "DUPLICATE" for line in later_lines)
+    assert {
+        line.duplicate_of_line_id for line in later_lines
+    } == {line.id for line in lines}
     engine.dispose()
 
 
@@ -167,7 +172,6 @@ def test_new_duplicates_always_reference_original_root_even_when_history_is_chai
     csv_content = (
         "transaction_date,description,amount,direction,reference_no\n"
         "2026-11-19,歷史利息,5.00,IN,ROOT-001\n"
-        "2026-11-19,歷史利息,5.00,IN,ROOT-001\n"
     )
     imported = import_bank_statement_csv(
         db,
@@ -182,9 +186,9 @@ def test_new_duplicates_always_reference_original_root_even_when_history_is_chai
     imported_lines = list(db.scalars(
         select(BankStatementLine).where(BankStatementLine.import_id == imported.id)
     ).all())
-    assert len(imported_lines) == 2
-    assert all(line.status == "DUPLICATE" for line in imported_lines)
-    assert all(line.duplicate_of_line_id == root.id for line in imported_lines)
+    assert len(imported_lines) == 1
+    assert imported_lines[0].status == "DUPLICATE"
+    assert imported_lines[0].duplicate_of_line_id == root.id
     engine.dispose()
 
 

@@ -10,7 +10,7 @@ class GoldPriceCreate(BaseModel):
     price_type: str = Field(pattern="^(BUY|SELL)$")
     price_value: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
     currency_code: str = Field(default="TWD", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
-    unit_code: str = Field(min_length=1, max_length=20)
+    unit_code: str = Field(pattern="^(QIAN|GRAM|TAEL|TWD_PER_QIAN|TWD_PER_GRAM|TWD_PER_TAEL)$")
     effective_at: datetime
     source: str = Field(default="MANUAL", pattern="^(MANUAL|IMPORT|SYSTEM)$")
     note: str | None = Field(default=None, max_length=500)

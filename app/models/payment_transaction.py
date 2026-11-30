@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Uuid, func, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Uuid, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -15,6 +15,7 @@ class PaymentTransaction(Base):
         CheckConstraint("direction IN ('IN', 'OUT')", name="ck_payment_transactions_direction"),
         CheckConstraint("payment_method IN ('CASH', 'CARD', 'TRANSFER', 'OTHER')", name="ck_payment_transactions_method"),
         CheckConstraint("amount > 0", name="ck_payment_transactions_amount_positive"),
+        UniqueConstraint("post_close_entry_id", name="uq_payment_transactions_post_close_entry"),
         CheckConstraint(
             "(sale_id IS NOT NULL AND sale_return_id IS NULL AND customer_order_id IS NULL) OR "
             "(sale_id IS NULL AND sale_return_id IS NOT NULL AND customer_order_id IS NULL) OR "
@@ -39,7 +40,9 @@ class PaymentTransaction(Base):
     sale_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("sales.id", ondelete="RESTRICT"), nullable=True)
     sale_return_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("sale_returns.id", ondelete="RESTRICT"), nullable=True)
     customer_order_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("customer_orders.id", ondelete="RESTRICT"), nullable=True)
+    post_close_entry_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("post_close_payment_entries.id", ondelete="RESTRICT"), nullable=True)
     customer_order: Mapped["CustomerOrder | None"] = relationship(back_populates="payments")
+    sale_return: Mapped["SaleReturn | None"] = relationship(back_populates="payments")
     direction: Mapped[str] = mapped_column(String(3), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(12), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)

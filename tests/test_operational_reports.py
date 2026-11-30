@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -18,7 +19,7 @@ from app.models.sale import Sale
 from app.models.sale_return import SaleReturn
 from app.models.site import Site
 from app.models.supplier import Supplier
-from app.models.supplier_payable import SupplierPayment
+from app.models.supplier_payable import SupplierPayment, SupplierPaymentReversal
 from app.routers import operational_reports
 
 
@@ -147,12 +148,13 @@ def _operational_report_context():
         ),
     ])
 
+    supplier_payment = SupplierPayment(
+        company_id=company.id, site_id=site.id, supplier_id=supplier.id,
+        payment_no="RPT-SUP-PAY", payment_method="CASH",
+        total_amount=Decimal("40.00"), currency_code="TWD", paid_at=inside,
+    )
     db.add_all([
-        SupplierPayment(
-            company_id=company.id, site_id=site.id, supplier_id=supplier.id,
-            payment_no="RPT-SUP-PAY", payment_method="CASH",
-            total_amount=Decimal("40.00"), currency_code="TWD", paid_at=inside,
-        ),
+        supplier_payment,
         OperatingExpense(
             company_id=company.id, site_id=site.id, expense_no="RPT-EXP",
             expense_date=date(2026, 11, 19), category_code="SUPPLIES",
@@ -168,6 +170,19 @@ def _operational_report_context():
             created_at=inside,
         ),
     ])
+    db.flush()
+    db.add(SupplierPaymentReversal(
+        company_id=company.id,
+        site_id=site.id,
+        supplier_id=supplier.id,
+        payment_id=supplier_payment.id,
+        reversal_no="RPT-SUP-REV",
+        total_amount=Decimal("15.00"),
+        payment_method="TRANSFER",
+        currency_code="TWD",
+        reversed_at=inside,
+        reason="報表測試：退回部分供應商付款",
+    ))
     db.commit()
     ids = (company.id, site.id)
     db.close()
@@ -215,12 +230,12 @@ def test_operational_period_report_keeps_sales_obligations_receipts_and_outflows
 
         assert twd["supplier_payment_count"] == 1
         assert twd["supplier_paid_amount"] == "40.00"
+        assert twd["supplier_payment_reversed_amount"] == "15.00"
         assert twd["paid_expense_count"] == 1
         assert twd["expenses_paid_amount"] == "20.00"
-        assert twd["net_operating_cash_flow"] == "270.00"
+        assert twd["net_operating_cash_flow"] == "285.00"
 
-        # The physical cash change includes only CASH tender, cash paid
-        # expenses/supplier payments and drawer transfers.
+        # The supplier refund was returned by bank transfer, not in physical cash.
         assert twd["cash_drawer_out_amount"] == "10.00"
         assert twd["expected_cash_change"] == "180.00"
         cash_method = next(
@@ -230,8 +245,24 @@ def test_operational_period_report_keeps_sales_obligations_receipts_and_outflows
         assert cash_method["customer_collected_amount"] == "300.00"
         assert cash_method["customer_refunded_amount"] == "50.00"
         assert cash_method["supplier_paid_amount"] == "40.00"
+        assert cash_method["supplier_payment_reversed_amount"] == "0.00"
         assert cash_method["expenses_paid_amount"] == "20.00"
         assert cash_method["net_operating_cash_flow"] == "190.00"
+        transfer_method = next(
+            row for row in twd["payment_methods"]
+            if row["payment_method"] == "TRANSFER"
+        )
+        assert transfer_method["customer_collected_amount"] == "80.00"
+        assert transfer_method["supplier_payment_reversed_amount"] == "15.00"
+        assert transfer_method["net_operating_cash_flow"] == "95.00"
+
+        twd_day = next(
+            row for row in result["daily"]
+            if row["currency_code"] == "TWD"
+        )
+        assert twd_day["supplier_payment_reversed_amount"] == "15.00"
+        assert twd_day["net_operating_cash_flow"] == "285.00"
+        assert twd_day["expected_cash_change"] == "180.00"
 
         usd = next(row for row in result["totals_by_currency"] if row["currency_code"] == "USD")
         assert usd["gross_sales_amount"] == "10.00"
@@ -280,3 +311,18 @@ def test_operational_period_report_validates_date_range_and_company_site_scope()
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+def test_operational_reports_workspace_localizes_expected_and_actual_cash_drawer_labels():
+    html_path = Path(__file__).resolve().parents[1] / "app" / "static" / "reports.html"
+    html = html_path.read_text(encoding="utf-8")
+    assert 'BANK_DEPOSIT:"存入銀行"' in html
+    assert 'BANK_WITHDRAWAL:"銀行提款"' in html
+    assert 'FLOAT_INCREASE:"增加備用金"' in html
+    assert 'FLOAT_DECREASE:"減少備用金"' in html
+    assert 'OTHER_IN:"其他現金收入"' in html
+    assert 'OTHER_OUT:"其他現金支出"' in html
+    assert 'IN:"流入現金櫃"' in html
+    assert 'OUT:"流出現金櫃"' in html
+    assert 'expectedDrawerMovementName(r.expected_drawer_movement_type,r.expected_drawer_direction)' in html
+    assert 'actualDrawerMovementName(r.actual_drawer_movement)' in html
+    assert 'r.actual_drawer_movement.movement_type+" / "+r.actual_drawer_movement.direction' not in html

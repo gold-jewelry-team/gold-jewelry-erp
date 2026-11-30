@@ -10,6 +10,11 @@ from app.models.company import Company
 from app.models.gold_price import GoldPrice
 from app.models.site import Site
 
+SUPPORTED_GOLD_PRICE_UNIT_CODES = frozenset({
+    "QIAN", "GRAM", "TAEL",
+    "TWD_PER_QIAN", "TWD_PER_GRAM", "TWD_PER_TAEL",
+})
+
 
 def create_gold_price(
     session: Session,
@@ -40,8 +45,8 @@ def create_gold_price(
         raise ValueError("金價類型必須是 BUY 或 SELL。")
     if price_value <= 0:
         raise ValueError("金價必須大於 0。")
-    if not unit_code or len(unit_code) > 20:
-        raise ValueError("計價單位不可空白，且長度不可超過 20 字元。")
+    if unit_code not in SUPPORTED_GOLD_PRICE_UNIT_CODES:
+        raise ValueError("金價計價單位只支援每錢、每公克或每兩。")
     if len(currency_code) != 3:
         raise ValueError("幣別必須使用三碼代碼，例如 TWD。")
     if source not in ("MANUAL", "IMPORT", "SYSTEM"):
