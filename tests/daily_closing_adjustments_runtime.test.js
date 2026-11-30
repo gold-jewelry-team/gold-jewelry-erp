@@ -60,8 +60,8 @@ test("the workspace includes all supported closing metrics and signed adjustment
 
  
 test("adjusted reference totals use exact integer cents instead of floating point", () => {
-  assert.match(renderer, /BigInt\(match\[2\]\)\s*\*\s*100n/);
-  assert.match(renderer, /\(absolute%100n\)/);
+  assert.match(html, /BigInt\(match\[2\]\)\s*\*\s*100n/);
+  assert.match(html, /\(absolute%100n\)/);
   assert.match(renderer, /groups\.set\(key,\(groups\.get\(key\)\|\|0n\)\+/);
 });
 
