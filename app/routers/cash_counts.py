@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.models.cash_count import DailyCashCount
-from app.services.cash_counts import create_cash_count, review_cash_count
+from app.services.cash_counts import create_cash_count, review_cash_count, cash_count_read_data
 
 router = APIRouter(prefix="/companies/{company_id}/sites/{site_id}/daily-closings/{closing_id}/cash-count", tags=["daily cash count"])
 def get_db():
@@ -37,6 +37,9 @@ class CashCountRead(BaseModel):
     expected_cash_amount: Decimal
     counted_cash_amount: Decimal
     cash_variance: Decimal
+    post_close_cash_delta: Decimal
+    adjusted_expected_cash_amount: Decimal
+    adjusted_cash_variance: Decimal
     counted_by_name: str
     counted_at: datetime
     count_note: str | None
@@ -48,7 +51,7 @@ class CashCountRead(BaseModel):
 def post_cash_count(company_id: UUID,site_id: UUID,closing_id: UUID,payload: CashCountCreate,db: Session=Depends(get_db)):
     try:
         row=create_cash_count(db,company_id=company_id,site_id=site_id,closing_id=closing_id,**payload.model_dump())
-        db.commit(); db.refresh(row); return row
+        db.commit(); db.refresh(row); return cash_count_read_data(db, row)
     except ValueError as exc:
         db.rollback(); raise HTTPException(status_code=422,detail=str(exc)) from exc
 
@@ -56,13 +59,13 @@ def post_cash_count(company_id: UUID,site_id: UUID,closing_id: UUID,payload: Cas
 def get_cash_count(company_id: UUID,site_id: UUID,closing_id: UUID,db: Session=Depends(get_db)):
     row=db.scalar(select(DailyCashCount).where(DailyCashCount.company_id==company_id,DailyCashCount.site_id==site_id,DailyCashCount.closing_id==closing_id))
     if row is None: raise HTTPException(status_code=404,detail="找不到現金盤點紀錄。")
-    return row
+    return cash_count_read_data(db, row)
 
 @router.post("/{cash_count_id}/review",response_model=CashCountRead)
 def post_cash_count_review(company_id: UUID,site_id: UUID,closing_id: UUID,cash_count_id: UUID,payload: CashCountReview,db: Session=Depends(get_db)):
     try:
         row=review_cash_count(db,company_id=company_id,site_id=site_id,cash_count_id=cash_count_id,**payload.model_dump())
         if row.closing_id != closing_id: raise ValueError("現金盤點紀錄不屬於指定每日結帳。")
-        db.commit(); db.refresh(row); return row
+        db.commit(); db.refresh(row); return cash_count_read_data(db, row)
     except ValueError as exc:
         db.rollback(); raise HTTPException(status_code=422,detail=str(exc)) from exc
