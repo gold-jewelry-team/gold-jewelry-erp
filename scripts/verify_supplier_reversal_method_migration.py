@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 import os
+import sys
 from datetime import datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
+
+# Executing a file under scripts/ sets sys.path[0] to scripts/, not the repo root.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.models.company import Company
 from app.models.site import Site
