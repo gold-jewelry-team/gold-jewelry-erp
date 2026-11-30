@@ -11,7 +11,7 @@ from app.models.post_close_payment_entry import PostClosePaymentEntry
 
 
 def _approved_post_close_cash_delta(
-    session: Session, *, closing_id: UUID, created_after: datetime | None = None,
+    session: Session, *, closing_id: UUID, reviewed_after: datetime | None = None,
 ) -> Decimal:
     statement = (
         select(
@@ -29,8 +29,8 @@ def _approved_post_close_cash_delta(
         )
         .group_by(PaymentTransaction.direction)
     )
-    if created_after is not None:
-        statement = statement.where(PaymentTransaction.created_at > created_after)
+    if reviewed_after is not None:
+        statement = statement.where(PostClosePaymentEntry.reviewed_at > reviewed_after)
     rows = session.execute(statement).all()
     return sum(
         (
@@ -44,7 +44,7 @@ def _approved_post_close_cash_delta(
 def cash_count_reference_values(session: Session, row: DailyCashCount) -> dict:
     """Return an overlay for approved post-close cash entries without rewriting a count."""
     delta = _approved_post_close_cash_delta(
-        session, closing_id=row.closing_id, created_after=row.counted_at,
+        session, closing_id=row.closing_id, reviewed_after=row.counted_at,
     )
     adjusted_expected = row.expected_cash_amount + delta
     return {
@@ -102,11 +102,13 @@ def create_cash_count(session: Session, *, company_id: UUID, site_id: UUID, clos
             "請先核對現金櫃異動及付款紀錄，再進行盤點。"
         )
     variance = counted_cash_amount - expected
+    counted_at = datetime.now(timezone.utc)
     row = DailyCashCount(
         company_id=company_id, site_id=site_id, closing_id=closing_id,
         currency_code="TWD", opening_cash_float=opening_cash_float,
         expected_cash_amount=expected, counted_cash_amount=counted_cash_amount,
-        cash_variance=variance, counted_by_name=name, count_note=count_note
+        cash_variance=variance, counted_by_name=name, counted_at=counted_at,
+        count_note=count_note
     )
     session.add(row)
     session.flush()
