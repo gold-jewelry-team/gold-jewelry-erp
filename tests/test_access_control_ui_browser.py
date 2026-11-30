@@ -1713,7 +1713,7 @@ def test_employee_purchasing_workbench_creates_submits_and_retries_receipt_exact
 
 def test_employee_purchasing_workbench_hides_create_and_receive_without_grants(static_server):
     cases = [
-        ("purchases.create", True, False),
+        ("purchases.create", False, True),
         ("inventory.create", True, False),
     ]
     for missing_permission, expect_create, expect_receive in cases:
