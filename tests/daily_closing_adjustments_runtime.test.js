@@ -22,7 +22,7 @@ test("post-close correction form explains immutability and independent approval"
   assert.match(html, /原結帳快照永遠保留不變/);
   assert.match(html, /由另一位登入者覆核/);
   assert.match(html, /只有「已核准」項目會列入調整後參考金額/);
-  assert.match(html, /不會偽造實際收付款、變動銀行餘額或改動庫存/);
+  assert.match(html, /不會補登真實收付款、增加可退款餘額、改變現金盤點預期金額、建立銀行流水或改動庫存/);
 });
 
 test("approved entries alone contribute to the adjustment reference totals", () => {
