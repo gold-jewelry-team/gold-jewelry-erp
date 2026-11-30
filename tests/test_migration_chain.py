@@ -4,9 +4,10 @@ from alembic.script import ScriptDirectory
 
 def test_alembic_history_is_a_single_linear_chain_through_customer_order_sale_link():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0037_customer_order_sale_link"]
+    assert script.get_heads() == ["0038_bank_reconciliation_book_balances"]
 
     expected = [
+        "0038_bank_reconciliation_book_balances",
         "0037_customer_order_sale_link",
         "0036_supplier_payment_reversals",
         "0035_company_role_permissions",
