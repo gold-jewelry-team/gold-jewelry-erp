@@ -135,3 +135,18 @@ def test_daily_closing_adjustments_enforce_single_active_scoped_reversal():
     assert "ck_daily_closing_adjustments_not_self_reversing" in {
         constraint.name for constraint in table.constraints
     }
+
+
+
+def test_daily_closing_adjustment_history_route_requires_only_daily_closing_view():
+    from app.core.company_access import additional_permissions_for_request
+
+    company_id = "11111111-1111-4111-8111-111111111111"
+    site_id = "22222222-2222-4222-8222-222222222222"
+    path = (
+        f"/companies/{company_id}/sites/{site_id}/daily-closings/"
+        "adjustment-history"
+    )
+
+    assert permission_for_request(path, "GET") == "daily_closing.view"
+    assert additional_permissions_for_request(path, "GET") == []
