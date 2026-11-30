@@ -131,6 +131,36 @@ def test_sale_api_prices_snapshots_and_deducts_inventory_atomically():
         assert line["sell_gold_price_unit_code"] == "TWD_PER_QIAN"
         assert line["pricing_rule_version"] == "legacy-v1"
 
+        # Editing an existing draft must not reinterpret its saved QIAN weight
+        # after the product master unit is changed to GRAM.
+        with TestSession() as db:
+            changed_product = db.get(Product, product_id)
+            changed_product.weight_unit_code = "GRAM"
+            db.commit()
+        stale_draft_edit = client.patch(
+            f"/companies/{company_id}/sales/{sale['id']}",
+            json={
+                "site_id": str(site_id),
+                "sale_no": "SO-API-001",
+                "payment_method": "CASH",
+                "lines": [{
+                    "product_id": str(product_id),
+                    "source_location_id": str(location_id),
+                    "net_weight": "1.0000",
+                    "weight_unit_code": "GRAM",
+                }],
+            },
+        )
+        assert stale_draft_edit.status_code == 422, stale_draft_edit.text
+        assert "商品重量單位已由 錢 變更為 公克" in stale_draft_edit.json()["detail"]
+        with TestSession() as db:
+            unchanged = db.get(Sale, sale["id"])
+            assert unchanged.subtotal == Decimal("12300.00")
+            assert unchanged.lines[0].weight_unit_code == "QIAN"
+            changed_product = db.get(Product, product_id)
+            changed_product.weight_unit_code = "QIAN"
+            db.commit()
+
         # Historical prices quoted per qian must price gram-denominated
         # temporary estimates at the equivalent rate, including trade-in.
         gram_sale = client.post(f"/companies/{company_id}/sales", json={
