@@ -2,6 +2,7 @@ from sqlalchemy import UniqueConstraint
 
 from app.db.base import Base
 from app import models  # noqa: F401
+from app.core.company_access import permission_for_request
 from app.models.access_control import (
     CompanyMembershipRole,
     CompanyRole,
@@ -75,3 +76,18 @@ def test_daily_closing_adjustments_table_has_immutable_review_audit_fields():
     assert table.c.closing_id.foreign_keys
     assert table.c.created_by_user_id.foreign_keys
     assert table.c.reviewed_by_user_id.foreign_keys
+
+
+
+def test_daily_closing_adjustment_endpoints_use_create_and_update_permissions():
+    company_id = "11111111-1111-4111-8111-111111111111"
+    site_id = "22222222-2222-4222-8222-222222222222"
+    closing_id = "33333333-3333-4333-8333-333333333333"
+    base = f"/companies/{company_id}/sites/{site_id}/daily-closings/{closing_id}"
+
+    assert permission_for_request(base + "/adjustments", "GET") == "daily_closing.view"
+    assert permission_for_request(base + "/adjustments", "POST") == "daily_closing.create"
+    assert permission_for_request(
+        base + "/adjustments/44444444-4444-4444-8444-444444444444/review",
+        "POST",
+    ) == "daily_closing.update"
