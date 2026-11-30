@@ -2,7 +2,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 import json
 
 import pytest
@@ -113,6 +113,8 @@ def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent
     committed = {"payment": None, "payment_payload": None, "reversal": None, "reversal_payload": None}
     payment_attempts = []
     reversal_attempts = []
+    bill_list_limits = []
+    payment_list_limits = []
 
     def current_payment():
         saved = committed["payment"]
@@ -185,6 +187,7 @@ def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent
         elif path == f"/companies/{COMPANY_ID}/purchases" and method == "GET":
             json_response(route, [])
         elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and method == "GET":
+            bill_list_limits.append(parse_qs(urlparse(request.url).query).get("limit", [None])[0])
             if committed["payment"] is None:
                 json_response(route, [base_bill()])
             elif committed["reversal"] is None:
@@ -194,6 +197,7 @@ def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent
         elif path == f"/companies/{COMPANY_ID}/supplier-payables/aging" and method == "GET":
             json_response(route, {"as_of_date": "2026-11-30", "rows": []})
         elif path == f"/companies/{COMPANY_ID}/supplier-payables/payments" and method == "GET":
+            payment_list_limits.append(parse_qs(urlparse(request.url).query).get("limit", [None])[0])
             payment = current_payment()
             json_response(route, [payment] if payment else [])
         elif path == f"/companies/{COMPANY_ID}/supplier-payables/payments" and method == "POST":
@@ -305,6 +309,8 @@ def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent
         assert reversal_attempts[1] == reversal_attempts[0]
         assert committed["payment"]["payment_no"] == payment_attempts[0]["payment_no"]
         assert committed["reversal"]["reversal_no"] == reversal_attempts[0]["reversal_no"]
+        assert bill_list_limits and set(bill_list_limits) == {"500"}
+        assert payment_list_limits and set(payment_list_limits) == {"500"}
         assert not page_errors, page_errors
 
         browser.close()
