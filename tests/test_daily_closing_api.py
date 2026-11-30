@@ -11,7 +11,7 @@ from app import models  # noqa: F401
 from app.db.base import Base
 from app.main import app
 from app.models.company import Company
-from app.models.daily_closing import DailyClosing
+from app.models.daily_closing import DailyClosing, DailyClosingPaymentSummary
 from app.models.payment_transaction import PaymentTransaction
 from app.models.cash_drawer_movement import CashDrawerMovement
 from app.models.supplier import Supplier
@@ -23,6 +23,7 @@ from app.models.payment_transaction import PaymentTransaction
 from app.models.cash_drawer_movement import CashDrawerMovement
 from app.models.site import Site
 from app.routers import daily_closing, cash_counts
+from app.services.cash_counts import create_cash_count
 from app.services.daily_closing import assert_business_day_open, create_daily_closing
 
 
@@ -584,4 +585,168 @@ def test_closed_day_rejects_supplier_bill_payment_without_partial_records():
         db.close()
     finally:
         app.dependency_overrides.clear()
+        engine.dispose()
+
+
+
+def test_cross_day_installments_and_later_transfer_refund_are_snapshotted_on_actual_event_dates():
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    session = Session()
+    try:
+        company = Company(code="CROSS-DAY", name="跨日收付款測試銀樓")
+        session.add(company)
+        session.flush()
+        site = Site(company_id=company.id, code="MAIN", name="總店")
+        session.add(site)
+        session.flush()
+
+        # The sale is completed on day 1. Its two cash installments are
+        # collected on day 1 and day 2; the return is created on day 2,
+        # while the actual refund is paid by bank transfer on day 3.
+        sale = Sale(
+            company_id=company.id,
+            site_id=site.id,
+            sale_no="CROSS-DAY-SALE-001",
+            status="COMPLETED",
+            payment_method="CASH",
+            currency_code="TWD",
+            subtotal=Decimal("500.00"),
+            card_fee=Decimal("0.00"),
+            final_amount=Decimal("500.00"),
+            completed_at=datetime(2026, 11, 19, 2, 0, tzinfo=timezone.utc),
+        )
+        session.add(sale)
+        session.flush()
+
+        returned = SaleReturn(
+            company_id=company.id,
+            site_id=site.id,
+            sale_id=sale.id,
+            return_no="CROSS-DAY-RETURN-001",
+            settlement_reversal_amount=Decimal("-100.00"),
+            currency_code="TWD",
+            created_at=datetime(2026, 11, 20, 2, 0, tzinfo=timezone.utc),
+        )
+        session.add(returned)
+        session.flush()
+
+        session.add_all([
+            PaymentTransaction(
+                company_id=company.id,
+                site_id=site.id,
+                sale_id=sale.id,
+                direction="IN",
+                payment_method="CASH",
+                amount=Decimal("200.00"),
+                currency_code="TWD",
+                paid_at=datetime(2026, 11, 19, 3, 0, tzinfo=timezone.utc),
+                note="第一天現金收款",
+            ),
+            PaymentTransaction(
+                company_id=company.id,
+                site_id=site.id,
+                sale_id=sale.id,
+                direction="IN",
+                payment_method="CASH",
+                amount=Decimal("300.00"),
+                currency_code="TWD",
+                paid_at=datetime(2026, 11, 20, 3, 0, tzinfo=timezone.utc),
+                note="第二天現金收款",
+            ),
+            PaymentTransaction(
+                company_id=company.id,
+                site_id=site.id,
+                sale_return_id=returned.id,
+                direction="OUT",
+                payment_method="TRANSFER",
+                amount=Decimal("100.00"),
+                currency_code="TWD",
+                paid_at=datetime(2026, 11, 21, 3, 0, tzinfo=timezone.utc),
+                note="第三天銀行轉帳退款",
+            ),
+        ])
+        session.flush()
+
+        day1 = create_daily_closing(
+            session, company_id=company.id, site_id=site.id,
+            business_date=date(2026, 11, 19),
+        )
+        day2 = create_daily_closing(
+            session, company_id=company.id, site_id=site.id,
+            business_date=date(2026, 11, 20),
+        )
+        day3 = create_daily_closing(
+            session, company_id=company.id, site_id=site.id,
+            business_date=date(2026, 11, 21),
+        )
+
+        assert day1.sales_count == 1
+        assert day1.returns_count == 0
+        assert day1.gross_sales_amount == Decimal("500.00")
+        assert day1.return_reversal_amount == Decimal("0.00")
+        assert day1.collected_amount == Decimal("200.00")
+        assert day1.refunded_amount == Decimal("0.00")
+
+        assert day2.sales_count == 0
+        assert day2.returns_count == 1
+        assert day2.gross_sales_amount == Decimal("0.00")
+        assert day2.return_reversal_amount == Decimal("-100.00")
+        assert day2.collected_amount == Decimal("300.00")
+        assert day2.refunded_amount == Decimal("0.00")
+
+        assert day3.sales_count == 0
+        assert day3.returns_count == 0
+        assert day3.gross_sales_amount == Decimal("0.00")
+        assert day3.return_reversal_amount == Decimal("0.00")
+        assert day3.collected_amount == Decimal("0.00")
+        assert day3.refunded_amount == Decimal("100.00")
+
+        summaries = {
+            closing_id: {
+                item.payment_method: item
+                for item in session.scalars(
+                    select(DailyClosingPaymentSummary).where(
+                        DailyClosingPaymentSummary.closing_id == closing_id
+                    )
+                ).all()
+            }
+            for closing_id in (day1.id, day2.id, day3.id)
+        }
+        assert summaries[day1.id]["CASH"].collected_amount == Decimal("200.00")
+        assert summaries[day2.id]["CASH"].collected_amount == Decimal("300.00")
+        assert summaries[day2.id]["CASH"].return_reversal_amount == Decimal("-100.00")
+        assert summaries[day3.id]["TRANSFER"].refunded_amount == Decimal("100.00")
+        assert "CASH" not in summaries[day3.id]
+
+        # A non-cash transfer refund must not reduce physical drawer cash.
+        first_count = create_cash_count(
+            session, company_id=company.id, site_id=site.id, closing_id=day1.id,
+            opening_cash_float=Decimal("500.00"),
+            counted_cash_amount=Decimal("700.00"), counted_by_name="盤點甲",
+        )
+        second_count = create_cash_count(
+            session, company_id=company.id, site_id=site.id, closing_id=day2.id,
+            opening_cash_float=Decimal("500.00"),
+            counted_cash_amount=Decimal("800.00"), counted_by_name="盤點乙",
+        )
+        third_count = create_cash_count(
+            session, company_id=company.id, site_id=site.id, closing_id=day3.id,
+            opening_cash_float=Decimal("500.00"),
+            counted_cash_amount=Decimal("500.00"), counted_by_name="盤點丙",
+        )
+        assert first_count.expected_cash_amount == Decimal("700.00")
+        assert second_count.expected_cash_amount == Decimal("800.00")
+        assert third_count.expected_cash_amount == Decimal("500.00")
+        assert third_count.cash_variance == Decimal("0.00")
+        session.commit()
+    finally:
+        session.close()
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
         engine.dispose()
