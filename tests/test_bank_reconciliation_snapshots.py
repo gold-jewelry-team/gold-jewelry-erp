@@ -119,3 +119,57 @@ def test_ignored_offsetting_statement_lines_never_mark_snapshot_reconciled():
     assert row.ignored_line_count == 2
     assert row.status == "NEEDS_REVIEW"
     engine.dispose()
+
+
+
+def test_snapshot_requires_statement_opening_and_closing_to_match_book_balances():
+    engine, db, company, account, batch = setup_db()
+    row = create_reconciliation_snapshot(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        import_id=batch.id,
+        period_start=date(2026, 11, 19),
+        period_end=date(2026, 11, 19),
+        statement_opening_balance=Decimal("2000.00"),
+        statement_closing_balance=Decimal("2500.00"),
+        reconciled_by_name="覆核人",
+    )
+    db.commit()
+
+    # The statement's own arithmetic and the ledger's period movement both
+    # reconcile, but its opening and closing balances are each overstated.
+    assert row.statement_net_movement == Decimal("500.00")
+    assert row.ledger_net_movement == Decimal("500.00")
+    assert row.net_difference == Decimal("0.00")
+    assert row.balance_difference == Decimal("0.00")
+    assert row.ledger_opening_balance == Decimal("1000.00")
+    assert row.ledger_closing_balance == Decimal("1500.00")
+    assert row.opening_balance_difference == Decimal("1000.00")
+    assert row.closing_balance_difference == Decimal("1000.00")
+    assert row.status == "NEEDS_REVIEW"
+    engine.dispose()
+
+
+def test_snapshot_rejects_period_before_account_book_opening_timestamp():
+    engine, db, company, account, batch = setup_db()
+    account.opening_balance_at = datetime(2026, 11, 20, tzinfo=timezone.utc)
+    db.commit()
+
+    try:
+        create_reconciliation_snapshot(
+            db,
+            company_id=company.id,
+            bank_account_id=account.id,
+            import_id=batch.id,
+            period_start=date(2026, 11, 19),
+            period_end=date(2026, 11, 19),
+            statement_opening_balance=Decimal("1000.00"),
+            statement_closing_balance=Decimal("1500.00"),
+            reconciled_by_name="覆核人",
+        )
+    except ValueError as exc:
+        assert "期初餘額日期晚於對帳期間開始日" in str(exc)
+    else:
+        raise AssertionError("Expected a period before the book opening timestamp to be rejected")
+    engine.dispose()
