@@ -16,6 +16,7 @@ class DailyClosingAdjustmentCreate(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
     reference_no: str | None = Field(default=None, max_length=100)
     idempotency_key: UUID | None = None
+    reverses_adjustment_id: UUID | None = None
 
 
 class DailyClosingAdjustmentReview(BaseModel):
