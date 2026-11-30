@@ -178,7 +178,7 @@ def _operational_report_context():
         payment_id=supplier_payment.id,
         reversal_no="RPT-SUP-REV",
         total_amount=Decimal("15.00"),
-        payment_method=supplier_payment.payment_method,
+        payment_method="TRANSFER",
         currency_code="TWD",
         reversed_at=inside,
         reason="報表測試：退回部分供應商付款",
@@ -235,9 +235,9 @@ def test_operational_period_report_keeps_sales_obligations_receipts_and_outflows
         assert twd["expenses_paid_amount"] == "20.00"
         assert twd["net_operating_cash_flow"] == "285.00"
 
-        # Physical cash includes cash supplier-payment reversals as an inflow.
+        # The supplier refund was returned by bank transfer, not in physical cash.
         assert twd["cash_drawer_out_amount"] == "10.00"
-        assert twd["expected_cash_change"] == "195.00"
+        assert twd["expected_cash_change"] == "180.00"
         cash_method = next(
             row for row in twd["payment_methods"]
             if row["payment_method"] == "CASH"
@@ -245,9 +245,16 @@ def test_operational_period_report_keeps_sales_obligations_receipts_and_outflows
         assert cash_method["customer_collected_amount"] == "300.00"
         assert cash_method["customer_refunded_amount"] == "50.00"
         assert cash_method["supplier_paid_amount"] == "40.00"
-        assert cash_method["supplier_payment_reversed_amount"] == "15.00"
+        assert cash_method["supplier_payment_reversed_amount"] == "0.00"
         assert cash_method["expenses_paid_amount"] == "20.00"
-        assert cash_method["net_operating_cash_flow"] == "205.00"
+        assert cash_method["net_operating_cash_flow"] == "190.00"
+        transfer_method = next(
+            row for row in twd["payment_methods"]
+            if row["payment_method"] == "TRANSFER"
+        )
+        assert transfer_method["customer_order_collected_amount"] == "80.00"
+        assert transfer_method["supplier_payment_reversed_amount"] == "15.00"
+        assert transfer_method["net_operating_cash_flow"] == "95.00"
 
         twd_day = next(
             row for row in result["daily"]
@@ -255,7 +262,7 @@ def test_operational_period_report_keeps_sales_obligations_receipts_and_outflows
         )
         assert twd_day["supplier_payment_reversed_amount"] == "15.00"
         assert twd_day["net_operating_cash_flow"] == "285.00"
-        assert twd_day["expected_cash_change"] == "195.00"
+        assert twd_day["expected_cash_change"] == "180.00"
 
         usd = next(row for row in result["totals_by_currency"] if row["currency_code"] == "USD")
         assert usd["gross_sales_amount"] == "10.00"
