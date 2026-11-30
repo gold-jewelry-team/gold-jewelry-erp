@@ -746,18 +746,23 @@
       $("recordPaymentButton").disabled=true;
       let paymentSaved=false;
       try{
-        await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(currentSale.id)+"/payments",{
+        const recorded=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(currentSale.id)+"/payments",{
           method:"POST",body:JSON.stringify({...payload,idempotency_key:idempotencyKey})
         });
         paymentSaved=true;
         clearPaymentIdempotencyKey(currentSale.id,idempotencyKey);
+        if(recorded&&recorded.id&&!payments.some(item=>item.id===recorded.id)){
+          payments.push(recorded);
+          renderPayments();
+        }
         $("paymentReference").value="";
         $("paymentNote").value="";
         $("confirmActualPayment").checked=false;
+        $("recordPaymentButton").disabled=true;
         try{
           await loadPayments();
         }catch(refreshError){
-          setPaymentStatus("收付款已收到伺服器成功回應，但流水明細暫時無法更新。請重新整理查詢，不要再送出相同款項。","warning");
+          setPaymentStatus("收付款已收到伺服器成功回應，並已用回傳流水更新本頁；查詢同步暫時失敗。請重新整理核對，不要重複登記。","warning");
         }
       }catch(error){
         if(error.status===422)clearPaymentIdempotencyKey(currentSale.id,idempotencyKey);
