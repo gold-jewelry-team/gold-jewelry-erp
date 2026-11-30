@@ -215,7 +215,7 @@ def test_supplier_payment_reversal_number_replay_conflict_is_rejected():
         first = client.post(f"{base}/payments/{payment['id']}/reverse", json=payload)
         conflict = client.post(
             f"{base}/payments/{payment['id']}/reverse",
-            json={**payload, "reason": "不同原因"},
+            json={**payload, "payment_method": "CASH"},
         )
         assert first.status_code == 201, first.text
         assert conflict.status_code == 409, conflict.text
@@ -227,20 +227,22 @@ def test_supplier_payment_reversal_number_replay_conflict_is_rejected():
         engine.dispose()
 
 
-def test_supplier_payment_reversal_can_be_linked_as_incoming_bank_transfer():
+def test_cash_supplier_payment_refund_by_bank_transfer_is_linked_and_kept_out_of_cash_count():
     engine, _Session, (company_id, site_id, supplier_id) = _context()
     try:
         client = TestClient(app)
-        base, _bill, payment = _bill_and_payment(client, company_id, site_id, supplier_id)
+        base, _bill, payment = _bill_and_payment(client, company_id, site_id, supplier_id, payment_method="CASH")
         reversal = client.post(f"{base}/payments/{payment['id']}/reverse", json={
             "reversal_no": "SPR-BANK-001",
-            "reason": "銀行退匯",
+            "payment_method": "TRANSFER",
+            "reason": "供應商改以銀行轉帳退回現金付款",
             "allocations": [{
                 "payment_allocation_id": payment["allocations"][0]["id"],
                 "amount": "1000.00",
             }],
         })
         assert reversal.status_code == 201, reversal.text
+        assert reversal.json()["payment_method"] == "TRANSFER"
 
         account = client.post(f"/companies/{company_id}/bank-accounts", json={
             "bank_name": "測試銀行",
@@ -273,6 +275,33 @@ def test_supplier_payment_reversal_can_be_linked_as_incoming_bank_transfer():
             "IN",
             "SUPPLIER_PAYMENT_REVERSAL",
         )
+
+        business_date = datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Taipei")).date()
+        closing = client.post(
+            f"/companies/{company_id}/sites/{site_id}/daily-closings",
+            json={"business_date": business_date.isoformat()},
+        )
+        assert closing.status_code == 201, closing.text
+        assert closing.json()["supplier_paid_amount"] == "1000.00"
+        assert closing.json()["supplier_payment_reversed_amount"] == "1000.00"
+        summaries = {item["payment_method"]: item for item in closing.json()["payment_summaries"]}
+        assert summaries["CASH"]["supplier_paid_amount"] == "1000.00"
+        assert summaries["CASH"]["supplier_payment_reversed_amount"] == "0.00"
+        assert summaries["TRANSFER"]["supplier_payment_reversed_amount"] == "1000.00"
+        assert closing.json()["net_cash_flow"] == "0.00"
+
+        count_url = (
+            f"/companies/{company_id}/sites/{site_id}"
+            f"/daily-closings/{closing.json()['id']}/cash-count"
+        )
+        cash_count = client.post(count_url, json={
+            "opening_cash_float": "1000.00",
+            "counted_cash_amount": "0.00",
+            "counted_by_name": "店主",
+        })
+        assert cash_count.status_code == 201, cash_count.text
+        assert cash_count.json()["expected_cash_amount"] == "0.00"
+        assert cash_count.json()["cash_variance"] == "0.00"
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
