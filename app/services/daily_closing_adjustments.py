@@ -26,7 +26,7 @@ ADJUSTMENT_METRICS = {
     "cash_drawer_in_amount",
     "cash_drawer_out_amount",
 }
-NONNEGATIVE_METRICS = ADJUSTMENT_METRICS - {"return_reversal_amount"}
+NONNEGATIVE_METRICS = ADJUSTMENT_METRICS - {"return_reversal_amount", "gross_sales_amount"}
 ACTUAL_PAYMENT_METRICS = {
     "collected_amount", "refunded_amount", "supplier_paid_amount",
     "supplier_payment_reversed_amount", "expenses_paid_amount",
