@@ -313,3 +313,57 @@ def test_nonnegative_metric_adjustment_cannot_exceed_original_amount():
             assert session.query(DailyClosingAdjustment).count() == 0
     finally:
         engine.dispose()
+
+
+
+def test_approvals_serialize_and_recheck_combined_pending_negative_adjustments():
+    engine, Session, ids = _context()
+    try:
+        adjustment_ids = []
+        for reference in ("BANK-OVER-ADJ-1", "BANK-OVER-ADJ-2"):
+            payload = _payload(
+                ids["closing_id"],
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                delta_amount=Decimal("-70.00"),
+                reference_no=reference,
+                idempotency_key=uuid4(),
+            )
+            with Session() as session, bind_actor(_bind_admin("owner-a")):
+                row, created = create_daily_closing_adjustment(session, **payload)
+                session.commit()
+                assert created is True
+                adjustment_ids.append(row.id)
+
+        with Session() as session, bind_actor(_bind_admin("owner-b")):
+            first = review_daily_closing_adjustment(
+                session,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                closing_id=ids["closing_id"],
+                adjustment_id=adjustment_ids[0],
+                decision="APPROVE",
+                review_note="第一筆已核對，核准。",
+            )
+            session.commit()
+            assert first.status == "APPROVED"
+
+        with Session() as session, bind_actor(_bind_admin("owner-c")):
+            with pytest.raises(ValueError, match="低於零"):
+                review_daily_closing_adjustment(
+                    session,
+                    company_id=ids["company_id"],
+                    site_id=ids["site_id"],
+                    closing_id=ids["closing_id"],
+                    adjustment_id=adjustment_ids[1],
+                    decision="APPROVE",
+                    review_note="第二筆與第一筆累計超過可調整餘額。",
+                )
+            session.rollback()
+
+        with Session() as session:
+            second = session.get(DailyClosingAdjustment, adjustment_ids[1])
+            assert second.status == "PENDING"
+            assert session.query(DailyClosingAdjustment).count() == 2
+    finally:
+        engine.dispose()
