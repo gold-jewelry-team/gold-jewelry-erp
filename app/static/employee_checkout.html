@@ -186,7 +186,6 @@
         </div>
         <div class="actions">
           <button id="completeButton" class="gold" type="button" disabled>確認成交並扣除庫存</button>
-          <button id="backToSelection" class="secondary" type="button">返回修改草稿</button>
         </div>
       </section>
 
@@ -507,6 +506,11 @@
     }
     function renderDraft(sale){
       currentSale=sale;
+      try{
+        const recoveryKey="gold-erp-employee-active-sale:"+companyId;
+        if(sale.status==="COMPLETED")sessionStorage.setItem(recoveryKey,sale.id);
+        else sessionStorage.setItem(recoveryKey,sale.id);
+      }catch(_error){}
       $("draftSaleNo").textContent="銷售單號："+sale.sale_no;
       $("draftTotal").textContent=money(sale.final_amount);
       $("draftSubtotal").textContent=money(sale.subtotal);
@@ -563,6 +567,7 @@
         });
         if(sale.status!=="COMPLETED")throw new Error("伺服器尚未確認銷售完成，請重新查詢銷售單。");
         currentSale=sale;
+        try{sessionStorage.setItem("gold-erp-employee-active-sale:"+companyId,sale.id);}catch(_error){}
         $("completedSaleNo").textContent="銷售單號："+sale.sale_no;
         $("confirmStock").checked=false;
         renderDraft(sale);
@@ -634,6 +639,7 @@
         list.append(card);
       });
       if(remaining<=0){
+        try{sessionStorage.removeItem("gold-erp-employee-active-sale:"+companyId);}catch(_error){}
         setPaymentStatus("此銷售單應收／應付金額已全數登記。若實際退款或收款有後續更正，請走已結帳補登與覆核流程。");
       }else{
         setPaymentStatus("請先完成實際收款／付款，再按確認登記。可分多次、使用不同方式逐筆登記；登記金額不可超過剩餘餘額。");
@@ -649,9 +655,13 @@
       event.preventDefault();
       if(!currentSale||currentSale.status!=="COMPLETED"||!$("confirmActualPayment").checked)return;
       const amount=Number($("actualPaymentAmount").value);
+      const rawAmount=$("actualPaymentAmount").value.trim();
+      if(!/^\d+(\.\d{1,2})?$/.test(rawAmount)){
+        setPaymentStatus("金額最多輸入到小數點後 2 位，請檢查後再送出。","warning");return;
+      }
       const payload={
         payment_method:$("actualPaymentMethod").value,
-        amount:Number.isFinite(amount)?amount.toFixed(2):"",
+        amount:rawAmount,
         reference_no:$("paymentReference").value.trim()||null,
         note:$("paymentNote").value.trim()||null
       };
@@ -680,12 +690,13 @@
         setPaymentStatus((error.message||"收付款登記結果尚未確認。")+
           " 若連線中斷，請先用原本相同內容重試或重新整理查詢流水；不要改金額另送一筆。","error");
       }finally{
-        $("recordPaymentButton").disabled=false;
-        renderPayments();
+        $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||
+          Number($("actualPaymentAmount").value)<=0;
       }
     }
     function resetForNewSale(){
       currentSale=null;payments=[];cart=[];products=[];
+      try{sessionStorage.removeItem("gold-erp-employee-active-sale:"+companyId);}catch(_error){}
       $("saleNo").value=generateSaleNo();
       $("saleNote").value="";
       $("productSearch").value="";
@@ -702,6 +713,33 @@
       showPane("selection");
       setStatus("可開始下一筆銷售。請重新核對據點及商品。");
     }
+    async function recoverActiveSale(){
+      let saleId="";
+      try{saleId=sessionStorage.getItem("gold-erp-employee-active-sale:"+companyId)||"";}catch(_error){}
+      if(!saleId)return;
+      try{
+        const sale=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(saleId));
+        if(sale.status==="DRAFT"){
+          renderDraft(sale);
+          $("confirmStock").checked=false;
+          $("completeButton").disabled=true;
+          setStatus("已恢復尚未完成的銷售草稿。請重新核對金額後再確認成交。","warning");
+          return;
+        }
+        if(sale.status==="COMPLETED"){
+          currentSale=sale;
+          $("completedSaleNo").textContent="銷售單號："+sale.sale_no;
+          await loadPayments();
+          showPane("payment");
+          setStatus("已恢復這筆已完成銷售，請核對實際收付款紀錄。");
+          return;
+        }
+        sessionStorage.removeItem("gold-erp-employee-active-sale:"+companyId);
+      }catch(error){
+        setStatus("無法自動恢復上一筆銷售。請先到銷售紀錄核對單號，勿重複建立交易。","warning");
+      }
+    }
+
     async function loadWorkspace(){
       if(!companyId){
         setStatus("缺少公司識別資訊，請從員工工作區重新進入。","warning");
@@ -723,8 +761,12 @@
         $("workspace").hidden=false;
         $("saleNo").value=generateSaleNo();
         await loadSites();
-        if(!sites.length)setStatus("目前公司沒有啟用中的營業據點，請管理者先設定據點。","warning");
-        else setStatus("已確認完整結帳權限。請先選擇據點；價格由伺服器計算，只有確認成交才會扣庫存。");
+        if(!sites.length){
+          setStatus("目前公司沒有啟用中的營業據點，請管理者先設定據點。","warning");
+        }else{
+          setStatus("已確認完整結帳權限。請先選擇據點；價格由伺服器計算，只有確認成交才會扣庫存。");
+          await recoverActiveSale();
+        }
       }catch(error){setStatus(error.message||"目前無法確認登入與公司權限。","error");}
     }
 
@@ -739,11 +781,6 @@
       $("completeButton").disabled=!currentSale||currentSale.status!=="DRAFT"||!$("confirmStock").checked;
     });
     $("completeButton").addEventListener("click",completeSale);
-    $("backToSelection").addEventListener("click",()=>{
-      if(currentSale?.status==="DRAFT"){
-        setStatus("目前銷售草稿已建立。為避免另建重複草稿，先保留原草稿；如需修改，請回管理者銷售工作區處理。","warning");
-      }
-    });
     $("paymentForm").addEventListener("submit",recordPayment);
     $("confirmActualPayment").addEventListener("change",()=>{
       $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||Number($("actualPaymentAmount").value)<=0;
