@@ -57,6 +57,12 @@ def _actor_identity(session: Session, *, company_id: UUID) -> tuple[str, UUID | 
     return "GOOGLE", user.id, None, name
 
 
+def _utc_datetime(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def _same_actor(
     left_type: str,
     left_user_id: UUID | None,
@@ -134,7 +140,7 @@ def create_daily_closing_adjustment(
                 and existing.target_metric == target_metric
                 and existing.payment_method == payment_method
                 and existing.delta_amount == delta_amount
-                and existing.effective_at == effective_utc
+                and _utc_datetime(existing.effective_at) == effective_utc
                 and existing.reference_no == normalized_reference
                 and existing.reason == normalized_reason
                 and _same_actor(
