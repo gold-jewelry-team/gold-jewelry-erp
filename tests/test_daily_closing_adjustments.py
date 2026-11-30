@@ -408,3 +408,123 @@ def test_negative_gross_sales_snapshot_can_be_corrected_without_forcing_it_to_ze
             assert row.status == "PENDING"
     finally:
         engine.dispose()
+
+
+def test_reversal_must_link_to_an_approved_adjustment_with_exact_opposite_delta():
+    engine, Session, ids = _context()
+    try:
+        original_payload = _payload(
+            ids["closing_id"],
+            company_id=ids["company_id"],
+            site_id=ids["site_id"],
+            delta_amount=Decimal("-25.00"),
+            reference_no="BANK-ORIGINAL-001",
+        )
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            original, _ = create_daily_closing_adjustment(session, **original_payload)
+            session.commit()
+            original_id = original.id
+
+        with Session() as session, bind_actor(_bind_admin("owner-b")):
+            original = review_daily_closing_adjustment(
+                session,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                closing_id=ids["closing_id"],
+                adjustment_id=original_id,
+                decision="APPROVE",
+                review_note="原更正已核對。",
+            )
+            session.commit()
+            assert original.status == "APPROVED"
+
+        reversal_payload = _payload(
+            ids["closing_id"],
+            company_id=ids["company_id"],
+            site_id=ids["site_id"],
+            delta_amount=Decimal("25.00"),
+            reference_no="REV-ORIGINAL-001",
+            reverses_adjustment_id=original_id,
+        )
+        with Session() as session, bind_actor(_bind_admin("owner-c")):
+            reversal, created = create_daily_closing_adjustment(session, **reversal_payload)
+            session.commit()
+            assert created is True
+            reversal_id = reversal.id
+            assert reversal.status == "PENDING"
+            assert reversal.reverses_adjustment_id == original_id
+
+        with Session() as session, bind_actor(_bind_admin("owner-d")):
+            with pytest.raises(ValueError, match="已有待覆核或已核准的反向紀錄"):
+                create_daily_closing_adjustment(
+                    session,
+                    **{
+                        **reversal_payload,
+                        "idempotency_key": uuid4(),
+                        "reference_no": "REV-DUPLICATE-001",
+                    },
+                )
+            session.rollback()
+
+            wrong_delta = {
+                **reversal_payload,
+                "delta_amount": Decimal("24.00"),
+                "idempotency_key": uuid4(),
+                "reference_no": "REV-WRONG-AMOUNT",
+            }
+            with pytest.raises(ValueError, match="完全相反"):
+                create_daily_closing_adjustment(session, **wrong_delta)
+            session.rollback()
+
+            wrong_method = {
+                **reversal_payload,
+                "payment_method": "CASH",
+                "idempotency_key": uuid4(),
+                "reference_no": "REV-WRONG-METHOD",
+            }
+            with pytest.raises(ValueError, match="相同欄位及付款分類"):
+                create_daily_closing_adjustment(session, **wrong_method)
+            session.rollback()
+
+        with Session() as session, bind_actor(_bind_admin("owner-d")):
+            approved_reversal = review_daily_closing_adjustment(
+                session,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                closing_id=ids["closing_id"],
+                adjustment_id=reversal_id,
+                decision="APPROVE",
+                review_note="反向差額與原更正相反，核准。",
+            )
+            session.commit()
+            assert approved_reversal.status == "APPROVED"
+            assert approved_reversal.reverses_adjustment_id == original_id
+
+        with Session() as session:
+            original = session.get(DailyClosingAdjustment, original_id)
+            reversal = session.get(DailyClosingAdjustment, reversal_id)
+            assert original.status == "APPROVED"
+            assert reversal.status == "APPROVED"
+            assert reversal.delta_amount == -original.delta_amount
+            assert session.query(DailyClosingAdjustment).count() == 2
+
+        # A reversal is also an auditable adjustment and can itself be
+        # reversed later, restoring the originally approved correction.
+        reverse_of_reversal_payload = _payload(
+            ids["closing_id"],
+            company_id=ids["company_id"],
+            site_id=ids["site_id"],
+            delta_amount=Decimal("-25.00"),
+            reference_no="REV-REVERSAL-001",
+            reverses_adjustment_id=reversal_id,
+        )
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            second_reversal, created = create_daily_closing_adjustment(
+                session, **reverse_of_reversal_payload
+            )
+            session.commit()
+            assert created is True
+            assert second_reversal.reverses_adjustment_id == reversal_id
+            assert second_reversal.delta_amount == Decimal("-25.00")
+    finally:
+        engine.dispose()
