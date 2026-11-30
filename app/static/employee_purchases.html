@@ -10,7 +10,7 @@
     :root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#202522;background:#f4f5f2;font-synthesis:none}
     *{box-sizing:border-box}
     body{margin:0;padding:0 0 env(safe-area-inset-bottom)}
-    header{background:#202522;color:#fff;padding:20px 16px 18px}
+    header{background:linear-gradient(135deg,#58775f,#42654f);color:#fff;padding:20px 16px 18px}
     .header-inner,main{width:min(100%,960px);margin:0 auto}
     .back{display:inline-flex;align-items:center;min-height:40px;color:#e2ebe3;text-decoration:none;font-size:13px;font-weight:700}
     header h1{font-size:22px;margin:10px 0 4px}
@@ -48,6 +48,46 @@
     .line-title{font-size:13px;font-weight:750;line-height:1.5;overflow-wrap:anywhere}
     .line-info{font-size:11px;color:#667269;line-height:1.6;margin-top:3px;overflow-wrap:anywhere}
     .empty{padding:22px 8px;text-align:center;color:#6b756e;font-size:13px;line-height:1.7}
+
+    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
+    .toolbar-copy{min-width:0;flex:1}
+    .primary{background:#6f9678;border-color:#6f9678;color:#fff}
+    .gold-button{background:#f7f0df;border-color:#dfd0a9;color:#735a29}
+    .danger-button{background:#fff2ef;border-color:#efcfc7;color:#9a4438}
+    .panel-inset{border:1px solid #dfe7dc;border-radius:13px;background:#fbfcf8;padding:12px;margin:12px 0}
+    .panel-inset h2{font-size:16px;margin:0 0 10px;color:#405c46}
+    .form-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+    .form-field{min-width:0}
+    .form-field label{display:block;font-size:12px;font-weight:750;color:#5e705f;margin:0 0 5px}
+    .form-field input,.form-field select,.form-field textarea{font-size:16px}
+    .form-field textarea{width:100%;min-height:72px;border:1px solid #cfd8cf;border-radius:10px;padding:9px 12px;font:inherit;background:#fff;color:#202522;resize:vertical}
+    .purchase-lines{display:grid;gap:9px;margin:10px 0}
+    .purchase-line{border:1px solid #e1e8df;border-radius:11px;background:#fff;padding:10px;min-width:0}
+    .purchase-line-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+    .purchase-line-head strong{font-size:13px;color:#4d624f}
+    .line-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .line-fields .wide{grid-column:1/-1}
+    .form-actions,.record-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .form-actions button,.record-actions button{flex:1;min-width:120px}
+    .permission-note{margin:8px 0;padding:9px 10px;background:#f8f3e6;border:1px solid #ece0c2;border-radius:10px;color:#755d2d;font-size:12px;line-height:1.6}
+    .receive-box{margin-top:9px;padding:10px;border:1px solid #dce6dc;border-radius:10px;background:#f8fbf7}
+    .receive-box strong{display:block;font-size:12px;color:#48604b;margin-bottom:6px}
+    .receive-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,.7fr);gap:8px;align-items:end}
+    .receive-fields button{grid-column:1/-1}
+    .receive-hint{font-size:11px;color:#7b6b48;margin-top:6px;line-height:1.55}
+    .check-line{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#536653;line-height:1.55;margin:10px 0}
+    .check-line input{width:18px;min-width:18px;min-height:18px;margin:1px 0 0}
+    .record-actions{padding-top:10px;border-top:1px solid #edf0ec}
+    .scope-hint{font-size:12px;color:#66746a;line-height:1.6}
+    @media(min-width:600px){
+      .form-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .form-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .line-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+      .line-fields .wide{grid-column:span 2}
+      .receive-fields{grid-template-columns:minmax(0,1fr) minmax(120px,.7fr) auto}
+      .receive-fields button{grid-column:auto}
+      .form-actions button,.record-actions button{flex:0 1 auto}
+    }
     [hidden]{display:none!important}
     @media(min-width:600px){
       header{padding-left:16px;padding-right:16px}
@@ -95,6 +135,34 @@
           <option value="CANCELLED">已取消</option>
         </select>
       </div>
+      <div class="toolbar">
+        <div class="toolbar-copy">
+          <div id="scopeHint" class="scope-hint">依照您被授予的資料範圍顯示採購紀錄。</div>
+          <div id="operationHint" class="muted">建立草稿、送出採購與實際驗收入庫會依個別權限開放。</div>
+        </div>
+        <button type="button" id="openCreateButton" class="primary" hidden>＋ 新增採購草稿</button>
+      </div>
+      <section class="panel-inset" id="purchaseFormPanel" hidden>
+        <div class="record-head">
+          <div><h2 id="purchaseFormTitle">新增採購草稿</h2><div class="muted">先儲存草稿，不會增加庫存；送單後才可進行到貨驗收。</div></div>
+          <button type="button" id="closePurchaseFormButton">收起</button>
+        </div>
+        <div id="purchaseFormNotice" class="notice" role="status" aria-live="polite" style="margin:10px 0">請填寫採購資料。</div>
+        <div class="form-grid two">
+          <div class="form-field"><label for="purchaseSite">收貨營業據點</label><select id="purchaseSite"><option value="">請選擇據點</option></select></div>
+          <div class="form-field"><label for="purchaseSupplier">供應商</label><select id="purchaseSupplier"><option value="">請選擇供應商</option></select></div>
+          <div class="form-field"><label for="purchaseNo">採購單號</label><input id="purchaseNo" maxlength="50" autocomplete="off"></div>
+          <div class="form-field"><label for="purchaseOrderDate">採購日期</label><input id="purchaseOrderDate" type="date"></div>
+          <div class="form-field"><label for="purchaseExpectedDate">預計到貨日期（選填）</label><input id="purchaseExpectedDate" type="date"></div>
+          <div class="form-field"><label for="purchaseCurrency">幣別</label><select id="purchaseCurrency"><option value="TWD">新臺幣 TWD</option><option value="USD">美元 USD</option><option value="JPY">日圓 JPY</option><option value="EUR">歐元 EUR</option></select></div>
+        </div>
+        <div class="record-head" style="margin-top:14px"><strong>商品明細</strong><button type="button" id="addPurchaseLineButton" class="gold-button">＋ 新增商品</button></div>
+        <div id="purchaseLines" class="purchase-lines"></div>
+        <div class="form-field"><label for="purchaseNote">採購備註（選填）</label><textarea id="purchaseNote" maxlength="500" placeholder="例如：供應商交期、包裝或特殊約定"></textarea></div>
+        <div class="permission-note" id="purchaseSubmitPermissionHint" hidden>草稿可以先儲存；送出採購單需要管理者另授予「採購－修改（全公司資料）」權限。</div>
+        <div class="check-line"><input id="confirmPurchaseSave" type="checkbox"><label for="confirmPurchaseSave">我已核對據點、供應商、商品、數量、重量與進貨成本，確認儲存這張採購草稿。</label></div>
+        <div class="form-actions"><button type="button" id="savePurchaseButton" class="primary">儲存採購草稿</button><button type="button" id="cancelPurchaseFormButton">取消</button></div>
+      </section>
       <div id="count" class="count">尚未載入資料</div>
       <div id="list" class="list" aria-live="polite"><div class="empty">正在載入採購紀錄…</div></div>
     </section>
