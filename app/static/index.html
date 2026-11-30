@@ -2743,6 +2743,7 @@ async function openCashCount(closing){
  $("closingAdjustmentMethod").disabled=false;
  $("closingAdjustmentReverseTarget").value="";
  $("closingAdjustmentCreateForm").reset();
+ updateClosingAdjustmentMethodOptions();
  $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
  $("closingAdjustmentStatus").textContent="";
  await loadCashCount();
@@ -4841,6 +4842,7 @@ $("closingAdjustmentCreateForm").addEventListener("submit",async event=>{
   $("closingAdjustmentMethod").disabled=false;
   $("closingAdjustmentReverseTarget").value="";
   $("closingAdjustmentCreateForm").reset();
+  updateClosingAdjustmentMethodOptions();
   $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
   message("closingAdjustmentStatus",row.status==="PENDING"?"更正已送出，等待另一位登入者覆核。":"更正紀錄已存在，未重複建立。");
   await loadClosingAdjustments();
