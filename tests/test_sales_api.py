@@ -76,10 +76,10 @@ def test_sale_api_prices_snapshots_and_deducts_inventory_atomically():
     session.add_all([
         GoldPrice(company_id=company.id, site_id=None, price_type="SELL",
                   price_value=Decimal("12000"), currency_code="TWD",
-                  unit_code="QIAN", effective_at=effective_at, source="MANUAL"),
+                  unit_code="TWD_PER_QIAN", effective_at=effective_at, source="MANUAL"),
         GoldPrice(company_id=company.id, site_id=None, price_type="BUY",
                   price_value=Decimal("11000"), currency_code="TWD",
-                  unit_code="QIAN", effective_at=effective_at, source="MANUAL"),
+                  unit_code="TWD_PER_QIAN", effective_at=effective_at, source="MANUAL"),
     ])
     create_inventory_movement(
         session,
@@ -128,6 +128,7 @@ def test_sale_api_prices_snapshots_and_deducts_inventory_atomically():
         line = sale["lines"][0]
         assert line["product_code_snapshot"] == "SALE-G-001"
         assert line["sell_gold_price_value"] == "12000.0000"
+        assert line["sell_gold_price_unit_code"] == "TWD_PER_QIAN"
         assert line["pricing_rule_version"] == "legacy-v1"
 
         history = client.get(
