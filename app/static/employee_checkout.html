@@ -787,7 +787,7 @@
         if(membership.status!=="ACTIVE"){setStatus("此公司成員資格尚未核准或已停用。","warning");return;}
         const missing=REQUIRED_ALL.filter(code=>!hasAllGrant(code));
         if(missing.length){
-          setStatus("目前權限不足，尚需管理者授予全公司範圍的銷售新增／修改、庫存新增、商品／庫存／金價查看、收付款新增／查看及據點查看權限。","warning");
+          setStatus("目前權限不足，尚需管理者授予全公司範圍的銷售新增／修改、庫存新增、商品／庫存／金價查看、收付款新增／修改／查看及據點查看權限。","warning");
           return;
         }
         $("workspace").hidden=false;
