@@ -79,3 +79,8 @@ test("product editor converts gross and net weights when the unit changes", () =
   assert.match(html, /editNetWeight"\)\.value=\(net\*factor\)\.toFixed\(4\)/);
   assert.match(html, /總重與淨重已同步換算至小數四位/);
 });
+
+
+test("legacy customer orders without unit snapshots are blocked before delivery conversion", () => {
+  assert.match(html, /此舊客訂明細沒有重量單位快照/);
+});
