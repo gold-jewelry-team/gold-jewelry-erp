@@ -4,10 +4,10 @@ from alembic.script import ScriptDirectory
 
 def test_alembic_history_is_a_single_linear_chain_through_bank_reconciliation_book_balances():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0038_bank_reconciliation_book_balances"]
+    assert script.get_heads() == ["0038_bank_recon_book_balance"]
 
     expected = [
-        "0038_bank_reconciliation_book_balances",
+        "0038_bank_recon_book_balance",
         "0037_customer_order_sale_link",
         "0036_supplier_payment_reversals",
         "0035_company_role_permissions",
