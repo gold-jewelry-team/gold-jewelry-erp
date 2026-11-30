@@ -962,3 +962,24 @@ def test_linked_customer_order_sale_refund_uses_original_order_receipts():
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+
+def test_return_refund_without_original_receipt_is_rejected_without_ledger_write():
+    engine, TestSession, ids, _ = _payment_context()
+    company_id, site_id, _, _, return_id, _ = ids
+    try:
+        client = TestClient(app)
+        response = client.post(
+            f"/companies/{company_id}/sales/returns/{return_id}/payments",
+            json={"payment_method": "CASH", "amount": "100.00"},
+        )
+        assert response.status_code == 422, response.text
+        assert "實際淨收款" in response.json()["detail"]
+
+        check = TestSession()
+        assert check.query(PaymentTransaction).count() == 0
+        check.close()
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
