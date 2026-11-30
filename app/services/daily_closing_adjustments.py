@@ -27,6 +27,11 @@ ADJUSTMENT_METRICS = {
     "cash_drawer_out_amount",
 }
 NONNEGATIVE_METRICS = ADJUSTMENT_METRICS - {"return_reversal_amount"}
+ACTUAL_PAYMENT_METRICS = {
+    "collected_amount", "refunded_amount", "supplier_paid_amount",
+    "supplier_payment_reversed_amount", "expenses_paid_amount",
+    "cash_drawer_in_amount", "cash_drawer_out_amount",
+}
 
 
 class DailyClosingAdjustmentIdempotencyConflict(ValueError):
@@ -127,6 +132,8 @@ def create_daily_closing_adjustment(
         raise ValueError("不支援的結帳調整欄位。")
     if payment_method not in PAYMENT_METHODS:
         raise ValueError("不支援的收付款方式。")
+    if target_metric in ACTUAL_PAYMENT_METRICS and payment_method == "MIXED":
+        raise ValueError("實際收付款必須記錄現金、刷卡、轉帳或其他單一方式；混合付款只用於銷售／退貨原單分類。")
     if not isinstance(delta_amount, Decimal) or delta_amount == 0 or delta_amount.quantize(Decimal("0.01")) != delta_amount:
         raise ValueError("調整金額不可為零，且最多只能有小數點後兩位。")
     if target_metric in {"cash_drawer_in_amount", "cash_drawer_out_amount"} and payment_method != "CASH":
@@ -140,6 +147,8 @@ def create_daily_closing_adjustment(
     if effective_at.tzinfo is None or effective_at.utcoffset() is None:
         raise ValueError("更正有效時間必須包含時區。")
     effective_utc = effective_at.astimezone(timezone.utc)
+    if effective_utc > datetime.now(timezone.utc):
+        raise ValueError("更正有效時間不可晚於目前時間。")
 
     closing = session.execute(select(DailyClosing).where(
         DailyClosing.id == closing_id,
