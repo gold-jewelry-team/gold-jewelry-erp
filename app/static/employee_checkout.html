@@ -646,10 +646,10 @@
       }catch(_error){
         throw new Error("瀏覽器無法讀取安全重試紀錄，為避免重複收付款，請允許此網站使用本機儲存空間後再試。");
       }
-      if(saved&&saved.fingerprint!==fingerprint){
+      if(saved&&saved.resolved!==true&&saved.fingerprint!==fingerprint){
         throw new Error("上一筆收付款尚未確認結果。請先用原本相同的金額與方式重試，避免重複記帳。");
       }
-      if(saved)return saved.key;
+      if(saved&&saved.resolved!==true)return saved.key;
       const entry={key:crypto.randomUUID(),fingerprint};
       try{
         localStorage.setItem(key,JSON.stringify(entry));
@@ -667,8 +667,30 @@
       if(existing&&existing.key===key)paymentKeyMemory.delete(storageKey);
       try{
         const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
-        if(saved&&saved.key===key)localStorage.removeItem(storageKey);
+        if(!saved||saved.key!==key)return true;
+        localStorage.removeItem(storageKey);
+        if(localStorage.getItem(storageKey)===null)return true;
       }catch(_error){}
+      // If removal is blocked, persist a verified tombstone. The server has
+      // already confirmed this key, so a later payment may safely use a new one.
+      try{
+        const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(!saved||saved.key!==key)return false;
+        const resolved={key,fingerprint:saved.fingerprint,resolved:true};
+        localStorage.setItem(storageKey,JSON.stringify(resolved));
+        const verified=JSON.parse(localStorage.getItem(storageKey)||"null");
+        return Boolean(verified&&verified.key===key&&verified.resolved===true);
+      }catch(_error){return false;}
+    }
+    function reconcilePaymentIdempotencyKey(saleId,paymentRows){
+      const storageKey=paymentStorageKey(saleId);
+      let saved=null;
+      try{saved=JSON.parse(localStorage.getItem(storageKey)||"null");}
+      catch(_error){return false;}
+      if(!saved||!saved.key||saved.resolved===true)return false;
+      const confirmed=(Array.isArray(paymentRows)?paymentRows:[])
+        .some(payment=>payment&&payment.idempotency_key===saved.key);
+      return confirmed?clearPaymentIdempotencyKey(saleId,saved.key):false;
     }
     function paymentMethodRemaining(method){
       if(!currentSale)return 0;
@@ -754,6 +776,9 @@
       if(!currentSale)return;
       payments=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/sales/"+encodeURIComponent(currentSale.id)+"/payments");
       payments=Array.isArray(payments)?payments:[];
+      // Reconcile a request whose server commit succeeded but whose browser
+      // never received the response before disconnecting or refreshing.
+      reconcilePaymentIdempotencyKey(currentSale.id,payments);
       renderPayments();
     }
     async function recordPayment(event){
