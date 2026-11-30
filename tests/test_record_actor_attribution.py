@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app import models  # noqa: F401
 from app.core.actor_context import ActorContext, current_actor
 from app.db.base import Base
-from app.models import Company, RecordActor, Supplier, User
+from app.models import Company, Purchase, RecordActor, Site, Supplier, User
 
 
 engine = create_engine(
@@ -154,5 +154,84 @@ def test_historical_record_without_actor_is_not_visible_to_own_scope():
                 Supplier.company_id == company_id
             )).all())
             assert visible == []
+    finally:
+        current_actor.reset(token)
+
+
+def test_own_scope_filters_purchase_orders_to_the_authenticated_creator():
+    setup_database()
+    with TestingSessionLocal() as db:
+        company = Company(code=f"C{uuid4().hex[:8]}", name="採購隔離測試銀樓", is_active=True)
+        site = Site(company=company, code="MAIN", name="總店")
+        supplier = Supplier(company=company, code="SUP-01", name="測試供應商", is_active=True)
+        user_a = User(display_name="採購員A", email="buyer-a@example.com", is_active=True)
+        user_b = User(display_name="採購員B", email="buyer-b@example.com", is_active=True)
+        db.add_all([company, site, supplier, user_a, user_b])
+        db.commit()
+        company_id, site_id, supplier_id = company.id, site.id, supplier.id
+        user_a_id, user_b_id = user_a.id, user_b.id
+
+    def save_purchase(purchase_no, user_id):
+        token = current_actor.set(ActorContext(
+            actor_type="GOOGLE", user_id=user_id, company_id=company_id,
+            data_scope="ALL", permission_code="purchases.create",
+        ))
+        try:
+            with TestingSessionLocal() as db:
+                purchase = Purchase(
+                    company_id=company_id,
+                    site_id=site_id,
+                    supplier_id=supplier_id,
+                    purchase_no=purchase_no,
+                    order_date=__import__("datetime").date(2026, 11, 30),
+                    status="DRAFT",
+                    currency_code="TWD",
+                )
+                db.add(purchase)
+                db.commit()
+                return purchase.id
+        finally:
+            current_actor.reset(token)
+
+    purchase_a_id = save_purchase("PO-OWN-A", user_a_id)
+    save_purchase("PO-OWN-B", user_b_id)
+
+    with TestingSessionLocal() as db:
+        owner_row = db.scalar(select(RecordActor).where(
+            RecordActor.resource_code == "purchases",
+            RecordActor.record_id == purchase_a_id,
+        ))
+        assert owner_row is not None
+        assert owner_row.created_by_user_id == user_a_id
+
+    token = current_actor.set(ActorContext(
+        actor_type="GOOGLE",
+        user_id=user_a_id,
+        company_id=company_id,
+        data_scope="OWN",
+        permission_code="purchases.view",
+    ))
+    try:
+        with TestingSessionLocal() as db:
+            visible = list(db.scalars(
+                select(Purchase).where(Purchase.company_id == company_id)
+            ).all())
+            assert [item.purchase_no for item in visible] == ["PO-OWN-A"]
+    finally:
+        current_actor.reset(token)
+
+    token = current_actor.set(ActorContext(
+        actor_type="GOOGLE",
+        user_id=user_a_id,
+        company_id=company_id,
+        data_scope="ALL",
+        permission_code="purchases.view",
+    ))
+    try:
+        with TestingSessionLocal() as db:
+            visible = list(db.scalars(
+                select(Purchase).where(Purchase.company_id == company_id)
+            ).all())
+            assert {item.purchase_no for item in visible} == {"PO-OWN-A", "PO-OWN-B"}
     finally:
         current_actor.reset(token)
