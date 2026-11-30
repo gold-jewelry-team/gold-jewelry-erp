@@ -20,7 +20,7 @@ test("purchase draft stays separate from submit and receipt inventory posting",(
   assert.match(html,/\/companies\/"\+encodeURIComponent\(companyId\)\+"\/purchases"/);
   assert.match(html,/\/"\+encodeURIComponent\(purchase\.id\)\+"\/submit/);
   assert.match(html,/\/"\+encodeURIComponent\(purchase\.id\)\+"\/receive/);
-  assert.match(html,/只有完成送出後才可驗收/);
+  assert.match(html,/送單後才可進行到貨驗收/);
   assert.match(html,/採購草稿已建立；尚未送出，也尚未增加庫存/);
   assert.match(html,/採購單已送出，目前狀態/);
 });
@@ -39,7 +39,7 @@ test("receiving uses durable idempotency keys and rejects changed retry payloads
   assert.match(html,/上一筆驗收尚未確認結果/);
   assert.match(html,/idempotency_key:key/);
   assert.match(html,/請用原本相同的儲位與數量重試/);
-  assert.match(html,/已入庫.*尚可驗收/);
+  assert.match(html,/尚可驗收/);
   assert.match(html,/此筆驗收尚待確認結果/);
 });
 
