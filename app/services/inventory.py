@@ -26,6 +26,10 @@ class StocktakeSnapshotConflict(ValueError):
     """Raised when stock changed after the stocktake baseline was captured."""
 
 
+def _weight_unit_label(code: str | None) -> str:
+    return {"QIAN": "錢", "GRAM": "公克", "TAEL": "台兩"}.get(code, code or "未設定")
+
+
 def _same_occurred_at(existing: datetime | None, requested: datetime | None) -> bool:
     """Compare explicit request timestamps consistently across SQLite and PostgreSQL."""
     if requested is None:
@@ -218,6 +222,7 @@ def apply_stocktake_adjustment_batch(
         expected_quantity = item["expected_quantity"]
         actual_quantity = item["actual_quantity"]
         expected_net_weight = item["expected_net_weight"]
+        expected_weight_unit_code = item["expected_weight_unit_code"]
         key = item["idempotency_key"]
         note = (item.get("note") or "").strip() or (
             f"條碼盤點差異（帳面：{expected_quantity}；實盤：{actual_quantity}）"
@@ -243,7 +248,7 @@ def apply_stocktake_adjustment_batch(
                     and existing.to_location_id == expected_to
                     and existing.quantity == quantity
                     and existing.weight == expected_net_weight
-                    and existing.weight_unit_code == product.weight_unit_code
+                    and existing.weight_unit_code == expected_weight_unit_code
                     and existing.note == note
                 )
                 if not matches:
@@ -291,6 +296,11 @@ def apply_stocktake_adjustment_batch(
         if product.net_weight != expected_weight:
             conflicts.append(
                 f"{product.product_code}（商品淨重已由 {expected_weight} 變更為 {product.net_weight}）"
+            )
+        expected_unit = item["expected_weight_unit_code"]
+        if product.weight_unit_code != expected_unit:
+            conflicts.append(
+                f"{product.product_code}（商品重量單位已由 {_weight_unit_label(expected_unit)} 變更為 {_weight_unit_label(product.weight_unit_code)}）"
             )
         if not product.is_active:
             conflicts.append(f"{product.product_code}（商品已停用）")
