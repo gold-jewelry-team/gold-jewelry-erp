@@ -322,6 +322,7 @@ def post_supplier_payment_reversal(
             reversal_no=payload.reversal_no,
             allocations=[item.model_dump() for item in payload.allocations],
             reason=payload.reason,
+            payment_method=payload.payment_method,
             return_created=True,
         )
         reversal_id = reversal.id
