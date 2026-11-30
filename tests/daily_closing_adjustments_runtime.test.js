@@ -17,6 +17,18 @@ assert.notEqual(reviewStart, -1, "the independent review list must have a submit
 assert.ok(goldPriceStart > reviewStart, "the adjustment handlers must have a stable end boundary");
 const handlers = html.slice(createStart, goldPriceStart);
 
+const postCloseRenderStart = html.indexOf("function renderPostCloseReferenceTotals(){");
+const postCloseRenderEnd = html.indexOf("function renderPostClosePaymentEntries(rows){", postCloseRenderStart);
+assert.notEqual(postCloseRenderStart, -1, "the post-close reference renderer must exist");
+assert.notEqual(postCloseRenderEnd, -1, "the post-close reference renderer must have a stable boundary");
+const postCloseRenderer = html.slice(postCloseRenderStart, postCloseRenderEnd);
+
+const postCloseSourcesStart = html.indexOf("async function loadPostClosePaymentSources(){");
+const postCloseSourcesEnd = html.indexOf("function updatePostCloseSourceVisibility(){", postCloseSourcesStart);
+assert.notEqual(postCloseSourcesStart, -1, "post-close source loading must exist");
+assert.notEqual(postCloseSourcesEnd, -1, "post-close source loading must have a stable boundary");
+const postCloseSources = html.slice(postCloseSourcesStart, postCloseSourcesEnd);
+
 test("post-close correction form explains immutability and independent approval", () => {
   assert.match(html, /id="closingAdjustmentCreateForm"/);
   assert.match(html, /原結帳快照永遠保留不變/);
@@ -140,18 +152,18 @@ test("post-close actual payment supplements require explicit evidence and a sepa
 });
 
 test("post-close reference totals include only approved real supplements and preserve the original snapshot", () => {
-  assert.match(renderer, /postClosePaymentRows\.filter\(row=>row\.status==="APPROVED"/);
-  assert.match(renderer, /row\.direction===direction/);
+  assert.match(postCloseRenderer, /postClosePaymentRows\.filter\(row=>row\.status==="APPROVED"/);
+  assert.match(postCloseRenderer, /row\.direction===direction/);
   assert.match(renderer, /原始結帳快照＋已核准的差額更正＋已核准的正式補登流水/);
-  assert.match(renderer, /原結帳實收/);
-  assert.match(renderer, /調整後參考實收/);
-  assert.match(renderer, /原結帳退款/);
-  assert.match(renderer, /調整後參考退款/);
+  assert.match(postCloseRenderer, /原結帳實收/);
+  assert.match(postCloseRenderer, /調整後參考實收/);
+  assert.match(postCloseRenderer, /原結帳退款/);
+  assert.match(postCloseRenderer, /調整後參考退款/);
   assert.match(html, /原始結帳快照不會被改寫/);
 });
 
 test("post-close supplement source pickers hide ineligible customer-order sales and terminal orders", () => {
-  assert.match(html, /postCloseSales=\(sales\|\|\)\.filter\(row=>row\.status==="COMPLETED"&&!row\.customer_order_id\)/);
-  assert.match(html, /postCloseCustomerOrders=\(orders\|\|\)\.filter\(row=>!\["COMPLETED","CANCELLED"\]\.includes\(row\.status\)\)/);
+  assert.match(postCloseSources, /postCloseSales=\(sales\|\|\[\]\)\.filter\(row=>row\.status==="COMPLETED"&&!row\.customer_order_id\)/);
+  assert.match(postCloseSources, /postCloseCustomerOrders=\(orders\|\|\[\]\)\.filter\(row=>!\["COMPLETED","CANCELLED"\]\.includes\(row\.status\)\)/);
   assert.match(html, /來源單幣別/);
 });
