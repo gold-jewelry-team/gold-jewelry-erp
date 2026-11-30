@@ -37,6 +37,7 @@ class DailyClosingAdjustmentRead(BaseModel):
     effective_at: datetime
     reference_no: str | None
     reason: str
+    reverses_adjustment_id: UUID | None
     status: str
     created_by_name: str
     created_at: datetime
