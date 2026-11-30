@@ -356,3 +356,137 @@ def test_employee_payables_read_only_member_does_not_see_write_controls(static_s
         assert not any(method in {"POST", "PATCH", "PUT", "DELETE"} for method, _path in calls)
         assert not page_errors, page_errors
         browser.close()
+
+
+def test_employee_payables_suggests_only_unbilled_received_purchase_cost(static_server):
+    grants = [
+        "supplier_payables.view",
+        "supplier_payables.create",
+        "supplier_payables.update",
+        "supplier_payables.void",
+        "payments.view",
+        "payments.create",
+        "payments.void",
+        "suppliers.view",
+        "company_settings.view",
+        "purchases.view",
+        "products.view",
+    ]
+    purchase = {
+        "id": "purchase-1",
+        "company_id": COMPANY_ID,
+        "site_id": SITE_ID,
+        "supplier_id": SUPPLIER_ID,
+        "purchase_no": "PO-2026-001",
+        "order_date": "2026-11-25",
+        "expected_date": "2026-11-30",
+        "status": "PARTIALLY_RECEIVED",
+        "currency_code": "TWD",
+        "note": None,
+        "created_at": "2026-11-25T00:00:00+00:00",
+        "updated_at": "2026-11-30T00:00:00+00:00",
+        "lines": [{
+            "id": "purchase-line-1",
+            "purchase_id": "purchase-1",
+            "product_id": "product-1",
+            "quantity": "5.000",
+            "received_quantity": "2.000",
+            "weight": None,
+            "weight_unit_code": None,
+            "unit_cost": "100.00",
+            "cost_labor_fee": "10.00",
+            "note": None,
+            "created_at": "2026-11-25T00:00:00+00:00",
+        }],
+    }
+    existing_bill = base_bill()
+    existing_bill.update({
+        "id": "bill-existing",
+        "purchase_id": "purchase-1",
+        "bill_no": "INV-PREVIOUS-001",
+        "total_amount": "50.00",
+        "paid_amount": "0.00",
+        "outstanding_amount": "50.00",
+        "status": "OPEN",
+    })
+    posted_bills = []
+
+    def handle_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        method = request.method
+        if path == "/auth/google/workspace" and method == "GET":
+            json_response(route, workspace_with(*grants))
+        elif path == f"/companies/{COMPANY_ID}/suppliers" and method == "GET":
+            json_response(route, [{
+                "id": SUPPLIER_ID, "company_id": COMPANY_ID,
+                "code": "SUP-01", "name": "測試供應商", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/sites" and method == "GET":
+            json_response(route, [{
+                "id": SITE_ID, "company_id": COMPANY_ID,
+                "code": "MAIN", "name": "總店", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/purchases" and method == "GET":
+            assert parse_qs(urlparse(request.url).query).get("limit") == ["500"]
+            json_response(route, [purchase])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and method == "GET":
+            json_response(route, [existing_bill, *posted_bills])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and method == "POST":
+            payload = request.post_data_json
+            posted_bills.append({
+                **existing_bill,
+                "id": "bill-created",
+                "bill_no": payload["bill_no"],
+                "purchase_id": payload["purchase_id"],
+                "total_amount": payload["total_amount"],
+                "paid_amount": "0.00",
+                "outstanding_amount": payload["total_amount"],
+                "status": "OPEN",
+            })
+            json_response(route, posted_bills[-1], status=201)
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/payments" and method == "GET":
+            json_response(route, [])
+        else:
+            raise AssertionError(f"Unexpected purchase-to-payable API request: {method} {path}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_api)
+        page.route("**/companies/**", handle_api)
+        page.goto(
+            f"{static_server}/employee_payables.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        page.locator("#billsList").get_by_text("INV-PREVIOUS-001").wait_for()
+        assert len(posted_bills) == 0, "Loading received purchases must never auto-create a supplier bill."
+
+        page.get_by_role("button", name="＋ 新增帳單").click()
+        page.locator("#billPurchase").select_option("purchase-1")
+        page.locator("#purchaseAmountHint").wait_for(state="visible")
+
+        hint = page.locator("#purchaseEstimateText").inner_text()
+        assert "220.00" in hint, hint  # 2 received units x (100 cost + 10 labor).
+        assert "50.00" in hint, hint  # Existing non-void bill already linked to this purchase.
+        assert "170.00" in hint, hint  # Only the unlinked estimate is offered.
+        assert page.locator("#billAmount").input_value() == ""
+        assert len(posted_bills) == 0
+
+        page.get_by_role("button", name="套用未開票到貨估算").click()
+        assert page.locator("#billAmount").input_value() == "170.00"
+
+        # Supplier invoice can include other adjustments; the actual supplier amount remains authoritative.
+        page.locator("#billAmount").fill("175.00")
+        page.locator("#billConfirm").check()
+        page.get_by_role("button", name="儲存供應商帳單").click()
+        page.locator("#pendingArea").wait_for(state="hidden")
+
+        assert len(posted_bills) == 1
+        assert posted_bills[0]["purchase_id"] == "purchase-1"
+        assert posted_bills[0]["total_amount"] == "175.00"
+        assert not page_errors, page_errors
+        browser.close()

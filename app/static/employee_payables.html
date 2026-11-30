@@ -122,7 +122,14 @@
           <div class="form-grid three">
             <div class="field"><label for="billSite">營業據點</label><select id="billSite"><option value="">請選擇據點</option></select></div>
             <div class="field"><label for="billSupplier">供應商</label><select id="billSupplier"><option value="">請選擇供應商</option></select></div>
-            <div class="field" id="billPurchaseField" hidden><label for="billPurchase">關聯採購單（選填）</label><select id="billPurchase"><option value="">不連結採購單</option></select></div>
+            <div class="field" id="billPurchaseField" hidden>
+              <label for="billPurchase">關聯採購單（選填）</label>
+              <select id="billPurchase"><option value="">不連結採購單</option></select>
+              <div id="purchaseAmountHint" class="notice warning" hidden style="margin-top:7px">
+                <div id="purchaseEstimateText"></div>
+                <button type="button" id="applyPurchaseEstimateButton" class="gold" style="margin-top:8px" hidden>套用未開票到貨估算</button>
+              </div>
+            </div>
             <div class="field"><label for="billNo">供應商帳單號碼</label><input id="billNo" maxlength="50" autocomplete="off" placeholder="依供應商單據填寫"></div>
             <div class="field"><label for="billDate">帳單日期</label><input id="billDate" type="date"></div>
             <div class="field"><label for="billDueDate">到期日（選填）</label><input id="billDueDate" type="date"></div>
@@ -364,6 +371,7 @@
       $("billNote").value=bill?.note||"";
       $("billConfirm").checked=false;
       $("billPurchase").disabled=Boolean(bill);
+      renderPurchaseAmountHint(bill?.purchase_id?purchases.find(p=>p.id===bill.purchase_id):null);
       $("billFormNotice").textContent=bill?"僅能修改尚未付款的帳單。":"若有對應採購單，可以選擇關聯；未連結採購單的帳單仍可正常記錄。";
       $("billEditor").hidden=false;
       $("billEditor").scrollIntoView({behavior:"smooth",block:"start"});
@@ -373,24 +381,84 @@
       $("billEditor").hidden=true;
       $("billPurchase").disabled=false;
       $("billConfirm").checked=false;
+      clearPurchaseSelectionLocks();
+      $("purchaseAmountHint").hidden=true;
+    }
+    function purchaseCostEstimateCents(purchase){
+      return (purchase.lines||[]).reduce((sum,line)=>{
+        const received=numberValue(line.received_quantity);
+        const unitCost=numberValue(line.unit_cost);
+        const laborFee=numberValue(line.cost_labor_fee);
+        if(received<=0)return sum;
+        return sum+Math.round((received*(unitCost+laborFee)+Number.EPSILON)*100);
+      },0);
+    }
+    function linkedPurchaseBillCents(purchaseId){
+      return bills.filter(bill=>bill.purchase_id===purchaseId&&bill.status!=="VOID")
+        .reduce((sum,bill)=>sum+Math.round((numberValue(bill.total_amount)+Number.EPSILON)*100),0);
+    }
+    function purchaseAmountEstimate(purchase){
+      const receivedCents=purchaseCostEstimateCents(purchase);
+      const invoicedCents=linkedPurchaseBillCents(purchase.id);
+      return {
+        receivedCents,
+        invoicedCents,
+        remainingCents:Math.max(0,receivedCents-invoicedCents)
+      };
+    }
+    function renderPurchaseAmountHint(purchase){
+      const hint=$("purchaseAmountHint");
+      const button=$("applyPurchaseEstimateButton");
+      if(!purchase){
+        hint.hidden=true;
+        button.hidden=true;
+        return;
+      }
+      const estimate=purchaseAmountEstimate(purchase);
+      const currency=purchase.currency_code||"TWD";
+      const statusLabels={ORDERED:"已下單",PARTIALLY_RECEIVED:"部分到貨",RECEIVED:"已到貨"};
+      let message="採購單 "+purchase.purchase_no+"（"+(statusLabels[purchase.status]||purchase.status)+"）。";
+      if(estimate.receivedCents<=0){
+        message+="目前尚無已驗收數量，因此沒有可供估算的到貨成本。帳單仍可依供應商實際單據手動輸入。";
+        button.hidden=true;
+      }else{
+        message+="已驗收到貨成本估算 "+money(estimate.receivedCents/100,currency)+"；此採購單已有有效帳單 "+money(estimate.invoicedCents/100,currency)+"；尚未連結帳單的參考差額 "+money(estimate.remainingCents/100,currency)+
+          "。估算依已驗收數量 ×（每件進貨成本＋每件工費），不含稅額、運費、折讓或其他調整，請以供應商實際帳單為準。";
+        button.hidden=estimate.remainingCents<=0||Boolean(editingBillId);
+      }
+      $("purchaseEstimateText").textContent=message;
+      hint.hidden=false;
     }
     function purchaseOptions(){
       if(!canViewPurchases)return;
       const supplierId=$("billSupplier").value;
       const siteId=$("billSite").value;
+      const currentId=$("billPurchase").value;
       const options=purchases.filter(p=>["ORDERED","PARTIALLY_RECEIVED","RECEIVED"].includes(p.status)&&
         (!supplierId||p.supplier_id===supplierId)&&(!siteId||p.site_id===siteId));
-      fillSelect($("billPurchase"),options,"不連結採購單",p=>p.purchase_no+"（"+p.status+"）");
+      fillSelect($("billPurchase"),options,"不連結採購單",p=>{
+        const estimate=purchaseAmountEstimate(p);
+        const label={ORDERED:"已下單",PARTIALLY_RECEIVED:"部分到貨",RECEIVED:"已到貨"}[p.status]||p.status;
+        return p.purchase_no+"（"+label+"｜待連結估算 "+money(estimate.remainingCents/100,p.currency_code)+"）";
+      });
+      if(options.some(p=>p.id===currentId))$("billPurchase").value=currentId;
+      const selected=options.find(p=>p.id===$("billPurchase").value);
+      renderPurchaseAmountHint(selected);
     }
     function applyPurchaseSelection(){
       const selected=purchases.find(p=>p.id===$("billPurchase").value);
-      if(!selected){clearPurchaseSelectionLocks();return;}
+      if(!selected){
+        clearPurchaseSelectionLocks();
+        renderPurchaseAmountHint(null);
+        return;
+      }
       $("billSite").value=selected.site_id;
       $("billSupplier").value=selected.supplier_id;
       $("billCurrency").value=selected.currency_code||"TWD";
       $("billSite").disabled=true;
       $("billSupplier").disabled=true;
       $("billCurrency").disabled=true;
+      renderPurchaseAmountHint(selected);
     }
     function clearPurchaseSelectionLocks(){
       $("billSite").disabled=false;
@@ -492,6 +560,7 @@
         const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/supplier-payables/bills?"+query.toString());
         bills=Array.isArray(rows)?rows:[];
         renderBillSummary();
+        purchaseOptions();
         renderBills(applyBillSearch(bills));
         if(canCreatePayment)renderAllocationRows();
       }catch(error){
@@ -886,7 +955,7 @@
           .catch(()=>{sites=[];}));
       }
       if(canViewPurchases){
-        tasks.push(fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases?limit=100")
+        tasks.push(fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases?limit=500")
           .then(rows=>{purchases=Array.isArray(rows)?rows:[];})
           .catch(()=>{purchases=[];canViewPurchases=false;}));
       }
@@ -988,6 +1057,17 @@
     $("billSite").addEventListener("change",purchaseOptions);
     $("billSupplier").addEventListener("change",purchaseOptions);
     $("billPurchase").addEventListener("change",applyPurchaseSelection);
+    $("applyPurchaseEstimateButton").addEventListener("click",()=>{
+      const selected=purchases.find(p=>p.id===$("billPurchase").value);
+      if(!selected)return;
+      const estimate=purchaseAmountEstimate(selected);
+      if(estimate.remainingCents<=0){
+        setFormNotice("billFormNotice","這張採購單沒有尚未連結帳單的已驗收成本估算；請依供應商實際帳單輸入金額。","warning");
+        return;
+      }
+      $("billAmount").value=(estimate.remainingCents/100).toFixed(2);
+      setFormNotice("billFormNotice","已帶入未開票到貨成本參考金額 "+money(estimate.remainingCents/100,selected.currency_code)+"；請再次核對供應商實際帳單金額（含稅、運費與折讓）。","success");
+    });
     $("billSearchButton").addEventListener("click",()=>renderBills(applyBillSearch(bills)));
     $("billSearch").addEventListener("keydown",event=>{if(event.key==="Enter")renderBills(applyBillSearch(bills));});
     $("billStatus").addEventListener("change",loadBills);
