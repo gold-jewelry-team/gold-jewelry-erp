@@ -1,0 +1,290 @@
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import models  # noqa: F401
+from app.core.actor_context import ActorContext, bind_actor
+from app.db.base import Base
+from app.models.company import Company
+from app.models.daily_closing import DailyClosing
+from app.models.daily_closing_adjustment import DailyClosingAdjustment
+from app.models.site import Site
+from app.models.user_identity import User
+from app.services.daily_closing_adjustments import (
+    DailyClosingAdjustmentIdempotencyConflict,
+    create_daily_closing_adjustment,
+    list_daily_closing_adjustments,
+    review_daily_closing_adjustment,
+)
+
+
+def _context():
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    with Session() as session:
+        company = Company(code="CLOSE-ADJ", name="結帳更正測試銀樓")
+        other_company = Company(code="CLOSE-ADJ-OTHER", name="另一家公司")
+        session.add_all([company, other_company])
+        session.flush()
+        site = Site(company_id=company.id, code="MAIN", name="總店")
+        other_site = Site(company_id=other_company.id, code="MAIN", name="另一家公司總店")
+        session.add_all([site, other_site])
+        session.flush()
+        closing = DailyClosing(
+            company_id=company.id,
+            site_id=site.id,
+            business_date=date(2026, 11, 24),
+            gross_sales_amount=Decimal("1000.00"),
+            return_reversal_amount=Decimal("-100.00"),
+            net_sales_amount=Decimal("900.00"),
+        )
+        session.add(closing)
+        session.flush()
+        creator = User(display_name="建立者甲", email="creator@example.test")
+        reviewer = User(display_name="覆核者乙", email="reviewer@example.test")
+        session.add_all([creator, reviewer])
+        session.flush()
+        result = {
+            "company_id": company.id,
+            "other_company_id": other_company.id,
+            "site_id": site.id,
+            "other_site_id": other_site.id,
+            "closing_id": closing.id,
+            "creator_id": creator.id,
+            "reviewer_id": reviewer.id,
+        }
+        session.commit()
+    return engine, Session, result
+
+
+def _payload(closing_id, **overrides):
+    payload = {
+        "company_id": None,
+        "site_id": None,
+        "closing_id": closing_id,
+        "target_metric": "collected_amount",
+        "payment_method": "TRANSFER",
+        "delta_amount": Decimal("-25.00"),
+        "effective_at": datetime(2026, 11, 24, 10, 30, tzinfo=timezone.utc),
+        "reason": "更正已核實的轉帳收款重複登錄差額。",
+        "reference_no": "BANK-REF-024",
+        "idempotency_key": uuid4(),
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _bind_admin(username):
+    return ActorContext(actor_type="ADMIN", admin_username=username)
+
+
+def _bind_google(user_id, company_id):
+    return ActorContext(
+        actor_type="GOOGLE",
+        user_id=user_id,
+        company_id=company_id,
+        membership_id=uuid4(),
+    )
+
+
+def test_adjustment_is_pending_until_a_different_actor_approves_and_snapshot_never_changes():
+    engine, Session, ids = _context()
+    try:
+        payload = _payload(ids["closing_id"], company_id=ids["company_id"], site_id=ids["site_id"])
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            row, created = create_daily_closing_adjustment(session, **payload)
+            session.commit()
+            assert created is True
+            adjustment_id = row.id
+            assert row.status == "PENDING"
+            assert row.created_by_name == "owner-a"
+
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            with pytest.raises(ValueError, match="不可覆核自己的更正"):
+                review_daily_closing_adjustment(
+                    session,
+                    company_id=ids["company_id"],
+                    site_id=ids["site_id"],
+                    closing_id=ids["closing_id"],
+                    adjustment_id=adjustment_id,
+                    decision="APPROVE",
+                    review_note="同一人不可自批",
+                )
+            session.rollback()
+
+        with Session() as session, bind_actor(_bind_admin("owner-b")):
+            approved = review_daily_closing_adjustment(
+                session,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                closing_id=ids["closing_id"],
+                adjustment_id=adjustment_id,
+                decision="APPROVE",
+                review_note="已與銀行參考編號核對，核准此調整。",
+            )
+            session.commit()
+            assert approved.status == "APPROVED"
+            assert approved.reviewed_by_name == "owner-b"
+
+        with Session() as session:
+            closing = session.get(DailyClosing, ids["closing_id"])
+            row = session.get(DailyClosingAdjustment, adjustment_id)
+            assert closing.gross_sales_amount == Decimal("1000.00")
+            assert closing.return_reversal_amount == Decimal("-100.00")
+            assert closing.net_sales_amount == Decimal("900.00")
+            assert row.delta_amount == Decimal("-25.00")
+            assert row.reason == "更正已核實的轉帳收款重複登錄差額。"
+            assert row.status == "APPROVED"
+            assert len(list_daily_closing_adjustments(
+                session,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                closing_id=ids["closing_id"],
+            )) == 1
+            with bind_actor(_bind_admin("owner-c")):
+                with pytest.raises(ValueError, match="不可再次變更"):
+                    review_daily_closing_adjustment(
+                        session,
+                        company_id=ids["company_id"],
+                        site_id=ids["site_id"],
+                        closing_id=ids["closing_id"],
+                        adjustment_id=adjustment_id,
+                        decision="REJECT",
+                        review_note="不能二次更改狀態",
+                    )
+    finally:
+        engine.dispose()
+
+
+def test_adjustment_idempotency_reuses_exact_request_and_rejects_repurposed_key():
+    engine, Session, ids = _context()
+    try:
+        key = uuid4()
+        payload = _payload(
+            ids["closing_id"], company_id=ids["company_id"], site_id=ids["site_id"],
+            idempotency_key=key,
+        )
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            first, created = create_daily_closing_adjustment(session, **payload)
+            first_id = first.id
+            session.commit()
+            assert created is True
+
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            replay, created = create_daily_closing_adjustment(session, **payload)
+            assert created is False
+            assert replay.id == first_id
+            session.commit()
+
+        changed = dict(payload)
+        changed["delta_amount"] = Decimal("-30.00")
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            with pytest.raises(DailyClosingAdjustmentIdempotencyConflict):
+                create_daily_closing_adjustment(session, **changed)
+            session.rollback()
+
+        with Session() as session:
+            assert session.scalar(select(DailyClosingAdjustment.id).where(
+                DailyClosingAdjustment.closing_id == ids["closing_id"]
+            )) == first_id
+            assert session.query(DailyClosingAdjustment).count() == 1
+    finally:
+        engine.dispose()
+
+
+def test_adjustment_requires_original_business_date_and_cash_drawer_metric_requires_cash():
+    engine, Session, ids = _context()
+    try:
+        base = _payload(
+            ids["closing_id"], company_id=ids["company_id"], site_id=ids["site_id"]
+        )
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            outside = dict(base)
+            outside["effective_at"] = datetime(2026, 11, 25, 0, 0, tzinfo=timezone.utc)
+            with pytest.raises(ValueError, match="原結帳日"):
+                create_daily_closing_adjustment(session, **outside)
+
+            drawer_wrong_method = dict(base)
+            drawer_wrong_method.update({
+                "target_metric": "cash_drawer_out_amount",
+                "payment_method": "TRANSFER",
+            })
+            with pytest.raises(ValueError, match="只能使用現金"):
+                create_daily_closing_adjustment(session, **drawer_wrong_method)
+
+            zero = dict(base)
+            zero["delta_amount"] = Decimal("0.00")
+            with pytest.raises(ValueError, match="不可為零"):
+                create_daily_closing_adjustment(session, **zero)
+            session.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_google_creator_is_recorded_from_session_and_different_google_member_must_review():
+    engine, Session, ids = _context()
+    try:
+        payload = _payload(
+            ids["closing_id"], company_id=ids["company_id"], site_id=ids["site_id"]
+        )
+        with Session() as session, bind_actor(_bind_google(ids["creator_id"], ids["company_id"])):
+            row, _ = create_daily_closing_adjustment(session, **payload)
+            session.commit()
+            adjustment_id = row.id
+            assert row.created_by_actor_type == "GOOGLE"
+            assert row.created_by_user_id == ids["creator_id"]
+            assert row.created_by_admin_username is None
+            assert row.created_by_name == "建立者甲"
+
+        with Session() as session, bind_actor(_bind_google(ids["reviewer_id"], ids["company_id"])):
+            row = review_daily_closing_adjustment(
+                session,
+                company_id=ids["company_id"],
+                site_id=ids["site_id"],
+                closing_id=ids["closing_id"],
+                adjustment_id=adjustment_id,
+                decision="REJECT",
+                review_note="參考單據不完整，退回補證。",
+            )
+            session.commit()
+            assert row.status == "REJECTED"
+            assert row.reviewed_by_user_id == ids["reviewer_id"]
+            assert row.reviewed_by_name == "覆核者乙"
+
+        with Session() as session, bind_actor(_bind_google(ids["reviewer_id"], ids["other_company_id"])):
+            with pytest.raises(ValueError, match="不屬於此公司"):
+                create_daily_closing_adjustment(
+                    session,
+                    **_payload(
+                        ids["closing_id"],
+                        company_id=ids["company_id"],
+                        site_id=ids["site_id"],
+                    ),
+                )
+            session.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_adjustment_cannot_be_attached_to_another_company_or_site():
+    engine, Session, ids = _context()
+    try:
+        payload = _payload(
+            ids["closing_id"], company_id=ids["other_company_id"], site_id=ids["other_site_id"]
+        )
+        with Session() as session, bind_actor(_bind_admin("owner-a")):
+            with pytest.raises(ValueError, match="找不到指定"):
+                create_daily_closing_adjustment(session, **payload)
+            session.rollback()
+    finally:
+        engine.dispose()
