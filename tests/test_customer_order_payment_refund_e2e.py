@@ -146,3 +146,43 @@ def test_customer_order_extra_collection_partial_refund_and_tail_payment_are_ide
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_customer_order_refund_without_note_can_be_replayed_idempotently():
+    engine, Session, company_id, site_id = _setup()
+    try:
+        client = TestClient(app)
+        created = client.post(f"/companies/{company_id}/customer-orders", json={
+            "site_id": str(site_id),
+            "order_no": "CO-REFUND-NOTE-DEFAULT",
+            "customer_name": "退款預設備註測試",
+            "items": [{"product_name": "黃金戒指", "weight": 1.0}],
+            "total_amount": "1000.00",
+            "initial_deposit": "500.00",
+            "payment_method": "CASH",
+        })
+        assert created.status_code == 201, created.text
+        order_id = created.json()["id"]
+        refund_url = f"/companies/{company_id}/customer-orders/{order_id}/refunds"
+        payload = {"amount": "100.00", "payment_method": "CASH", "idempotency_key": str(uuid4())}
+
+        first = client.post(refund_url, json=payload)
+        replay = client.post(refund_url, json=payload)
+        assert first.status_code == 200, first.text
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["deposit_amount"] == "400.00"
+        assert len(replay.json()["payments"]) == 2
+
+        with Session() as db:
+            order = db.get(CustomerOrder, UUID(order_id))
+            rows = list(db.scalars(select(PaymentTransaction).where(
+                PaymentTransaction.customer_order_id == UUID(order_id),
+                PaymentTransaction.direction == "OUT",
+            )).all())
+            assert order.deposit_amount == Decimal("400.00")
+            assert len(rows) == 1
+            assert rows[0].note == "客訂訂金退款"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
