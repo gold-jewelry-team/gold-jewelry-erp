@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.company import Company
@@ -206,19 +206,26 @@ def record_sale_payment(
 
 
 def _sale_available_refund_amount(session: Session, sale: Sale) -> Decimal:
-    """Return how much of the original sale's net customer receipts remains refundable.
+    """Return net actual customer funds available across a sale and all its returns.
 
-    Direct-sale receipts are linked to sale_id. Customer-order sale receipts stay
-    linked to customer_order_id, including deposits collected before delivery.
-    Refunds already paid through any return document reduce the same sale-wide
-    allowance, regardless of the method actually used to issue the refund.
+    Direct-sale receipts are linked to sale_id. For customer-order sales,
+    original deposits and balance receipts remain linked to customer_order_id.
+    Actual collections and refunds on every return document are included too,
+    so a customer top-up on one return can offset a refund due on another.
     """
     if sale.customer_order_id is not None:
-        source_filter = PaymentTransaction.customer_order_id == sale.customer_order_id
+        original_source = PaymentTransaction.customer_order_id == sale.customer_order_id
     else:
-        source_filter = PaymentTransaction.sale_id == sale.id
+        original_source = PaymentTransaction.sale_id == sale.id
 
-    source_rows = session.execute(
+    return_source = PaymentTransaction.sale_return_id.in_(
+        select(SaleReturn.id).where(
+            SaleReturn.company_id == sale.company_id,
+            SaleReturn.site_id == sale.site_id,
+            SaleReturn.sale_id == sale.id,
+        )
+    )
+    rows = session.execute(
         select(
             PaymentTransaction.direction,
             func.coalesce(func.sum(PaymentTransaction.amount), 0),
@@ -227,31 +234,19 @@ def _sale_available_refund_amount(session: Session, sale: Sale) -> Decimal:
             PaymentTransaction.company_id == sale.company_id,
             PaymentTransaction.site_id == sale.site_id,
             PaymentTransaction.currency_code == sale.currency_code,
-            source_filter,
+            or_(original_source, return_source),
         )
         .group_by(PaymentTransaction.direction)
     ).all()
-    net_collected = sum(
+
+    net_actual_funds = sum(
         (
             Decimal(total or 0) if direction == "IN" else -Decimal(total or 0)
-            for direction, total in source_rows
+            for direction, total in rows
         ),
         Decimal("0"),
     )
-
-    already_refunded = Decimal(session.scalar(
-        select(func.coalesce(func.sum(PaymentTransaction.amount), 0))
-        .select_from(PaymentTransaction)
-        .join(SaleReturn, PaymentTransaction.sale_return_id == SaleReturn.id)
-        .where(
-            SaleReturn.company_id == sale.company_id,
-            SaleReturn.sale_id == sale.id,
-            PaymentTransaction.company_id == sale.company_id,
-            PaymentTransaction.currency_code == sale.currency_code,
-            PaymentTransaction.direction == "OUT",
-        )
-    ) or 0)
-    return max(Decimal("0"), net_collected - already_refunded)
+    return max(Decimal("0"), net_actual_funds)
 
 
 def record_return_payment(
