@@ -57,3 +57,16 @@ test("the workspace includes all supported closing metrics and signed adjustment
   assert.match(html, /step="0\.01"/);
   assert.match(html, /可正可負/);
 });
+
+ 
+test("adjusted reference totals use exact integer cents instead of floating point", () => {
+  assert.match(renderer, /BigInt\(match\[2\]\)\s*\*\s*100n/);
+  assert.match(renderer, /\(absolute%100n\)/);
+  assert.match(renderer, /groups\.set\(key,\(groups\.get\(key\)\|\|0n\)\+/);
+});
+
+test("payment method choices reject MIXED for actual payment metrics", () => {
+  assert.match(html, /const actual=\[\"collected_amount\",\"refunded_amount\"/);
+  assert.match(html, /option\.value===\"MIXED\"/);
+  assert.match(html, /drawer\?option\.value!==\"CASH\"/);
+});
