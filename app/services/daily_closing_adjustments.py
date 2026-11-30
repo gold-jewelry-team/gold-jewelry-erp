@@ -163,6 +163,8 @@ def create_daily_closing_adjustment(
     end_local = start_local + timedelta(days=1)
     if not (start_local.astimezone(timezone.utc) <= effective_utc < end_local.astimezone(timezone.utc)):
         raise ValueError("更正有效時間必須落在原結帳日的台灣時間範圍內。")
+    if effective_utc > _utc_datetime(closing.closed_at):
+        raise ValueError("更正有效時間不可晚於原結帳時間；只能更正原結帳時已發生的事項。")
 
     actor_type, actor_user_id, actor_admin, actor_name = _actor_identity(
         session, company_id=company_id
