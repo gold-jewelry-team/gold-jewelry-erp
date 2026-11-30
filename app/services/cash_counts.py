@@ -11,7 +11,7 @@ from app.models.post_close_payment_entry import PostClosePaymentEntry
 
 
 def _approved_post_close_cash_delta(
-    session: Session, *, closing_id: UUID, reviewed_after: datetime | None = None,
+    session: Session, *, closing_id: UUID, created_after: datetime | None = None,
 ) -> Decimal:
     statement = (
         select(
@@ -29,8 +29,8 @@ def _approved_post_close_cash_delta(
         )
         .group_by(PaymentTransaction.direction)
     )
-    if reviewed_after is not None:
-        statement = statement.where(PostClosePaymentEntry.reviewed_at > reviewed_after)
+    if created_after is not None:
+        statement = statement.where(PaymentTransaction.created_at > created_after)
     rows = session.execute(statement).all()
     return sum(
         (
@@ -44,7 +44,7 @@ def _approved_post_close_cash_delta(
 def cash_count_reference_values(session: Session, row: DailyCashCount) -> dict:
     """Return an overlay for approved post-close cash entries without rewriting a count."""
     delta = _approved_post_close_cash_delta(
-        session, closing_id=row.closing_id, reviewed_after=row.counted_at,
+        session, closing_id=row.closing_id, created_after=row.counted_at,
     )
     adjusted_expected = row.expected_cash_amount + delta
     return {
