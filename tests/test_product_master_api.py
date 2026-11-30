@@ -391,3 +391,46 @@ def test_product_weight_unit_must_be_supported_by_pricing():
         json={"weight_unit_code": "OUNCE"},
     )
     assert invalid_update.status_code == 422
+
+
+
+def test_product_weight_unit_change_requires_converted_gross_and_net_weights():
+    company_id = setup_company()
+    created = client.post(
+        f"/companies/{company_id}/products",
+        json={
+            "product_code": "UNIT-CONVERT-001",
+            "name": "單位轉換商品",
+            "gross_weight": "1.2000",
+            "net_weight": "1.0000",
+            "weight_unit_code": "QIAN",
+        },
+    )
+    assert created.status_code == 201, created.text
+    product_id = created.json()["id"]
+
+    unit_only = client.patch(
+        f"/companies/{company_id}/products/{product_id}",
+        json={"weight_unit_code": "GRAM"},
+    )
+    assert unit_only.status_code == 422, unit_only.text
+    assert "同時提交換算後的總重與淨重" in unit_only.json()["detail"]
+
+    unchanged = client.get(f"/companies/{company_id}/products")
+    row = next(item for item in unchanged.json() if item["id"] == product_id)
+    assert row["weight_unit_code"] == "QIAN"
+    assert row["gross_weight"] == "1.2000"
+    assert row["net_weight"] == "1.0000"
+
+    converted = client.patch(
+        f"/companies/{company_id}/products/{product_id}",
+        json={
+            "weight_unit_code": "GRAM",
+            "gross_weight": "4.5000",
+            "net_weight": "3.7500",
+        },
+    )
+    assert converted.status_code == 200, converted.text
+    assert converted.json()["weight_unit_code"] == "GRAM"
+    assert converted.json()["gross_weight"] == "4.5000"
+    assert converted.json()["net_weight"] == "3.7500"
