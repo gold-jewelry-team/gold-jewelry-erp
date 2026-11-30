@@ -26,6 +26,7 @@ class PaymentRead(BaseModel):
     amount: Decimal
     currency_code: str
     reference_no: str | None
+    idempotency_key: UUID | None
     paid_at: datetime
     note: str | None
     created_at: datetime
