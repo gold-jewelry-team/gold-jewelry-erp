@@ -45,3 +45,7 @@ test("stocktake drafts and API payloads preserve the weight-unit snapshot", () =
   assert.match(html, /line\.expected_weight_unit_code=String\(product\.weight_unit_code\|\|""\)/);
   assert.match(html, /盤點暫存缺少重量單位快照/);
 });
+
+test("stocktake conflicts explain that the weight unit changed", () => {
+  assert.match(html, /商品淨重或重量單位已改變/);
+});
