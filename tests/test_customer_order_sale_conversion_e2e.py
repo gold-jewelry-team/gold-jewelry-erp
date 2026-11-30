@@ -131,6 +131,29 @@ def test_customer_order_converts_to_one_sale_without_duplicate_cash_or_stock():
             assert response.status_code == 200, response.text
             assert response.json()["status"] == status
 
+        # Legacy customer orders without a saved unit cannot safely inherit
+        # the current product-master unit during a later conversion to sale.
+        with TestSession() as db:
+            legacy_order = db.get(CustomerOrder, order_id)
+            legacy_items = [dict(item) for item in legacy_order.items]
+            legacy_items[0].pop("weight_unit_code", None)
+            legacy_order.items = legacy_items
+            db.commit()
+        legacy_order_sale = client.post(
+            f"/companies/{company_id}/sales", json=sale_payload
+        )
+        assert legacy_order_sale.status_code == 422, legacy_order_sale.text
+        assert "沒有重量單位快照" in legacy_order_sale.json()["detail"]
+        with TestSession() as db:
+            assert db.scalar(
+                select(Sale.id).where(Sale.customer_order_id == order_id)
+            ) is None
+            legacy_order = db.get(CustomerOrder, order_id)
+            restored_items = [dict(item) for item in legacy_order.items]
+            restored_items[0]["weight_unit_code"] = "QIAN"
+            legacy_order.items = restored_items
+            db.commit()
+
         sale_payload = {
             "site_id": str(site_id),
             "customer_order_id": str(order_id),
