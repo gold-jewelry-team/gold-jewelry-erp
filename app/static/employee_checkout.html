@@ -205,6 +205,7 @@
             </div>
             <div><label for="actualPaymentAmount">本次實際金額</label><input id="actualPaymentAmount" type="number" min="0.01" step="0.01" inputmode="decimal" required></div>
           </div>
+          <div id="paymentMethodHint" class="fine-print" style="margin-top:6px"></div>
           <div class="fields two" style="margin-top:9px">
             <div><label for="paymentReference">交易末五碼／參考號碼（選填）</label><input id="paymentReference" maxlength="100" autocomplete="off"></div>
             <div><label for="paymentNote">收付款備註（選填）</label><input id="paymentNote" maxlength="500" autocomplete="off"></div>
@@ -630,6 +631,34 @@
         if(saved&&saved.key===key)localStorage.removeItem(storageKey);
       }catch(_error){}
     }
+    function paymentMethodRemaining(method){
+      if(!currentSale)return 0;
+      const direction=Number(currentSale.final_amount)<0?"OUT":"IN";
+      const total=Math.abs(Number(currentSale.final_amount));
+      const settled=payments.filter(item=>item.direction===direction).reduce((sum,item)=>sum+Number(item.amount||0),0);
+      const overallRemaining=Math.max(0,total-settled);
+      if(direction!=="IN"||currentSale.payment_method!=="MIXED")return overallRemaining;
+      let methodLimit=0;
+      if(method==="CARD"){
+        methodLimit=Number(currentSale.card_amount||0)+Number(currentSale.card_fee||0);
+      }else if(method==="CASH"){
+        methodLimit=Math.max(0,Number(currentSale.subtotal||0)-Number(currentSale.card_amount||0));
+      }
+      const methodSettled=payments.filter(item=>item.direction==="IN"&&item.payment_method===method)
+        .reduce((sum,item)=>sum+Number(item.amount||0),0);
+      return Math.max(0,Math.min(overallRemaining,methodLimit-methodSettled));
+    }
+    function setPaymentAmountForSelectedMethod(){
+      const method=$("actualPaymentMethod").value;
+      const remaining=paymentMethodRemaining(method);
+      $("actualPaymentAmount").max=remaining.toFixed(2);
+      $("actualPaymentAmount").value=remaining>0?remaining.toFixed(2):"";
+      $("actualPaymentAmount").disabled=remaining<=0;
+      $("confirmActualPayment").checked=false;
+      $("confirmActualPayment").disabled=remaining<=0;
+      $("recordPaymentButton").disabled=remaining<=0;
+    }
+
     function renderPayments(){
       const list=$("paymentsList");
       list.replaceChildren();
@@ -640,15 +669,22 @@
       $("paymentRemaining").textContent=money(remaining);
       $("paymentDirection").textContent=direction==="IN"?"待收款":"待退款／付款";
       $("paymentRemainingLabel").textContent=direction==="IN"?"尚未登記的應收餘額":"尚未登記的應付餘額";
-      $("actualPaymentAmount").value=remaining>0?remaining.toFixed(2):"";
-      $("actualPaymentAmount").max=remaining.toFixed(2);
-      $("actualPaymentAmount").disabled=remaining<=0;
-      $("actualPaymentMethod").disabled=remaining<=0;
+      const methodSelect=$("actualPaymentMethod");
+      const isMixedReceipt=direction==="IN"&&currentSale.payment_method==="MIXED";
+      const previousMethod=methodSelect.value;
+      const choices=isMixedReceipt
+        ?[["CASH","現金"],["CARD","刷卡（含 5% 手續費）"]]
+        :[["CASH","現金"],["CARD","刷卡"],["TRANSFER","轉帳"],["OTHER","其他"]];
+      methodSelect.replaceChildren();
+      choices.forEach(([value,label])=>methodSelect.add(new Option(label,value)));
+      methodSelect.value=choices.some(([value])=>value===previousMethod)?previousMethod:choices[0][0];
+      methodSelect.disabled=remaining<=0;
       $("paymentReference").disabled=remaining<=0;
       $("paymentNote").disabled=remaining<=0;
-      $("confirmActualPayment").checked=false;
-      $("confirmActualPayment").disabled=remaining<=0;
-      $("recordPaymentButton").disabled=remaining<=0;
+      $("paymentMethodHint").textContent=isMixedReceipt
+        ?"部分刷卡須分開登記：刷卡金額上限為刷卡本金加 5% 手續費，現金上限為未刷卡本金；此類銷售不接受轉帳或其他方式。"
+        :"請依現場實際收付方式逐筆登記，可分次完成。";
+      setPaymentAmountForSelectedMethod();
       if(!payments.length)list.append(node("div","empty","尚無收付款流水；實際收付款完成後，才會出現在這裡。"));
       payments.forEach(item=>{
         const card=node("article","payment-card");
@@ -693,8 +729,9 @@
       const total=Math.abs(Number(currentSale.final_amount));
       const settled=payments.filter(item=>item.direction===direction).reduce((sum,item)=>sum+Number(item.amount||0),0);
       const remaining=Math.max(0,total-settled);
-      if(!Number.isFinite(amount)||amount<=0||amount>remaining){
-        setPaymentStatus("本次金額必須大於 0，且不可超過尚未登記的餘額。","warning");return;
+      const methodRemaining=paymentMethodRemaining(payload.payment_method);
+      if(!Number.isFinite(amount)||amount<=0||amount>remaining||amount>methodRemaining){
+        setPaymentStatus("本次金額不可超過總餘額，且部分刷卡銷售須符合該付款方式的專屬上限。","warning");return;
       }
       let idempotencyKey;
       try{idempotencyKey=getPaymentIdempotencyKey(currentSale.id,payload);}
@@ -821,6 +858,7 @@
       setStatus("正在編輯原銷售草稿。儲存後會更新同一張草稿，不會額外新增一張銷售單。","warning");
     });
     $("paymentForm").addEventListener("submit",recordPayment);
+    $("actualPaymentMethod").addEventListener("change",setPaymentAmountForSelectedMethod);
     $("confirmActualPayment").addEventListener("change",()=>{
       $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||Number($("actualPaymentAmount").value)<=0;
     });
