@@ -384,7 +384,7 @@ def test_transfer_refund_is_linked_as_bank_outflow_without_cash_drawer_duplicati
             and row["source_id"] == str(refund_id)
         )
         assert refund_source["direction"] == "OUT"
-        assert refund_source["amount"] == "25.00"
+        assert Decimal(str(refund_source["amount"])) == Decimal("25.00")
         assert refund_source["description"].startswith("退貨退款")
 
         linked = client.post(
