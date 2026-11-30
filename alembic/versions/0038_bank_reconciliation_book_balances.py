@@ -1,6 +1,6 @@
 """Track bank-account book balances in reconciliation snapshots.
 
-Revision ID: 0038_bank_reconciliation_book_balances
+Revision ID: 0038_bank_recon_book_balance
 Revises: 0037_customer_order_sale_link
 Create Date: 2026-11-30
 """
@@ -12,7 +12,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "0038_bank_reconciliation_book_balances"
+revision: str = "0038_bank_recon_book_balance"
 down_revision: Union[str, None] = "0037_customer_order_sale_link"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
