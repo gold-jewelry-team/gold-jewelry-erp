@@ -164,6 +164,6 @@ test("post-close reference totals include only approved real supplements and pre
 
 test("post-close supplement source pickers hide ineligible customer-order sales and terminal orders", () => {
   assert.match(postCloseSources, /postCloseSales=\(sales\|\|\[\]\)\.filter\(row=>row\.status==="COMPLETED"&&!row\.customer_order_id\)/);
-  assert.match(postCloseSources, /postCloseCustomerOrders=\(orders\|\|\[\]\)\.filter\(row=>!\["COMPLETED","CANCELLED"\]\.includes\(row\.status\)\)/);
+  assert.match(postCloseSources, /postCloseCustomerOrders=\(orders\|\|\[\]\)\.filter\(row=>!\["COMPLETED","CANCELLED"\]\.includes\(row\.status\)&&\(!row\.sale_status\|\|row\.sale_status==="DRAFT"\)\)/);
   assert.match(html, /來源單幣別/);
 });
