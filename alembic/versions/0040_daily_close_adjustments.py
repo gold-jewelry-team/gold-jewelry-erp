@@ -115,10 +115,6 @@ def upgrade() -> None:
             name="uq_daily_closing_adjustments_id_company_site_closing",
         ),
         sa.UniqueConstraint(
-            "reverses_adjustment_id",
-            name="uq_daily_closing_adjustments_reversal_target",
-        ),
-        sa.UniqueConstraint(
             "closing_id", "idempotency_key",
             name="uq_daily_closing_adjustments_closing_idempotency",
         ),
