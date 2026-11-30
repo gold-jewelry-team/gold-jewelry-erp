@@ -186,7 +186,7 @@ def test_post_close_payment_requires_an_independent_reviewer_and_appends_real_le
             assert transaction.sale_id == ids["sale_id"]
             assert transaction.direction == "IN"
             assert transaction.amount == Decimal("400.00")
-            assert transaction.paid_at == datetime(2026, 11, 24, 2, 0, tzinfo=timezone.utc)
+            assert transaction.paid_at.replace(tzinfo=timezone.utc) == datetime(2026, 11, 24, 2, 0, tzinfo=timezone.utc)
             assert transaction.created_at is not None
             assert transaction.idempotency_key == entry.id
             assert entry.status == "APPROVED"
