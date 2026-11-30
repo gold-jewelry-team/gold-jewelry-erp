@@ -343,7 +343,7 @@
           fetchJson(base+"/gold-prices/effective?site_id="+encodeURIComponent(siteId)+"&price_type=BUY"),
           fetchJson(base+"/gold-prices/effective?site_id="+encodeURIComponent(siteId)+"&price_type=SELL")
         ]);
-        stockRows=(Array.isArray(stock)?stock:[]).filter(row=>Number(row.quantity)>0);
+        stockRows=(Array.isArray(stock)?stock:[]).filter(row=>Number(row.quantity)>=1);
         $("priceInfo").replaceChildren();
         const buyBox=node("div","price"),sellBox=node("div","price");
         buyBox.append(node("small","","目前買進金價"),node("strong","",formatPrice(buy)));
@@ -362,7 +362,7 @@
       }
     }
     function locationsFor(productId){
-      return stockRows.filter(row=>row.product_id===productId&&Number(row.quantity)>0);
+      return stockRows.filter(row=>row.product_id===productId&&Number(row.quantity)>=1);
     }
     function renderProducts(rows){
       const list=$("productList");
@@ -398,12 +398,12 @@
         wrap.append(label,select);
         const button=node("button","","加入 1 件");
         const updateAddState=()=>{
-          const available=slots.reduce((sum,row)=>sum+Number(row.quantity||0),0);
+          const available=slots.reduce((sum,row)=>sum+Math.floor(Number(row.quantity||0)),0);
           const selected=slots.find(row=>row.location_id===select.value);
           const used=cart.filter(line=>line.product_id===product.id).length;
           const usedAtSelected=selected?cart.filter(line=>line.product_id===product.id&&line.source_location_id===selected.location_id).length:0;
           const remaining=available-used;
-          button.disabled=!selected||remaining<=0||usedAtSelected>=Number(selected.quantity||0);
+          button.disabled=!selected||remaining<=0||usedAtSelected>=Math.floor(Number(selected.quantity||0));
           button.textContent=remaining<=0?"本次已選滿": "加入 1 件（尚可選 "+remaining+" 件）";
         };
         select.addEventListener("change",updateAddState);
@@ -411,7 +411,7 @@
           const chosen=slots.find(row=>row.location_id===select.value);
           if(!chosen)return;
           const used=cart.filter(line=>line.product_id===product.id&&line.source_location_id===chosen.location_id).length;
-          if(used>=Number(chosen.quantity||0))return;
+          if(used>=Math.floor(Number(chosen.quantity||0)))return;
           cart.push({product,product_id:product.id,source_location_id:chosen.location_id,
             old_gold_weight:"0",trade_in_source:""});
           renderCart();
@@ -447,6 +447,7 @@
       if(!cart.length){
         list.append(node("div","empty","尚未選擇商品。"));
         $("createDraftButton").disabled=true;
+        if(products.length)renderProducts(products);
         return;
       }
       cart.forEach((line,index)=>{
