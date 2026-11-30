@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+
+const html = fs.readFileSync("app/static/index.html", "utf8");
+const renderStart = html.indexOf("function renderClosingAdjustments(rows){");
+const renderEnd = html.indexOf("async function loadClosingAdjustments(){", renderStart);
+assert.notEqual(renderStart, -1, "the post-close adjustment renderer must exist");
+assert.notEqual(renderEnd, -1, "the renderer must have a stable boundary");
+const renderer = html.slice(renderStart, renderEnd);
+
+const createStart = html.indexOf('$("closingAdjustmentCreateForm").addEventListener("submit"');
+const reviewStart = html.indexOf('$("closingAdjustmentList").addEventListener("submit"');
+const goldPriceStart = html.indexOf('$("goldPriceEffectiveAt").value=taipeiDateTimeLocalValue();', reviewStart);
+assert.notEqual(createStart, -1, "the create form must have a submit handler");
+assert.notEqual(reviewStart, -1, "the independent review list must have a submit handler");
+assert.ok(goldPriceStart > reviewStart, "the adjustment handlers must have a stable end boundary");
+const handlers = html.slice(createStart, goldPriceStart);
+
+test("post-close correction form explains immutability and independent approval", () => {
+  assert.match(html, /id="closingAdjustmentCreateForm"/);
+  assert.match(html, /原結帳快照永遠保留不變/);
+  assert.match(html, /由另一位登入者覆核/);
+  assert.match(html, /只有「已核准」項目會列入調整後參考金額/);
+  assert.match(html, /不會偽造實際收付款、變動銀行餘額或改動庫存/);
+});
+
+test("approved entries alone contribute to the adjustment reference totals", () => {
+  assert.match(renderer, /rows\.filter\(row=>row\.status==="APPROVED"\)/);
+  assert.match(renderer, /待覆核與已退回項目不會計入調整後金額/);
+  assert.match(renderer, /調整後參考金額/);
+});
+
+test("pending corrections can be approved or rejected with a required review note", () => {
+  assert.match(renderer, /data-review-decision="APPROVE"/);
+  assert.match(renderer, /data-review-decision="REJECT"/);
+  assert.match(renderer, /name="review_note".*required/);
+  assert.match(handlers, /review_note:reviewNote/);
+  assert.match(handlers, /decision/);
+});
+
+test("correction effective timestamps are submitted in Taiwan time and the server decides the actor identity", () => {
+  assert.match(handlers, /new Date\(effectiveValue\+":00\+08:00"\)/);
+  assert.match(handlers, /effective_at:effectiveAt\.toISOString\(\)/);
+  assert.doesNotMatch(handlers, /created_by_name/);
+  assert.doesNotMatch(handlers, /reviewed_by_name/);
+});
+
+test("the workspace includes all supported closing metrics and signed adjustments", () => {
+  for (const metric of [
+    "gross_sales_amount", "return_reversal_amount", "collected_amount",
+    "refunded_amount", "supplier_paid_amount", "supplier_payment_reversed_amount",
+    "expenses_paid_amount", "cash_drawer_in_amount", "cash_drawer_out_amount",
+  ]) {
+    assert.match(html, new RegExp('value="' + metric + '"'));
+  }
+  assert.match(html, /step="0\.01"/);
+  assert.match(html, /可正可負/);
+});
