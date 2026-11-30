@@ -1508,3 +1508,270 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
         assert any(method == "POST" and url.endswith("/payments") for method, url in requests)
         assert not page_errors, page_errors
         browser.close()
+
+
+def employee_purchasing_workspace_payload(*, missing_permission=None, denied_permission=None, purchase_scope="ALL"):
+    required = [
+        ("company_settings.view", "公司設定－查看", "company_settings", "view"),
+        ("purchases.view", "採購－查看", "purchases", "view"),
+        ("purchases.create", "採購－新增", "purchases", "create"),
+        ("purchases.update", "採購－修改", "purchases", "update"),
+        ("purchases.void", "採購－作廢", "purchases", "void"),
+        ("suppliers.view", "供應商－查看", "suppliers", "view"),
+        ("products.view", "商品－查看", "products", "view"),
+        ("inventory.create", "庫存－新增", "inventory", "create"),
+    ]
+    permissions = []
+    for code, name, resource, action in required:
+        if code == missing_permission:
+            continue
+        allowed = code != denied_permission
+        scope = purchase_scope if code == "purchases.view" else "ALL"
+        permissions.append(permission(code, name, resource, action, allowed, scope))
+    return {
+        "authenticated": True,
+        "user": {"id": "purchase-user", "display_name": "採購員", "email": "purchase@example.com"},
+        "status": "ACTIVE",
+        "memberships": [{
+            "id": "purchase-membership",
+            "company_id": "company-purchase",
+            "company_name": "採購測試銀樓",
+            "company_code": "PURCHASE",
+            "company_is_active": True,
+            "status": "ACTIVE",
+            "roles": [{"code": "PURCHASING", "name": "採購人員"}],
+            "permissions": permissions,
+        }],
+    }
+
+
+def test_employee_purchasing_workbench_creates_submits_and_retries_receipt_exactly_once(static_server):
+    workspace = employee_purchasing_workspace_payload()
+    company_id = "company-purchase"
+    site_id = "site-purchase"
+    supplier_id = "supplier-purchase"
+    product_id = "product-purchase"
+    location_id = "location-purchase-safe"
+    requests = []
+    created_payloads = []
+    receipt_payloads = []
+    purchase_state = None
+    first_receipt_response_lost = False
+
+    site = {
+        "id": site_id, "company_id": company_id, "code": "SHOP01", "name": "本店",
+        "address": None, "phone": None, "is_active": True,
+        "created_at": "2026-11-25T00:00:00+00:00", "updated_at": "2026-11-25T00:00:00+00:00",
+    }
+    supplier = {
+        "id": supplier_id, "company_id": company_id, "code": "SUP-01", "name": "金飾供應商",
+        "tax_id": None, "contact_name": None, "phone": None, "address": None, "note": None,
+        "is_active": True, "created_at": "2026-11-25T00:00:00+00:00",
+        "updated_at": "2026-11-25T00:00:00+00:00",
+    }
+    product = {
+        "id": product_id, "company_id": company_id, "category_id": None,
+        "product_code": "RING-001", "barcode": "471000000001",
+        "name": "黃金戒指", "material_code": "GOLD",
+        "gross_weight": "2.5000", "net_weight": "2.3000",
+        "weight_unit_code": "QIAN", "labor_fee": "300.00",
+        "chain_length": None, "style_code": "R", "note": None,
+        "is_active": True, "created_at": "2026-11-25T00:00:00+00:00",
+        "updated_at": "2026-11-25T00:00:00+00:00",
+    }
+    location = {
+        "id": location_id, "site_id": site_id, "code": "SAFE",
+        "name": "保險櫃", "location_type": "SAFE", "description": None,
+        "is_active": True, "created_at": "2026-11-25T00:00:00+00:00",
+        "updated_at": "2026-11-25T00:00:00+00:00",
+    }
+
+    def purchase_record(payload, status="DRAFT", received_quantity="0.000"):
+        lines = []
+        for index, line in enumerate(payload["lines"], start=1):
+            lines.append({
+                "id": f"purchase-line-{index}", "purchase_id": "purchase-created-1",
+                "product_id": line["product_id"], "quantity": line["quantity"],
+                "received_quantity": received_quantity, "weight": line.get("weight"),
+                "weight_unit_code": line.get("weight_unit_code"),
+                "unit_cost": line["unit_cost"], "cost_labor_fee": line["cost_labor_fee"],
+                "note": line.get("note"), "created_at": "2026-11-30T07:00:00+00:00",
+            })
+        return {
+            "id": "purchase-created-1", "company_id": company_id, "site_id": site_id,
+            "supplier_id": supplier_id, "purchase_no": payload["purchase_no"],
+            "order_date": payload["order_date"], "expected_date": payload.get("expected_date"),
+            "status": status, "currency_code": payload["currency_code"],
+            "note": payload.get("note"), "created_at": "2026-11-30T07:00:00+00:00",
+            "updated_at": "2026-11-30T07:00:00+00:00", "lines": lines,
+        }
+
+    def handle_company_api(route):
+        nonlocal purchase_state, first_receipt_response_lost
+        request = route.request
+        path = request.url.split("?", 1)[0]
+        requests.append((request.method, path))
+        if request.method == "GET" and path.endswith("/sites"):
+            json_response(route, [site])
+        elif request.method == "GET" and path.endswith("/suppliers"):
+            json_response(route, [supplier])
+        elif request.method == "GET" and path.endswith("/products"):
+            json_response(route, [product])
+        elif request.method == "GET" and path.endswith("/storage-locations"):
+            json_response(route, [location])
+        elif request.method == "GET" and path.endswith("/purchases"):
+            json_response(route, [purchase_state] if purchase_state else [])
+        elif request.method == "POST" and path.endswith("/purchases"):
+            payload = json.loads(request.post_data)
+            created_payloads.append(payload)
+            purchase_state = purchase_record(payload)
+            json_response(route, purchase_state, status=201)
+        elif request.method == "POST" and path.endswith("/submit"):
+            assert purchase_state is not None
+            purchase_state["status"] = "ORDERED"
+            json_response(route, {
+                "purchase_id": purchase_state["id"], "status": "ORDERED", "message": "採購單已送出。"
+            })
+        elif request.method == "POST" and path.endswith("/receive"):
+            payload = json.loads(request.post_data)
+            receipt_payloads.append(payload)
+            assert purchase_state is not None
+            if not first_receipt_response_lost:
+                first_receipt_response_lost = True
+                purchase_state["status"] = "PARTIALLY_RECEIVED"
+                purchase_state["lines"][0]["received_quantity"] = "1.000"
+                # Model a committed server transaction whose HTTP response is lost.
+                route.abort("failed")
+                return
+            assert payload["idempotency_key"] == receipt_payloads[0]["idempotency_key"]
+            assert payload["location_id"] == receipt_payloads[0]["location_id"]
+            assert payload["received_quantity"] == receipt_payloads[0]["received_quantity"]
+            json_response(route, {
+                "purchase_id": purchase_state["id"], "status": "PARTIALLY_RECEIVED",
+                "message": "驗收完成，已新增庫存入庫流水。"
+            })
+        else:
+            raise AssertionError(f"Unexpected employee purchasing API: {request.method} {path}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", lambda route: json_response(route, workspace))
+        page.route("**/companies/company-purchase/**", handle_company_api)
+        page.goto(
+            f"{static_server}/employee_purchases.html?company_id=company-purchase",
+            wait_until="domcontentloaded",
+        )
+
+        page.get_by_text("採購測試銀樓").wait_for()
+        page.get_by_role("button", name="＋ 新增採購草稿").click()
+        page.locator("#purchaseFormPanel").wait_for(state="visible")
+        page.locator("#purchaseSite").select_option(site_id)
+        page.locator("#purchaseSupplier").select_option(supplier_id)
+        page.locator("#purchaseLines .purchase-line select[aria-label='商品']").select_option(product_id)
+        page.locator("#purchaseLines .purchase-line input[aria-label='採購數量']").fill("2")
+        page.locator("#purchaseLines .purchase-line input[aria-label='本批總重量']").fill("5.0000")
+        page.locator("#purchaseLines .purchase-line input[aria-label='每件進貨成本']").fill("12000")
+        page.locator("#purchaseLines .purchase-line input[aria-label='每件工費']").fill("300")
+        page.locator("#confirmPurchaseSave").check()
+        page.get_by_role("button", name="儲存採購草稿").click()
+        page.get_by_text("採購草稿已建立；尚未送出，也尚未增加庫存。").wait_for()
+        assert len(created_payloads) == 1
+        assert created_payloads[0]["site_id"] == site_id
+        assert created_payloads[0]["supplier_id"] == supplier_id
+        assert created_payloads[0]["lines"][0]["product_id"] == product_id
+        assert created_payloads[0]["lines"][0]["quantity"] == "2"
+
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_role("button", name="送出採購單").click()
+        page.get_by_text("採購單已送出，目前狀態：已下單。").wait_for()
+        assert purchase_state["status"] == "ORDERED"
+
+        page.locator("#list .receive-box").wait_for()
+        receive_box = page.locator("#list .receive-box").first
+        receive_box.locator("select[aria-label='入庫儲位']").select_option(location_id)
+        receive_box.locator("input[aria-label='本次驗收數量']").fill("1")
+        receive_box.get_by_role("button", name="確認驗收並入庫").click()
+        page.get_by_text("若網路中斷，請用原本相同的儲位與數量重試").wait_for()
+        assert len(receipt_payloads) == 1
+        first_key = receipt_payloads[0]["idempotency_key"]
+        assert first_key
+
+        # The mock server already committed the receipt on the first attempt.
+        # Retrying in the browser must reuse the exact key and not post a second quantity.
+        receive_box.get_by_role("button", name="確認驗收並入庫").click()
+        page.get_by_text("驗收已保存，庫存入庫流水已建立。").wait_for()
+        assert len(receipt_payloads) == 2
+        assert receipt_payloads[1]["idempotency_key"] == first_key
+        assert purchase_state["lines"][0]["received_quantity"] == "1.000"
+        assert purchase_state["status"] == "PARTIALLY_RECEIVED"
+        assert not page_errors, page_errors
+        browser.close()
+
+
+def test_employee_purchasing_workbench_hides_create_and_receive_without_grants(static_server):
+    cases = [
+        ("purchases.create", True, False),
+        ("inventory.create", False, True),
+    ]
+    for missing_permission, expect_create, expect_receive in cases:
+        workspace = employee_purchasing_workspace_payload(missing_permission=missing_permission)
+        purchase = {
+            "id": "purchase-existing-1", "company_id": "company-purchase",
+            "site_id": "site-purchase", "supplier_id": "supplier-purchase",
+            "purchase_no": "PO-EXISTING-001", "order_date": "2026-11-30",
+            "expected_date": None, "status": "ORDERED", "currency_code": "TWD",
+            "note": None, "created_at": "2026-11-30T07:00:00+00:00",
+            "updated_at": "2026-11-30T07:00:00+00:00",
+            "lines": [{
+                "id": "purchase-line-1", "purchase_id": "purchase-existing-1",
+                "product_id": "product-purchase", "quantity": "1.000",
+                "received_quantity": "0.000", "weight": "2.0000",
+                "weight_unit_code": "QIAN", "unit_cost": "10000.00",
+                "cost_labor_fee": "100.00", "note": None,
+                "created_at": "2026-11-30T07:00:00+00:00",
+            }],
+        }
+
+        def handle_api(route):
+            path = route.request.url.split("?", 1)[0]
+            if route.request.method == "GET" and path.endswith("/sites"):
+                json_response(route, [{
+                    "id": "site-purchase", "company_id": "company-purchase",
+                    "code": "SHOP01", "name": "本店", "address": None, "phone": None,
+                    "is_active": True, "created_at": "2026-11-25T00:00:00+00:00",
+                    "updated_at": "2026-11-25T00:00:00+00:00",
+                }])
+            elif route.request.method == "GET" and path.endswith("/storage-locations"):
+                json_response(route, [{
+                    "id": "location-purchase-safe", "site_id": "site-purchase",
+                    "code": "SAFE", "name": "保險櫃", "location_type": "SAFE",
+                    "description": None, "is_active": True,
+                    "created_at": "2026-11-25T00:00:00+00:00",
+                    "updated_at": "2026-11-25T00:00:00+00:00",
+                }])
+            elif route.request.method == "GET" and path.endswith("/purchases"):
+                json_response(route, [purchase])
+            else:
+                # Optional supplier/product master APIs are intentionally omitted
+                # when their permissions are not relevant to these two cases.
+                if path.endswith("/suppliers") or path.endswith("/products"):
+                    json_response(route, [])
+                else:
+                    raise AssertionError(f"Unexpected employee purchasing API: {route.request.method} {path}")
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.route("**/auth/google/workspace", lambda route: json_response(route, workspace))
+            page.route("**/companies/company-purchase/**", handle_api)
+            page.goto(
+                f"{static_server}/employee_purchases.html?company_id=company-purchase",
+                wait_until="domcontentloaded",
+            )
+            page.get_by_text("採購測試銀樓").wait_for()
+            assert page.locator("#openCreateButton").is_visible() is expect_create
+            assert page.locator("#list .receive-box").count() > 0 is expect_receive
+            browser.close()
