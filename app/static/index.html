@@ -1488,7 +1488,7 @@ button.secondary:disabled{opacity:.42}
  <div id="postCloseReferenceTotals"></div>
  <form id="postClosePaymentCreateForm">
   <div class="grid">
-   <div class="field"><label for="postCloseSourceType">補登來源單據</label><select id="postCloseSourceType" required><option value="SALE">銷售單收款</option><option value="SALE_RETURN">退貨單收款／退款</option><option value="CUSTOMER_ORDER">客訂收款／訂金退款</option></select></div>
+   <div class="field"><label for="postCloseSourceType">補登來源單據</label><select id="postCloseSourceType" required><option value="SALE">銷售單收款／退款</option><option value="SALE_RETURN">退貨單收款／退款</option><option value="CUSTOMER_ORDER">客訂收款／訂金退款</option></select></div>
    <div class="field" id="postCloseCustomerOrderActionField"><label for="postCloseCustomerOrderAction">客訂操作</label><select id="postCloseCustomerOrderAction"><option value="COLLECT">補登收款</option><option value="REFUND">補登訂金退款</option></select></div>
    <div class="field wide" id="postCloseSaleField"><label for="postCloseSaleSelect">銷售單（限已完成）</label><select id="postCloseSaleSelect" required><option value="">載入銷售單中…</option></select></div>
    <div class="field wide hidden" id="postCloseReturnField"><label for="postCloseReturnSelect">退貨單</label><select id="postCloseReturnSelect"><option value="">請先選擇原銷售單</option></select></div>
@@ -2946,7 +2946,7 @@ async function loadPostClosePaymentSources(){
    api("/companies/"+companyId+"/customer-orders?site_id="+encodeURIComponent(selectedSiteId)+"&limit=500")
   ]);
   postCloseSales=(sales||[]).filter(row=>row.status==="COMPLETED"&&!row.customer_order_id);
-  postCloseCustomerOrders=(orders||[]).filter(row=>!["COMPLETED","CANCELLED"].includes(row.status));
+  postCloseCustomerOrders=(orders||[]).filter(row=>!["COMPLETED","CANCELLED"].includes(row.status)&&(!row.sale_status||row.sale_status==="DRAFT"));
   $("postCloseSaleSelect").innerHTML='<option value="">請選擇已完成銷售單</option>'+postCloseSales.map(row=>'<option value="'+escapeHtml(row.id)+'">'+escapeHtml(row.sale_no)+' · '+escapeHtml(row.final_amount)+' 元</option>').join("");
   $("postCloseOrderSelect").innerHTML='<option value="">請選擇客訂單</option>'+postCloseCustomerOrders.map(row=>'<option value="'+escapeHtml(row.id)+'">'+escapeHtml(row.order_no)+' · '+escapeHtml(row.customer_name)+' · 餘額 '+escapeHtml(row.balance_amount)+' 元</option>').join("");
   await loadPostCloseReturns();
