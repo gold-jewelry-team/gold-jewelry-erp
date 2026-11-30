@@ -115,6 +115,18 @@ def test_sale_and_return_payment_retries_are_idempotent_and_payload_bound():
         )
         assert same_key_other_source.status_code == 409
 
+        # A separate receipt raises the original sale's net collected amount
+        # to NT$300, which is enough to authorize the NT$200 return refund.
+        additional_receipt = client.post(
+            f"{base}/sales/{sale_id}/payments",
+            json={
+                "payment_method": "CASH",
+                "amount": "200.00",
+                "reference_no": "CASH-RECEIPT-002",
+            },
+        )
+        assert additional_receipt.status_code == 201, additional_receipt.text
+
         return_key = str(uuid4())
         return_payload = {
             "payment_method": "TRANSFER",
@@ -134,7 +146,7 @@ def test_sale_and_return_payment_retries_are_idempotent_and_payload_bound():
         assert refund_retry.json()["id"] == refund.json()["id"]
 
         check = TestSession()
-        assert check.query(PaymentTransaction).count() == 2
+        assert check.query(PaymentTransaction).count() == 3
         check.close()
     finally:
         app.dependency_overrides.clear()
