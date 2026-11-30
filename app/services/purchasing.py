@@ -25,8 +25,8 @@ def create_purchase(session: Session, *, company_id: UUID, site_id: UUID, suppli
     supplier = session.get(Supplier, supplier_id)
     if company is None:
         raise ValueError("找不到指定公司。")
-    if site is None or site.company_id != company_id or not site.is_active:
-        raise ValueError("據點不存在、已停用或不屬於指定公司。")
+    if site is None or site.company_id != company_id:
+        raise ValueError("據點不存在或不屬於指定公司。")
     if supplier is None or supplier.company_id != company_id or not supplier.is_active:
         raise ValueError("供應商不存在、未啟用或不屬於指定公司。")
     if not lines:
@@ -41,17 +41,6 @@ def create_purchase(session: Session, *, company_id: UUID, site_id: UUID, suppli
     if any(p.company_id != company_id or not p.is_active for p in products.values()):
         raise ValueError("採購商品未啟用或不屬於指定公司。")
 
-    normalized_lines = []
-    for item in lines:
-        normalized = dict(item)
-        product_unit = (products[item["product_id"]].weight_unit_code or "QIAN").strip().upper()
-        requested_unit = (normalized.get("weight_unit_code") or product_unit).strip().upper()
-        if requested_unit != product_unit:
-            raise ValueError(
-                f"採購商品重量單位必須與商品主檔一致（商品單位：{product_unit}）。"
-            )
-        normalized["weight_unit_code"] = product_unit
-        normalized_lines.append(normalized)
 
     purchase = Purchase(
         company_id=company_id, site_id=site_id, supplier_id=supplier_id,
@@ -60,7 +49,7 @@ def create_purchase(session: Session, *, company_id: UUID, site_id: UUID, suppli
     )
     session.add(purchase)
     session.flush()
-    for item in normalized_lines:
+    for item in lines:
         session.add(PurchaseLine(purchase_id=purchase.id, **item))
     session.flush()
     return purchase
@@ -110,17 +99,6 @@ def update_purchase(
     if any(not p.is_active and product_id not in existing_product_ids for product_id, p in products.items()):
         raise ValueError("不可新增停用中的商品至採購草稿。")
 
-    normalized_lines = []
-    for item in lines:
-        normalized = dict(item)
-        product_unit = (products[item["product_id"]].weight_unit_code or "QIAN").strip().upper()
-        requested_unit = (normalized.get("weight_unit_code") or product_unit).strip().upper()
-        if requested_unit != product_unit:
-            raise ValueError(
-                f"採購商品重量單位必須與商品主檔一致（商品單位：{product_unit}）。"
-            )
-        normalized["weight_unit_code"] = product_unit
-        normalized_lines.append(normalized)
 
     purchase.site_id = site_id
     purchase.supplier_id = supplier_id
@@ -277,14 +255,6 @@ def receive_purchase_line(
         raise ValueError("商品不存在或不屬於採購單公司。")
     if location is None or location.site_id != purchase.site_id or not location.is_active:
         raise ValueError("入庫儲存位置不存在、未啟用或不屬於採購據點。")
-    product_unit = (product.weight_unit_code or "QIAN").strip().upper()
-    line_unit = (line.weight_unit_code or product_unit).strip().upper()
-    if line_unit != product_unit:
-        raise ValueError(
-            f"採購明細重量單位與商品主檔不一致（商品單位：{product_unit}）；"
-            "請先修正採購明細，避免庫存重量單位混用。"
-        )
-    line.weight_unit_code = product_unit
 
     receipt_weight = None
     if line.weight is not None:
@@ -309,7 +279,7 @@ def receive_purchase_line(
     movement = InventoryMovement(
         company_id=purchase.company_id, site_id=purchase.site_id, product_id=line.product_id,
         movement_type="RECEIPT", to_location_id=location_id, quantity=received_quantity,
-        weight=receipt_weight, weight_unit_code=product_unit,
+        weight=receipt_weight, weight_unit_code=line.weight_unit_code,
         reference_type=reference_type, reference_id=line.id,
         note=note,
     )
