@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
 from io import BytesIO
@@ -26,6 +27,13 @@ from app.routers.schemas.product_master import (
 )
 
 router = APIRouter(tags=["product-master"])
+
+_PRODUCT_WEIGHT_UNIT_GRAMS = {
+    "QIAN": Decimal("3.75"),
+    "GRAM": Decimal("1"),
+    "TAEL": Decimal("37.5"),
+}
+_PRODUCT_WEIGHT_QUANTUM = Decimal("0.0001")
 
 
 def get_db():
@@ -245,12 +253,38 @@ def update_product(
     if (
         changes.get("weight_unit_code") is not None
         and changes["weight_unit_code"] != product.weight_unit_code
-        and not {"gross_weight", "net_weight"}.issubset(changes)
     ):
-        raise HTTPException(
-            status_code=422,
-            detail="變更重量單位時，必須同時提交換算後的總重與淨重，避免只改單位造成重量錯算。",
-        )
+        if not {"gross_weight", "net_weight"}.issubset(changes):
+            raise HTTPException(
+                status_code=422,
+                detail="變更重量單位時，必須同時提交換算後的總重與淨重，避免只改單位造成重量錯算。",
+            )
+        previous_grams = _PRODUCT_WEIGHT_UNIT_GRAMS[product.weight_unit_code]
+        next_grams = _PRODUCT_WEIGHT_UNIT_GRAMS[changes["weight_unit_code"]]
+        expected_gross = (
+            product.gross_weight * previous_grams / next_grams
+        ).quantize(_PRODUCT_WEIGHT_QUANTUM, rounding=ROUND_HALF_UP)
+        expected_net = (
+            product.net_weight * previous_grams / next_grams
+        ).quantize(_PRODUCT_WEIGHT_QUANTUM, rounding=ROUND_HALF_UP)
+        supplied_gross = Decimal(str(changes["gross_weight"]))
+        supplied_net = Decimal(str(changes["net_weight"]))
+        rounding_tolerance = _PRODUCT_WEIGHT_QUANTUM
+        if (
+            abs(supplied_gross - expected_gross) > rounding_tolerance
+            or abs(supplied_net - expected_net) > rounding_tolerance
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "總重與淨重未依原重量單位換算；"
+                    f"正確值應為總重 {expected_gross}、淨重 {expected_net} "
+                    f"（{changes['weight_unit_code']}）。"
+                ),
+            )
+        # Persist the server-calculated rounded values as the canonical snapshot.
+        changes["gross_weight"] = expected_gross
+        changes["net_weight"] = expected_net
     if "product_code" in changes and changes["product_code"] is not None:
         sequence = db.scalar(
             select(ProductCodeSequence)
