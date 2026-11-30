@@ -176,6 +176,15 @@
     let productsById=new Map();
     let canSuppliers=false;
     let canProducts=false;
+    let canCreatePurchase=false;
+    let canEditPurchase=false;
+    let canSubmitPurchase=false;
+    let canCancelPurchase=false;
+    let canReceivePurchase=false;
+    let sites=[];
+    let locationsBySite=new Map();
+    let editingPurchaseId=null;
+    let purchaseLineSequence=0;
     function node(tag,cls,text){
       const el=document.createElement(tag);
       if(cls)el.className=cls;
@@ -201,11 +210,52 @@
       box.className="notice"+(kind?" "+kind:"");
       box.textContent=message;
     }
-    function grantScope(membership,code){
+    function permissionGrant(membership,code){
       const item=(membership.permissions||[]).find(grant=>grant.code===code);
+      return item&&item.is_allowed===true?item:null;
+    }
+    function grantScope(membership,code){
+      const item=permissionGrant(membership,code);
       return item?item.data_scope:null;
     }
+    function hasAllGrant(membership,code){
+      const item=permissionGrant(membership,code);
+      return Boolean(item&&item.data_scope==="ALL");
+    }
+    function hasCreateGrant(membership,code){
+      const item=permissionGrant(membership,code);
+      return Boolean(item&&(item.data_scope==="ALL"||item.data_scope==="OWN"));
+    }
     function validView(scope){return scope==="ALL"||scope==="OWN";}
+    function setFormNotice(message,kind){
+      const box=$("purchaseFormNotice");
+      box.className="notice"+(kind?" "+kind:"");
+      box.textContent=message;
+    }
+    function localDateValue(){
+      const now=new Date();
+      return [now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
+    }
+    function generatePurchaseNo(){
+      const now=new Date();
+      const stamp=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0"),
+        String(now.getHours()).padStart(2,"0"),String(now.getMinutes()).padStart(2,"0"),String(now.getSeconds()).padStart(2,"0")].join("");
+      return "PO-"+stamp+"-"+crypto.randomUUID().replace(/-/g,"").slice(0,6).toUpperCase();
+    }
+    function fillSelect(select,rows,placeholder,labelFor){
+      select.replaceChildren(new Option(placeholder,""));
+      rows.forEach(row=>select.add(new Option(labelFor(row),row.id)));
+    }
+    function setFormSites(){
+      fillSelect($("purchaseSite"),sites,"請選擇收貨據點",row=>row.code+"　"+row.name);
+    }
+    function setFormSuppliers(){
+      fillSelect($("purchaseSupplier"),Array.from(suppliersById.values()),"請選擇供應商",row=>row.code+"　"+row.name);
+    }
+    function setFormProducts(select,selectedId){
+      fillSelect(select,Array.from(productsById.values()),"請選擇商品",row=>row.product_code+"　"+row.name);
+      if(selectedId)select.value=selectedId;
+    }
     async function fetchJson(path){
       const response=await fetch(path,{credentials:"same-origin",cache:"no-store"});
       const data=await response.json().catch(()=>({}));
@@ -213,7 +263,11 @@
         window.location.replace("/login");
         throw new Error("登入已失效，請重新登入。");
       }
-      if(!response.ok)throw new Error(data.detail||"無法載入資料，請稍後再試。");
+      if(!response.ok){
+        const error=new Error(data.detail||"無法載入資料，請稍後再試。");
+        error.status=response.status;
+        throw error;
+      }
       return data;
     }
     function dateText(value){
@@ -243,6 +297,350 @@
       };
       return map[status]||{label:status?"其他狀態":"狀態未設定",cls:"badge"};
     }
+    function addPurchaseLine(seed={}){
+      const row=node("article","purchase-line");
+      row.dataset.lineKey=String(++purchaseLineSequence);
+      const head=node("div","purchase-line-head");
+      head.append(node("strong","","商品明細 "+purchaseLineSequence));
+      const remove=node("button","danger-button","移除此項");
+      remove.type="button";
+      remove.addEventListener("click",()=>row.remove());
+      head.append(remove);
+      row.append(head);
+      const fields=node("div","line-fields");
+      const makeField=(labelText,control,wide=false)=>{
+        const wrap=node("div","form-field"+(wide?" wide":""));
+        wrap.append(node("label","",labelText),control);
+        return wrap;
+      };
+      const product=node("select","");
+      setFormProducts(product,seed.product_id||"");
+      product.setAttribute("aria-label","商品");
+      product.addEventListener("change",()=>{
+        const selected=productsById.get(product.value);
+        if(selected&&selected.weight_unit_code)unit.value=selected.weight_unit_code;
+      });
+      const quantity=node("input","");
+      quantity.type="number";quantity.min="0.001";quantity.step="0.001";quantity.value=seed.quantity??"1";
+      quantity.inputMode="decimal";quantity.setAttribute("aria-label","採購數量");
+      const weight=node("input","");
+      weight.type="number";weight.min="0";weight.step="0.0001";weight.placeholder="可留空";
+      weight.value=seed.weight===null||seed.weight===undefined?"":String(seed.weight);
+      weight.inputMode="decimal";weight.setAttribute("aria-label","本批總重量");
+      const unit=node("select","");
+      [["QIAN","錢"],["GRAM","公克"],["TAEL","兩"]].forEach(([value,label])=>unit.add(new Option(label,value)));
+      unit.value=seed.weight_unit_code||"QIAN";
+      const unitCost=node("input","");
+      unitCost.type="number";unitCost.min="0";unitCost.step="0.01";unitCost.value=seed.unit_cost??"0";
+      unitCost.inputMode="decimal";unitCost.setAttribute("aria-label","每件進貨成本");
+      const labor=node("input","");
+      labor.type="number";labor.min="0";labor.step="0.01";labor.value=seed.cost_labor_fee??"0";
+      labor.inputMode="decimal";labor.setAttribute("aria-label","每件工費");
+      const note=node("input","");
+      note.type="text";note.maxLength=500;note.value=seed.note||"";note.placeholder="明細備註（選填）";
+      fields.append(
+        makeField("商品",product,true),
+        makeField("數量",quantity),
+        makeField("本批總重量（選填）",weight),
+        makeField("重量單位",unit),
+        makeField("每件進貨成本",unitCost),
+        makeField("每件工費",labor),
+        makeField("明細備註",note,true)
+      );
+      row.append(fields);
+      $("purchaseLines").append(row);
+      return row;
+    }
+    function openPurchaseForm(purchase=null){
+      if(!purchase&&!canCreatePurchase)return;
+      if(purchase&&!canEditPurchase)return;
+      editingPurchaseId=purchase?purchase.id:null;
+      $("purchaseFormTitle").textContent=purchase?"修改採購草稿":"新增採購草稿";
+      $("purchaseNo").value=purchase?.purchase_no||generatePurchaseNo();
+      $("purchaseOrderDate").value=purchase?.order_date||localDateValue();
+      $("purchaseExpectedDate").value=purchase?.expected_date||"";
+      $("purchaseCurrency").value=purchase?.currency_code||"TWD";
+      $("purchaseNote").value=purchase?.note||"";
+      $("purchaseSite").value=purchase?.site_id||"";
+      $("purchaseSupplier").value=purchase?.supplier_id||"";
+      $("purchaseLines").replaceChildren();
+      purchaseLineSequence=0;
+      const sourceLines=purchase?.lines||[{}];
+      sourceLines.forEach(line=>addPurchaseLine(line));
+      $("confirmPurchaseSave").checked=false;
+      $("savePurchaseButton").textContent=purchase?"儲存草稿修改":"儲存採購草稿";
+      $("purchaseSubmitPermissionHint").hidden=canSubmitPurchase;
+      $("purchaseFormPanel").hidden=false;
+      setFormNotice(purchase?"僅能修改尚未送出的草稿；儲存不會執行驗收。":"建立草稿不會增加庫存；完成送出後才可驗收。");
+      $("purchaseFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
+    }
+    function closePurchaseForm(){
+      editingPurchaseId=null;
+      $("purchaseFormPanel").hidden=true;
+      $("purchaseLines").replaceChildren();
+    }
+    function buildPurchasePayload(){
+      const lines=Array.from($("purchaseLines").querySelectorAll(".purchase-line")).map(row=>{
+        const controls=row.querySelectorAll("input,select");
+        const productId=controls[0].value;
+        const quantity=controls[1].value.trim();
+        const weight=controls[2].value.trim();
+        const weightUnit=controls[3].value;
+        const unitCost=controls[4].value.trim();
+        const labor=controls[5].value.trim();
+        const note=controls[6].value.trim();
+        return {
+          product_id:productId,
+          quantity:quantity,
+          weight:weight===""?null:weight,
+          weight_unit_code:weight===""?null:weightUnit,
+          unit_cost:unitCost,
+          cost_labor_fee:labor===""?"0":labor,
+          note:note||null
+        };
+      });
+      return {
+        site_id:$("purchaseSite").value,
+        supplier_id:$("purchaseSupplier").value,
+        purchase_no:$("purchaseNo").value.trim(),
+        order_date:$("purchaseOrderDate").value,
+        expected_date:$("purchaseExpectedDate").value||null,
+        currency_code:$("purchaseCurrency").value,
+        note:$("purchaseNote").value.trim()||null,
+        lines:lines
+      };
+    }
+    function validatePurchasePayload(payload){
+      if(!payload.site_id||!payload.supplier_id||!payload.purchase_no||!payload.order_date||!payload.lines.length){
+        return "請選擇據點、供應商、採購日期，並至少新增一項商品。";
+      }
+      for(const line of payload.lines){
+        if(!line.product_id)return "每一筆商品明細都必須選擇商品。";
+        if(!/^\d+(\.\d{1,3})?$/.test(line.quantity)||Number(line.quantity)<=0)return "採購數量必須大於 0，最多 3 位小數。";
+        if(!/^\d+(\.\d{1,2})?$/.test(line.unit_cost)||Number(line.unit_cost)<0)return "每件進貨成本請輸入有效金額，最多 2 位小數。";
+        if(!/^\d+(\.\d{1,2})?$/.test(line.cost_labor_fee)||Number(line.cost_labor_fee)<0)return "每件工費請輸入有效金額，最多 2 位小數。";
+        if(line.weight!==null&&(!/^\d+(\.\d{1,4})?$/.test(line.weight)||Number(line.weight)<0))return "總重量請輸入有效數字，最多 4 位小數。";
+      }
+      return "";
+    }
+    function purchasePayloadMatches(record,payload){
+      if(!record||record.site_id!==payload.site_id||record.supplier_id!==payload.supplier_id||
+        record.purchase_no!==payload.purchase_no||record.order_date!==payload.order_date||
+        (record.expected_date||null)!==(payload.expected_date||null)||record.currency_code!==payload.currency_code||
+        (record.note||null)!==(payload.note||null)||(record.lines||[]).length!==payload.lines.length)return false;
+      const normalize=(value,digits)=>Number(Number(value||0).toFixed(digits));
+      return record.lines.every((line,index)=>{
+        const expected=payload.lines[index];
+        return line.product_id===expected.product_id&&
+          normalize(line.quantity,3)===normalize(expected.quantity,3)&&
+          (line.weight===null||line.weight===undefined?null:normalize(line.weight,4))===
+            (expected.weight===null?null:normalize(expected.weight,4))&&
+          (line.weight_unit_code||null)===(expected.weight_unit_code||null)&&
+          normalize(line.unit_cost,2)===normalize(expected.unit_cost,2)&&
+          normalize(line.cost_labor_fee,2)===normalize(expected.cost_labor_fee,2)&&
+          (line.note||null)===(expected.note||null);
+      });
+    }
+    async function findPurchaseByNo(purchaseNo,siteId){
+      const query=new URLSearchParams({limit:"500",site_id:siteId});
+      const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases?"+query.toString());
+      return (rows||[]).find(item=>item.purchase_no===purchaseNo)||null;
+    }
+    async function savePurchaseDraft(){
+      if(!canCreatePurchase&&!editingPurchaseId)return;
+      if(editingPurchaseId&&!canEditPurchase)return;
+      if(!$("confirmPurchaseSave").checked){
+        setFormNotice("請先勾選已核對採購內容。","warning");
+        return;
+      }
+      const payload=buildPurchasePayload();
+      const invalid=validatePurchasePayload(payload);
+      if(invalid){setFormNotice(invalid,"warning");return;}
+      const editing=Boolean(editingPurchaseId);
+      const button=$("savePurchaseButton");
+      button.disabled=true;
+      setFormNotice(editing?"正在儲存採購草稿修改…":"正在建立採購草稿…");
+      if(!editing){
+        try{sessionStorage.setItem("gold-erp-employee-pending-purchase:"+companyId,payload.purchase_no);}catch(_error){}
+      }
+      try{
+        let purchase;
+        if(editing){
+          purchase=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases/"+encodeURIComponent(editingPurchaseId),{
+            method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+          });
+        }else{
+          try{
+            purchase=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases",{
+              method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+            });
+          }catch(error){
+            // A lost response may hide a committed draft. Recover only when the
+            // unique purchase number and every line match the exact submitted payload.
+            try{
+              const recovered=await findPurchaseByNo(payload.purchase_no,payload.site_id);
+              if(recovered&&purchasePayloadMatches(recovered,payload))purchase=recovered;
+              else if(recovered)throw new Error("此採購單號已存在，但內容與目前草稿不同。請先查閱原採購單，不要重複新增。");
+              else throw error;
+            }catch(recoveryError){throw recoveryError;}
+          }
+        }
+        try{sessionStorage.removeItem("gold-erp-employee-pending-purchase:"+companyId);}catch(_error){}
+        closePurchaseForm();
+        setStatus(editing?"採購草稿已修改；尚未送出，也尚未增加庫存。":"採購草稿已建立；尚未送出，也尚未增加庫存。");
+        await loadPurchases();
+        const row=(currentRows||[]).find(item=>item.id===purchase.id);
+        if(row)setStatus("已儲存採購單 "+row.purchase_no+"，目前狀態："+statusInfo(row.status).label+"。");
+      }catch(error){
+        setFormNotice((error.message||"採購草稿儲存失敗。")+" 保留原單號；請先重新查詢相同單號，再決定是否重試。","error");
+      }finally{button.disabled=false;}
+    }
+    async function submitPurchase(purchase){
+      if(!canSubmitPurchase||purchase.status!=="DRAFT")return;
+      if(!window.confirm("確定送出採購單 "+purchase.purchase_no+"？送出後不可再修改商品明細，實際入庫須另行驗收。"))return;
+      setStatus("正在送出採購單 "+purchase.purchase_no+"…");
+      try{
+        const result=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases/"+encodeURIComponent(purchase.id)+"/submit",{
+          method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
+        });
+        await loadPurchases();
+        setStatus("採購單已送出，目前狀態："+statusInfo(result.status).label+"。可依實際到貨逐筆驗收。");
+      }catch(error){
+        setStatus((error.message||"採購單送出結果尚未確認。")+" 請重新整理查詢原採購單，不要另建新單。","error");
+      }
+    }
+    async function cancelPurchase(purchase){
+      if(!canCancelPurchase||!["DRAFT","ORDERED"].includes(purchase.status))return;
+      if(!window.confirm("確定取消採購單 "+purchase.purchase_no+"？已驗收的採購單不可取消。"))return;
+      try{
+        const result=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases/"+encodeURIComponent(purchase.id)+"/cancel",{
+          method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
+        });
+        await loadPurchases();
+        setStatus("採購單已取消。");
+      }catch(error){setStatus(error.message||"採購單取消失敗。","error");}
+    }
+    function receiptStorageKey(purchaseId,lineId){
+      return "gold-erp-employee-receipt:"+companyId+":"+purchaseId+":"+lineId;
+    }
+    function readPendingReceipt(purchaseId,lineId){
+      try{
+        const saved=JSON.parse(localStorage.getItem(receiptStorageKey(purchaseId,lineId))||"null");
+        return saved&&saved.key&&saved.resolved!==true?saved:null;
+      }catch(_error){return null;}
+    }
+    function getReceiptIdempotencyKey(purchaseId,lineId,payload){
+      const storageKey=receiptStorageKey(purchaseId,lineId);
+      const fingerprint=JSON.stringify({location_id:payload.location_id,received_quantity:payload.received_quantity});
+      let saved;
+      try{saved=JSON.parse(localStorage.getItem(storageKey)||"null");}
+      catch(_error){throw new Error("瀏覽器無法讀取驗收重試紀錄，為避免重複入庫，請允許本機儲存空間後再試。");}
+      if(saved&&saved.resolved!==true&&saved.fingerprint!==fingerprint){
+        throw new Error("上一筆驗收尚未確認結果。請先使用原本相同的儲位與數量重試。");
+      }
+      if(saved&&saved.resolved!==true)return saved.key;
+      const entry={key:crypto.randomUUID(),fingerprint:fingerprint};
+      try{
+        localStorage.setItem(storageKey,JSON.stringify(entry));
+        const verified=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(!verified||verified.key!==entry.key||verified.fingerprint!==fingerprint)throw new Error("storage verification failed");
+      }catch(_error){throw new Error("無法保存驗收安全重試紀錄，本次尚未送出。");}
+      return entry.key;
+    }
+    function clearReceiptIdempotencyKey(purchaseId,lineId,key){
+      const storageKey=receiptStorageKey(purchaseId,lineId);
+      try{
+        const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(!saved||saved.key!==key)return;
+        localStorage.removeItem(storageKey);
+        if(localStorage.getItem(storageKey)===null)return;
+      }catch(_error){}
+      try{
+        const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
+        if(saved&&saved.key===key){
+          const resolved={key:key,fingerprint:saved.fingerprint,resolved:true};
+          localStorage.setItem(storageKey,JSON.stringify(resolved));
+          const verified=JSON.parse(localStorage.getItem(storageKey)||"null");
+          if(verified&&verified.key===key&&verified.resolved===true)return;
+        }
+      }catch(_error){}
+    }
+    async function receivePurchaseLine(purchase,line,fields){
+      if(!canReceivePurchase)return;
+      const locationId=fields.location.value;
+      const quantity=fields.quantity.value.trim();
+      if(!locationId||!/^\d+(\.\d{1,3})?$/.test(quantity)||Number(quantity)<=0){
+        setStatus("請選擇入庫儲位，並輸入大於 0 的驗收數量。","warning");return;
+      }
+      const payload={location_id:locationId,received_quantity:quantity};
+      const pending=readPendingReceipt(purchase.id,line.id);
+      const remaining=Math.max(0,Number(line.quantity)-Number(line.received_quantity));
+      if(!pending&&Number(quantity)>remaining){
+        setStatus("驗收數量不可超過尚未到貨數量（"+quantityText(remaining)+"）。","warning");return;
+      }
+      let key;
+      try{key=getReceiptIdempotencyKey(purchase.id,line.id,payload);}
+      catch(error){setStatus(error.message,"warning");return;}
+      fields.button.disabled=true;
+      setStatus("正在記錄實際到貨並新增庫存入庫流水…");
+      try{
+        await fetchJson("/companies/"+encodeURIComponent(companyId)+"/purchases/"+encodeURIComponent(purchase.id)+"/receive",{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({purchase_line_id:line.id,location_id:locationId,received_quantity:quantity,idempotency_key:key})
+        });
+        clearReceiptIdempotencyKey(purchase.id,line.id,key);
+        await loadPurchases();
+        setStatus("驗收已保存，庫存入庫流水已建立。");
+      }catch(error){
+        if(error.status===422)clearReceiptIdempotencyKey(purchase.id,line.id,key);
+        setStatus((error.message||"驗收結果尚未確認。")+" 若網路中斷，請用原本相同的儲位與數量重試；不要改內容另送一筆。","error");
+        fields.button.disabled=false;
+      }
+    }
+    function appendReceiveControls(container,purchase,line){
+      const remaining=Math.max(0,Number(line.quantity)-Number(line.received_quantity));
+      const pending=readPendingReceipt(purchase.id,line.id);
+      if(remaining<=0&&!pending)return;
+      const box=node("div","receive-box");
+      box.append(node("strong","",pending?"此筆驗收尚待確認結果":"實際到貨驗收"));
+      const fields=node("div","receive-fields");
+      const location=node("select","");
+      location.setAttribute("aria-label","入庫儲位");
+      location.add(new Option("選擇入庫儲位",""));
+      (locationsBySite.get(purchase.site_id)||[]).forEach(item=>location.add(
+        new Option(item.code+"　"+item.name,item.id)
+      ));
+      const quantity=node("input","");
+      quantity.type="number";quantity.min="0.001";quantity.step="0.001";quantity.inputMode="decimal";
+      quantity.setAttribute("aria-label","本次驗收數量");
+      quantity.max=String(remaining);
+      quantity.value=pending?String(JSON.parse(pending.fingerprint).received_quantity):remaining.toFixed(3);
+      if(pending){
+        const savedPayload=JSON.parse(pending.fingerprint);
+        location.value=savedPayload.location_id;
+        location.disabled=true;quantity.disabled=true;
+      }
+      const button=node("button",pending?"gold-button":"primary",pending?"重試確認這筆驗收":"確認驗收並入庫");
+      button.type="button";
+      if(!locationsBySite.get(purchase.site_id)?.length){
+        location.disabled=true;quantity.disabled=true;button.disabled=true;
+      }
+      const labelWrap=node("div","form-field");
+      labelWrap.append(node("label","","入庫儲位"),location);
+      const qtyWrap=node("div","form-field");
+      qtyWrap.append(node("label","","本次驗收數量"),quantity);
+      fields.append(labelWrap,qtyWrap,button);
+      const hint=node("div","receive-hint",pending
+        ?"請保持原本的儲位與數量重試；系統會先查驗是否已建立原入庫流水。"
+        :"尚可驗收 "+quantityText(remaining)+" 件。每次驗收只會增加本次實際到貨數量。");
+      box.append(fields,hint);
+      button.addEventListener("click",()=>receivePurchaseLine(purchase,line,{location,quantity,button}));
+      if(!locationsBySite.get(purchase.site_id)?.length){
+        box.append(node("div","receive-hint","此據點沒有可用儲位，請管理者先設定。"));
+      }
+      container.append(box);
+    }
+
     function applyLocalSearch(rows){
       const q=$("search").value.trim().toLocaleLowerCase();
       if(!q)return rows;
