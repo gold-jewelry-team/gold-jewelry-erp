@@ -78,7 +78,7 @@ def _context():
             card_amount=Decimal("0.00"),
             card_fee=Decimal("0.00"),
             final_amount=Decimal("1000.00"),
-            completed_at=datetime(2026, 11, 24, 8, 0, tzinfo=timezone.utc),
+            completed_at=datetime(2026, 11, 24, 1, 0, tzinfo=timezone.utc),
         )
         db.add(sale)
         db.flush()
@@ -90,7 +90,7 @@ def _context():
             payment_method="CASH",
             amount=Decimal("600.00"),
             currency_code="TWD",
-            paid_at=datetime(2026, 11, 24, 9, 0, tzinfo=timezone.utc),
+            paid_at=datetime(2026, 11, 24, 1, 30, tzinfo=timezone.utc),
         )
         db.add(original_payment)
         db.commit()
@@ -268,7 +268,7 @@ def test_post_close_return_refund_is_limited_by_net_actual_sale_receipts():
                 return_no="RT-POST-CLOSE-001",
                 settlement_reversal_amount=Decimal("-800.00"),
                 currency_code="TWD",
-                created_at=datetime(2026, 11, 24, 9, 0, tzinfo=timezone.utc),
+                created_at=datetime(2026, 11, 24, 1, 30, tzinfo=timezone.utc),
             )
             db.add(returned)
             db.commit()
@@ -312,6 +312,7 @@ def test_post_close_customer_order_collection_uses_order_ledger_and_updates_orde
                 total_amount=Decimal("1000.00"),
                 final_sale_amount=Decimal("1000.00"),
                 deposit_amount=Decimal("800.00"),
+                created_at=datetime(2026, 11, 24, 1, 0, tzinfo=timezone.utc),
             )
             db.add(order)
             db.flush()
@@ -338,7 +339,7 @@ def test_post_close_customer_order_collection_uses_order_ledger_and_updates_orde
                 payment_method="CASH",
                 amount=Decimal("800.00"),
                 currency_code="TWD",
-                paid_at=datetime(2026, 11, 24, 9, 0, tzinfo=timezone.utc),
+                paid_at=datetime(2026, 11, 24, 1, 30, tzinfo=timezone.utc),
             ))
             db.commit()
             order_id = order.id
