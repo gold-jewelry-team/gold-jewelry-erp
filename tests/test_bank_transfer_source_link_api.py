@@ -11,10 +11,12 @@ from app import models  # noqa: F401
 from app.db.base import Base
 from app.main import app
 from app.models.bank_account import BankAccount, BankTransaction
+from app.models.cash_drawer_movement import CashDrawerMovement
 from app.models.company import Company
 from app.models.operating_expense import OperatingExpense
 from app.models.payment_transaction import PaymentTransaction
 from app.models.sale import Sale
+from app.models.sale_return import SaleReturn
 from app.models.site import Site
 from app.models.supplier import Supplier
 from app.models.supplier_payable import SupplierPayment
@@ -323,6 +325,121 @@ def test_transfer_source_module_permissions_are_enforced(monkeypatch):
             },
         )
         assert allowed.status_code == 201, allowed.text
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+
+def test_transfer_refund_is_linked_as_bank_outflow_without_cash_drawer_duplication():
+    engine, TestSession, ids = _context()
+    try:
+        now = datetime.now(timezone.utc)
+        db = TestSession()
+        original_payment = db.get(PaymentTransaction, ids["payment_id"])
+        returned = SaleReturn(
+            company_id=ids["company_id"],
+            site_id=ids["site_id"],
+            sale_id=original_payment.sale_id,
+            return_no="SO-TRANSFER-REFUND-001",
+            settlement_reversal_amount=Decimal("-25.00"),
+            currency_code="TWD",
+            created_at=now,
+        )
+        db.add(returned)
+        db.flush()
+        refund = PaymentTransaction(
+            company_id=ids["company_id"],
+            site_id=ids["site_id"],
+            sale_return_id=returned.id,
+            direction="OUT",
+            payment_method="TRANSFER",
+            amount=Decimal("25.00"),
+            currency_code="TWD",
+            reference_no="CUST-REFUND-TR-001",
+            paid_at=now,
+            note="退貨匯款退款",
+        )
+        db.add(refund)
+        db.commit()
+        refund_id = refund.id
+        db.close()
+
+        client = TestClient(app)
+        base = f"/companies/{ids['company_id']}/bank-accounts"
+        account_id = _create_account(
+            client, ids["company_id"], "營運帳戶", now - timedelta(days=2)
+        )
+        other_account_id = _create_account(
+            client, ids["company_id"], "備用帳戶", now - timedelta(days=2)
+        )
+
+        pending = client.get(f"{base}/pending-transfers")
+        assert pending.status_code == 200, pending.text
+        refund_source = next(
+            row for row in pending.json()
+            if row["source_type"] == "PAYMENT_TRANSACTION"
+            and row["source_id"] == str(refund_id)
+        )
+        assert refund_source["direction"] == "OUT"
+        assert refund_source["amount"] == "25.00"
+        assert refund_source["description"].startswith("退貨退款")
+
+        linked = client.post(
+            f"{base}/{account_id}/transfer-links",
+            json={
+                "source_type": "PAYMENT_TRANSACTION",
+                "source_id": str(refund_id),
+                "created_by_name": "測試管理者",
+            },
+        )
+        assert linked.status_code == 201, linked.text
+        bank_row = linked.json()
+        assert bank_row["direction"] == "OUT"
+        assert bank_row["transaction_type"] == "TRANSFER_OUT"
+        assert bank_row["amount"] == "25.00"
+        assert bank_row["source_type"] == "PAYMENT_TRANSACTION"
+        assert bank_row["source_id"] == str(refund_id)
+        assert bank_row["bank_account_id"] == account_id
+
+        retry = client.post(
+            f"{base}/{account_id}/transfer-links",
+            json={
+                "source_type": "PAYMENT_TRANSACTION",
+                "source_id": str(refund_id),
+                "created_by_name": "測試管理者",
+            },
+        )
+        assert retry.status_code == 200, retry.text
+        assert retry.json()["id"] == bank_row["id"]
+
+        wrong_account = client.post(
+            f"{base}/{other_account_id}/transfer-links",
+            json={
+                "source_type": "PAYMENT_TRANSACTION",
+                "source_id": str(refund_id),
+                "created_by_name": "測試管理者",
+            },
+        )
+        assert wrong_account.status_code == 409, wrong_account.text
+
+        refreshed = client.get(f"{base}/pending-transfers")
+        assert refreshed.status_code == 200, refreshed.text
+        assert all(row["source_id"] != str(refund_id) for row in refreshed.json())
+
+        accounts = client.get(base)
+        assert accounts.status_code == 200, accounts.text
+        balance = next(
+            item["current_balance"] for item in accounts.json()
+            if item["account"]["id"] == account_id
+        )
+        assert balance == "975.00"
+
+        check = TestSession()
+        assert check.query(BankTransaction).filter_by(source_id=refund_id).count() == 1
+        assert check.query(CashDrawerMovement).count() == 0
+        check.close()
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
