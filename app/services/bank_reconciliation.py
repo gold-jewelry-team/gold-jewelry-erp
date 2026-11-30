@@ -113,7 +113,10 @@ def import_bank_statement_csv(session: Session, *, company_id: UUID, bank_accoun
                 fingerprint_roots[fingerprint]=roots
             occurrence=fingerprint_occurrences.get(fingerprint,0)+1
             roots=fingerprint_roots[fingerprint]
-            duplicate_id=roots[occurrence-1] if occurrence<=len(roots) else None
+            # Without a bank-provided reference number, identical date/description/amount
+            # rows may be separate real transactions. Keep them for manual review rather
+            # than silently suppressing a valid movement as a duplicate.
+            duplicate_id=roots[occurrence-1] if reference and occurrence<=len(roots) else None
             fingerprint_occurrences[fingerprint]=occurrence
             if duplicate_id is None:
                 # Preserve repeated equal rows within this same CSV as separate
