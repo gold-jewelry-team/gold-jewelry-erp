@@ -462,7 +462,7 @@ def test_employee_payables_suggests_only_unbilled_received_purchase_cost(static_
             wait_until="domcontentloaded",
         )
 
-        page.get_by_text("INV-PREVIOUS-001").wait_for()
+        page.locator("#billsList").get_by_text("INV-PREVIOUS-001").wait_for()
         assert len(posted_bills) == 0, "Loading received purchases must never auto-create a supplier bill."
 
         page.get_by_role("button", name="＋ 新增帳單").click()
