@@ -230,15 +230,15 @@ def _lock_source(
             CustomerOrder.company_id == company_id,
             CustomerOrder.site_id == site_id,
         ).with_for_update()).scalar_one_or_none()
-        if order is None or order.status == "CANCELLED":
-            raise ValueError("客訂單不存在、非本據點或已取消。")
+        if order is None or order.status in {"COMPLETED", "CANCELLED"}:
+            raise ValueError("已完成、已取消或不屬於此據點的客訂單不可補登收付款。")
         linked_sale = session.execute(select(Sale).where(
             Sale.customer_order_id == order.id,
             Sale.company_id == company_id,
             Sale.site_id == site_id,
         ).with_for_update()).scalar_one_or_none()
-        if linked_sale is not None and linked_sale.status == "VOID":
-            raise ValueError("客訂已連結作廢銷售，不能補登收付款。")
+        if linked_sale is not None and linked_sale.status != "DRAFT":
+            raise ValueError("客訂已連結非草稿銷售，不能再新增客訂收付款；請使用正式銷售或退貨單補登流程。")
         direction = requested_direction or "IN"
         if direction not in {"IN", "OUT"}:
             raise ValueError("客訂收付款方向不正確。")
