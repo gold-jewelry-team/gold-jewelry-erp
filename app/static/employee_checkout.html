@@ -50,7 +50,7 @@
     .product-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:9px}
     .product-actions label{margin-bottom:4px}
     .cart-item{display:grid;gap:8px}
-    .cart-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,.7fr) auto;gap:8px;align-items:end}
+    .cart-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
     .cart-controls input,.cart-controls select{min-height:40px;font-size:14px}
     .remove{min-width:42px;padding:8px 10px;background:#f9ece8;color:#97483b;border-color:#f0d1cb}
     .price-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
@@ -81,7 +81,7 @@
       .product-card{display:flex;flex-direction:column;justify-content:space-between}
       .product-actions{margin-top:auto;padding-top:10px}
       .cart-item{grid-template-columns:minmax(0,1fr) minmax(300px,.9fr);align-items:center}
-      .cart-controls{grid-template-columns:minmax(0,1fr) minmax(100px,.7fr) 44px}
+      .cart-controls{grid-template-columns:minmax(0,1fr) 44px}
     }
   </style>
 </head>
@@ -509,7 +509,7 @@
         const remove=node("button","remove","移除");
         remove.type="button";remove.setAttribute("aria-label","移除 "+line.product.name);
         remove.addEventListener("click",()=>{cart.splice(index,1);renderCart();});
-        controls.append(oldWrap,sourceWrap,remove);
+        controls.append(oldWrap,remove);
         card.append(controls);
         list.append(card);
       });
