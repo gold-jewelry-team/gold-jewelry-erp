@@ -234,6 +234,7 @@
     let sites=[];
     let products=[];
     let stockRows=[];
+    let priceReady=false;
     let cart=[];
     let currentSale=null;
     let payments=[];
@@ -322,6 +323,7 @@
       }
     }
     async function onSiteChange(){
+      priceReady=false;
       cart=[];
       products=[];
       stockRows=[];
@@ -344,6 +346,7 @@
           fetchJson(base+"/gold-prices/effective?site_id="+encodeURIComponent(siteId)+"&price_type=BUY"),
           fetchJson(base+"/gold-prices/effective?site_id="+encodeURIComponent(siteId)+"&price_type=SELL")
         ]);
+        priceReady=Boolean(buy&&sell&&Number(buy.price_value)>0&&Number(sell.price_value)>0);
         stockRows=(Array.isArray(stock)?stock:[]).filter(row=>Number(row.quantity)>=1);
         $("priceInfo").replaceChildren();
         const buyBox=node("div","price"),sellBox=node("div","price");
@@ -352,8 +355,8 @@
         $("priceInfo").append(buyBox,sellBox);
         $("productList").replaceChildren(node("div","empty",stockRows.length?"請掃描或輸入商品編號、條碼或名稱。":"此據點目前沒有可銷售庫存。"));
         $("productCount").textContent="目前有 "+stockRows.length+" 個商品／櫃位庫存項目可供查詢。";
-        if(!buy||!sell){
-          setStatus("此據點尚未建立目前有效的買進及賣出金價。請管理者先更新金價，才可建立銷售草稿。","warning");
+        if(!priceReady){
+          setStatus("此據點尚未建立有效且大於 0 的買進及賣出金價。請管理者先更新金價，才可建立銷售草稿。","warning");
         }else{
           setStatus("據點、庫存與目前有效金價已載入。成交價格仍會由伺服器重新核算。");
         }
@@ -555,6 +558,10 @@
       showPane("draft");
     }
     async function createDraft(){
+      if(!priceReady){
+        setStatus("目前沒有有效買進及賣出金價，無法建立銷售草稿。","warning");
+        return;
+      }
       const payload=buildSalePayload();
       if(!salePayloadIsValid(payload)){
         setStatus("請確認單號、商品、付款方式與舊金折抵來源。部分刷卡請輸入大於 0 的整數刷卡本金。","warning");
@@ -656,7 +663,7 @@
       $("actualPaymentAmount").disabled=remaining<=0;
       $("confirmActualPayment").checked=false;
       $("confirmActualPayment").disabled=remaining<=0;
-      $("recordPaymentButton").disabled=remaining<=0;
+      $("recordPaymentButton").disabled=remaining<=0||!$("confirmActualPayment").checked;
     }
 
     function renderPayments(){
@@ -860,10 +867,14 @@
     $("paymentForm").addEventListener("submit",recordPayment);
     $("actualPaymentMethod").addEventListener("change",setPaymentAmountForSelectedMethod);
     $("confirmActualPayment").addEventListener("change",()=>{
-      $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||Number($("actualPaymentAmount").value)<=0;
+      $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||
+        Number($("actualPaymentAmount").value)<=0||
+        Number($("actualPaymentAmount").value)>paymentMethodRemaining($("actualPaymentMethod").value);
     });
     $("actualPaymentAmount").addEventListener("input",()=>{
-      $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||Number($("actualPaymentAmount").value)<=0;
+      $("recordPaymentButton").disabled=!$("confirmActualPayment").checked||
+        Number($("actualPaymentAmount").value)<=0||
+        Number($("actualPaymentAmount").value)>paymentMethodRemaining($("actualPaymentMethod").value);
     });
     $("newSaleButton").addEventListener("click",resetForNewSale);
     loadWorkspace();
