@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const html = fs.readFileSync("app/static/employee_checkout.html", "utf8");
+
+test("employee checkout requires the full company-wide operational permission set", () => {
+  const required = [
+    "company_settings.view", "products.view", "inventory.view", "inventory.create",
+    "gold_prices.view", "sales.view", "sales.create", "sales.update",
+    "payments.view", "payments.create", "payments.update",
+  ];
+  for (const code of required) assert.ok(html.includes('"' + code + '"'), code);
+  assert.match(html, /REQUIRED_ALL\.filter\(code=>!hasAllGrant\(code\)\)/);
+  assert.match(html, /membership\.status!=="ACTIVE"/);
+});
+
+test("server owns gold pricing and draft totals; browser submits item IDs and snapshots only", () => {
+  assert.match(html, /\/gold-prices\/effective\?site_id=/);
+  assert.match(html, /\/inventory\/stock\?site_id=/);
+  assert.match(html, /method:editing\?"PATCH":"POST"/);
+  assert.match(html, /\/sales"\+\(editing\?/);
+  assert.match(html, /money\(sale\.final_amount\)/);
+  assert.match(html, /money\(sale\.card_fee\)/);
+  assert.doesNotMatch(html, /CARD_FEE_RATE|subtotal\s*\*\s*0\.05|price_value\s*\*/);
+});
+
+test("stock completion requires an explicit confirmation and uses the idempotent completion endpoint", () => {
+  assert.match(html, /if\(!currentSale\|\|currentSale\.status!=="DRAFT"\|\|!\$\("confirmStock"\)\.checked\)return/);
+  assert.match(html, /\/sales\/"\+encodeURIComponent\(currentSale\.id\)\+"\/complete"/);
+  assert.match(html, /系統會檢查原銷售單，不會重複扣庫存/);
+});
+
+test("actual payment submission requires physical-payment confirmation and limits amount to remaining balance", () => {
+  assert.match(html, /currentSale\.status!=="COMPLETED"\|\|!\$\("confirmActualPayment"\)\.checked/);
+  assert.match(html, /amount>remaining/);
+  assert.match(html, /\/payments",\{\s*method:"POST"/);
+  assert.match(html, /idempotency_key:idempotencyKey/);
+  assert.match(html, /paymentSaved=true/);
+});
+
+const startMarker = "    function paymentStorageKey(saleId){";
+const endMarker = "    function renderPayments(){";
+const start = html.indexOf(startMarker);
+const end = html.indexOf(endMarker, start);
+assert.notEqual(start, -1, "Payment idempotency helpers must exist");
+assert.notEqual(end, -1, "Payment helpers must end before payment rendering");
+const helperSource = "const paymentKeyMemory=new Map();\n" + html.slice(start, end);
+
+class MemoryStorage {
+  constructor({failReads=false,failWrites=false}={}) {
+    this.values = new Map();
+    this.failReads = failReads;
+    this.failWrites = failWrites;
+  }
+  getItem(key) {
+    if(this.failReads) throw new Error("storage read blocked");
+    return this.values.has(key) ? this.values.get(key) : null;
+  }
+  setItem(key,value) {
+    if(this.failWrites) throw new Error("storage write blocked");
+    this.values.set(key,String(value));
+  }
+  removeItem(key) {
+    if(this.failWrites) throw new Error("storage write blocked");
+    this.values.delete(key);
+  }
+}
+
+function setup(storage=new MemoryStorage()) {
+  let uuid=0;
+  const context={
+    companyId:"company-1",
+    localStorage:storage,
+    crypto:{randomUUID:()=> "11111111-2222-4333-8444-" + String(++uuid).padStart(12,"0")},
+  };
+  vm.createContext(context);
+  vm.runInContext(helperSource,context);
+  return {context,storage};
+}
+
+test("payment retries reuse the exact key and reject edited payloads until resolved", () => {
+  const {context,storage}=setup();
+  const payload={payment_method:"CASH",amount:"1200.00",reference_no:"",note:null};
+  const first=context.getPaymentIdempotencyKey("sale-1",payload);
+  assert.equal(context.getPaymentIdempotencyKey("sale-1",payload),first);
+  assert.throws(
+    ()=>context.getPaymentIdempotencyKey("sale-1",{...payload,amount:"1000.00"}),
+    /上一筆收付款尚未確認結果/,
+  );
+  const saved=JSON.parse(storage.getItem(context.paymentStorageKey("sale-1")));
+  assert.equal(saved.key,first);
+  assert.equal(saved.fingerprint,JSON.stringify(payload));
+  context.clearPaymentIdempotencyKey("sale-1",first);
+  assert.equal(storage.getItem(context.paymentStorageKey("sale-1")),null);
+  assert.notEqual(context.getPaymentIdempotencyKey("sale-1",payload),first);
+});
+
+test("payment retry guard remains active when browser storage is unavailable", () => {
+  const {context}=setup(new MemoryStorage({failReads:true,failWrites:true}));
+  const payload={payment_method:"TRANSFER",amount:"500.00",reference_no:"12345",note:null};
+  const first=context.getPaymentIdempotencyKey("sale-2",payload);
+  assert.ok(first);
+  assert.throws(
+    ()=>context.getPaymentIdempotencyKey("sale-2",{...payload,amount:"400.00"}),
+    /上一筆收付款尚未確認結果/,
+  );
+});
