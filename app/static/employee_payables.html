@@ -429,7 +429,7 @@
         const title=node("div","");
         title.append(node("h3","",bill.bill_no||"未命名帳單"));
         const supplier=suppliersById.get(bill.supplier_id);
-        title.append(node("div","record-sub",supplier?"供應商："+supplier.code+"　"+supplier.name:"供應商名稱未開放顯示"));
+        title.append(node("div","record-sub",supplier?"供應商："+supplier.code+"　"+supplier.name:"供應商名稱尚未授權顯示"));
         head.append(title);
         const state=billStatusInfo(bill.status);
         head.append(node("span",state[1],state[0]));
@@ -926,7 +926,7 @@
         }else{
           $("billPermissionHint").textContent=canCreateBill?"可新增供應商帳單；付款功能需另授予收付款與帳款新增權限。":"查看供應商帳單與未付餘額；管理者可依職務開放新增、修改或付款權限。";
         }
-        if(canCreateBill||canCreatePayment)await loadMasters();
+        if(canSuppliers||canCreateBill||canEditBill||canCreatePayment)await loadMasters();
         try{renderPendingFromStorage();}catch(error){
           storageAvailable=false;
           setStatus(error.message,"error");
