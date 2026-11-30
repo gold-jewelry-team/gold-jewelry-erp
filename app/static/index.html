@@ -4357,11 +4357,14 @@ $("salesHistoryList").addEventListener("click",async event=>{
    $("saleCardAmount").value=sale.card_amount;syncSalePaymentFields();
    $("saleNote").value=sale.note||"";
    saleCartLines=(sale.lines||[]).map(line=>{
-    const product=line.product_id?(inventoryProducts.find(item=>item.id===line.product_id)||{
-     id:line.product_id,product_code:line.product_code_snapshot||"原商品",barcode:line.barcode_snapshot,
-     name:line.product_name_snapshot,net_weight:line.net_weight,gross_weight:line.gross_weight,
-     weight_unit_code:line.weight_unit_code,is_active:false
-    }):{
+    const catalogProduct=line.product_id?inventoryProducts.find(item=>item.id===line.product_id):null;
+    const product=line.product_id?{
+     ...(catalogProduct||{
+      id:line.product_id,product_code:line.product_code_snapshot||"原商品",barcode:line.barcode_snapshot,
+      name:line.product_name_snapshot,net_weight:line.net_weight,gross_weight:line.gross_weight,is_active:false
+     }),
+     weight_unit_code:line.weight_unit_code
+    }:{
      product_code:line.product_code_snapshot||"臨時估價",barcode:line.barcode_snapshot,
      name:line.product_name_snapshot,net_weight:line.net_weight,gross_weight:line.gross_weight,
      weight_unit_code:line.weight_unit_code
@@ -5687,8 +5690,9 @@ async function startCustomerOrderSale(orderId){
     return location?{id:location.id,name:location.name,code:location.code}:null;
    }).filter(Boolean);
    if(!locations.length)throw new Error(product.product_code+" "+product.name+" 目前沒有可出貨庫存，請先完成進貨或庫位調整。");
+   const orderSnapshotProduct={...product,weight_unit_code:item.weight_unit_code||product.weight_unit_code};
    lines.push({
-    product,location:locations[0],locationOptions:locations,customerOrderLine:true,isEstimate:false,
+    product:orderSnapshotProduct,location:locations[0],locationOptions:locations,customerOrderLine:true,isEstimate:false,
     net_weight:String(item.weight??product.net_weight),labor_fee:String(item.labor_fee??product.labor_fee??0),
     old_gold_weight:String(item.old_gold_weight||0),trade_in_source:item.trade_in_source||null,
     trade_in_ratio:String(item.trade_in_ratio??(item.trade_in_source==="LOCAL"?1:0.95))
