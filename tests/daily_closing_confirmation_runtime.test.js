@@ -27,3 +27,10 @@ test("daily closing requires an explicit confirmation before creating the snapsh
   assert.ok(confirmIndex >= 0, "confirmation must be present");
   assert.ok(requestIndex > confirmIndex, "the API request must happen only after confirmation");
 });
+
+test("daily closing explains document timing versus actual cash receipt timing", () => {
+  assert.match(html, /class="closing-basis-hint" role="note"/);
+  assert.match(html, /銷售與退貨按成交／退貨日期統計/);
+  assert.match(html, /實收與退款按實際收付時間統計/);
+  assert.match(html, /刷卡、轉帳不列入抽屜現金/);
+});
