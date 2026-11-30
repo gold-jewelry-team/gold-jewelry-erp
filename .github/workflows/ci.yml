@@ -258,6 +258,7 @@ jobs:
               ("bank_statement_lines", "fk_bank_statement_lines_matched_tx_scope"),
               ("bank_reconciliation_snapshots", "fk_bank_reconciliation_account_company"),
               ("bank_reconciliation_snapshots", "fk_bank_reconciliation_import_scope"),
+              ("daily_closing_adjustments", "fk_daily_closing_adjustments_closing_company_site"),
           }
           missing_scope_fks = []
           for table, expected_name in expected_scope_fks:
@@ -267,6 +268,15 @@ jobs:
               if expected_name not in actual_names:
                   missing_scope_fks.append(f"{table}.{expected_name}")
           assert not missing_scope_fks, f"Missing ownership-scope foreign keys: {missing_scope_fks}"
+
+          closing_unique_constraints = {
+              item.get("name")
+              for item in inspector.get_unique_constraints("daily_closings")
+          }
+          assert "uq_daily_closings_id_company_site" in closing_unique_constraints, (
+              f"Missing company/site scoped daily closing unique key: {closing_unique_constraints}"
+          )
+
 
           bank_tx_columns = {
               column.get("name")
