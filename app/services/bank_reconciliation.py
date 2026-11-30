@@ -91,22 +91,26 @@ def import_bank_statement_csv(session: Session, *, company_id: UUID, bank_accoun
             fingerprint=_fingerprint(day,description,amount,direction,reference)
             line_id=uuid4()
             if fingerprint not in fingerprint_roots:
-                fingerprint_roots[fingerprint]=list(session.scalars(
+                historical_ids=list(session.scalars(
                     select(BankStatementLine.id).where(
                         BankStatementLine.company_id==company_id,
                         BankStatementLine.bank_account_id==bank_account_id,
                         BankStatementLine.fingerprint==fingerprint,
-                        BankStatementLine.duplicate_of_line_id.is_(None),
                     ).order_by(BankStatementLine.created_at, BankStatementLine.id)
                 ).all())
-                # Resolve legacy duplicate chains defensively before using their
-                # canonical rows as occurrence slots.
-                fingerprint_roots[fingerprint]=[
-                    _duplicate_root_id(
-                        session,root_id,company_id=company_id,bank_account_id=bank_account_id
+                # Validate every historical link, including duplicate rows, so
+                # a corrupt cycle or cross-company/account reference cannot be
+                # hidden merely because the row is not a canonical root.
+                roots=[]
+                seen_roots=set()
+                for historical_id in historical_ids:
+                    root_id=_duplicate_root_id(
+                        session,historical_id,company_id=company_id,bank_account_id=bank_account_id
                     )
-                    for root_id in fingerprint_roots[fingerprint]
-                ]
+                    if root_id not in seen_roots:
+                        roots.append(root_id)
+                        seen_roots.add(root_id)
+                fingerprint_roots[fingerprint]=roots
             occurrence=fingerprint_occurrences.get(fingerprint,0)+1
             roots=fingerprint_roots[fingerprint]
             duplicate_id=roots[occurrence-1] if occurrence<=len(roots) else None
