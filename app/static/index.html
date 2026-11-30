@@ -1466,6 +1466,20 @@ button.secondary:disabled{opacity:.42}
 </form>
 <div id="closingAdjustmentStatus" class="status" role="status"></div>
 <div id="closingAdjustmentList" aria-live="polite"><div class="empty">請先選擇結帳紀錄</div></div>
+<h4>跨日期更正查詢</h4>
+<p class="sub">可查詢此據點不同營業日的更正申請與覆核結果。查詢結果僅供稽核追蹤；要核准或反向更正，請回到對應日期的結帳紀錄操作。</p>
+<form id="closingAdjustmentHistoryForm">
+<div class="grid">
+<div class="field"><label for="closingAdjustmentHistoryFrom">結帳日起日</label><input id="closingAdjustmentHistoryFrom" type="date"></div>
+<div class="field"><label for="closingAdjustmentHistoryTo">結帳日迄日</label><input id="closingAdjustmentHistoryTo" type="date"></div>
+<div class="field"><label for="closingAdjustmentHistoryStatus">覆核狀態</label><select id="closingAdjustmentHistoryStatus"><option value="">全部狀態</option><option value="PENDING">待覆核</option><option value="APPROVED">已核准</option><option value="REJECTED">已退回</option></select></div>
+<div class="field"><label for="closingAdjustmentHistoryMethod">付款方式</label><select id="closingAdjustmentHistoryMethod"><option value="">全部方式</option><option value="CASH">現金</option><option value="CARD">刷卡</option><option value="MIXED">混合付款</option><option value="TRANSFER">轉帳</option><option value="OTHER">其他</option></select></div>
+<div class="field wide"><label for="closingAdjustmentHistoryQuery">關鍵字</label><input id="closingAdjustmentHistoryQuery" maxlength="120" placeholder="原因、參考單號、建立者、覆核者或覆核備註"></div>
+</div>
+<div class="actions"><button class="secondary" type="submit">查詢跨日期更正</button></div>
+</form>
+<div id="closingAdjustmentHistoryStatus" class="status" role="status"></div>
+<div id="closingAdjustmentHistoryList" aria-live="polite"><div class="empty">設定條件後查詢，預設顯示最新 25 筆。</div></div>
 </div>
 </section>
 <section class="panel">
@@ -1649,6 +1663,9 @@ let dailyClosingsById=new Map();
 let selectedClosing=null;
 let closingAdjustmentIdempotencyKey=null;
 let closingAdjustmentRows=[];
+let closingAdjustmentHistoryOffset=0;
+let closingAdjustmentHistoryTotal=0;
+const closingAdjustmentHistoryPageSize=25;
 let saleCartLines=[];
 let currentSaleCustomerOrderId=null;
 let currentSale=null;
@@ -2854,6 +2871,50 @@ function closingAdjustmentMetricLabel(metric){
    $("closingAdjustmentReverseTarget").innerHTML='<option value="">一般差額更正</option>';
    $("closingAdjustmentList").innerHTML='<div class="empty">更正紀錄無法載入：'+escapeHtml(error.message)+'</div>';
    message("closingAdjustmentStatus",error.message,true);
+  }
+ }
+ function renderClosingAdjustmentHistory(page){
+  const box=$("closingAdjustmentHistoryList");
+  const rows=page.items||[];
+  closingAdjustmentHistoryTotal=page.total||0;
+  const statusLabel={PENDING:"待覆核",APPROVED:"已核准",REJECTED:"已退回"};
+  const records=rows.map(row=>{
+   const cents=closingAdjustmentCents(row.delta_amount);
+   const signed=(cents>0n?"+":"")+closingAdjustmentMoney(cents);
+   return '<article class="item"><strong>'+escapeHtml(row.business_date)+' · '+escapeHtml(closingAdjustmentMetricLabel(row.target_metric))+' · '+escapeHtml(paymentMethodDisplayLabel(row.payment_method))+' · '+signed+' 元</strong><span class="pill">'+escapeHtml(statusLabel[row.status]||row.status)+'</span><span class="muted">建立者：'+escapeHtml(row.created_by_name)+' · '+escapeHtml(row.created_at?new Date(row.created_at).toLocaleString("zh-TW"):"—")+'</span><span class="muted">原因：'+escapeHtml(row.reason)+'</span>'+(row.reference_no?'<span class="muted">參考單號：'+escapeHtml(row.reference_no)+'</span>':'')+(row.reviewed_at?'<span class="muted">覆核者：'+escapeHtml(row.reviewed_by_name||"")+' · '+escapeHtml(new Date(row.reviewed_at).toLocaleString("zh-TW"))+'</span><span class="muted">覆核備註：'+escapeHtml(row.review_note||"")+'</span>':'')+'<span class="muted">結帳紀錄編號：'+escapeHtml(row.closing_id)+'</span></article>';
+  }).join("");
+  const start=page.total?page.offset+1:0;
+  const end=Math.min(page.offset+page.limit,page.total);
+  const previousDisabled=page.offset<=0?" disabled":"";
+  const nextDisabled=page.offset+page.limit>=page.total?" disabled":"";
+  box.innerHTML='<div class="muted">共 '+escapeHtml(page.total)+' 筆；目前顯示 '+start+'–'+end+' 筆</div>'+(records||'<div class="empty">沒有符合條件的更正紀錄。</div>')+'<div class="actions"><button class="secondary" type="button" data-adjustment-history-page="-1"'+previousDisabled+'>上一頁</button><button class="secondary" type="button" data-adjustment-history-page="1"'+nextDisabled+'>下一頁</button></div>';
+ }
+ async function loadClosingAdjustmentHistory(reset){
+  if(!companyId||!selectedSiteId)return;
+  if(reset)closingAdjustmentHistoryOffset=0;
+  const params=new URLSearchParams({limit:String(closingAdjustmentHistoryPageSize),offset:String(closingAdjustmentHistoryOffset)});
+  const fromDate=$("closingAdjustmentHistoryFrom").value;
+  const toDate=$("closingAdjustmentHistoryTo").value;
+  const status=$("closingAdjustmentHistoryStatus").value;
+  const method=$("closingAdjustmentHistoryMethod").value;
+  const query=$("closingAdjustmentHistoryQuery").value.trim();
+  if(fromDate)params.set("from_date",fromDate);
+  if(toDate)params.set("to_date",toDate);
+  if(status)params.set("status",status);
+  if(method)params.set("payment_method",method);
+  if(query)params.set("q",query);
+  const url="/companies/"+companyId+"/sites/"+selectedSiteId+"/daily-closings/adjustment-history?"+params.toString();
+  const button=$("closingAdjustmentHistoryForm").querySelector('button[type="submit"]');
+  if(button)button.disabled=true;
+  try{
+   const page=await api(url);
+   renderClosingAdjustmentHistory(page);
+   message("closingAdjustmentHistoryStatus","更正歷史已更新。");
+  }catch(error){
+   $("closingAdjustmentHistoryList").innerHTML='<div class="empty">歷史查詢失敗：'+escapeHtml(error.message)+'</div>';
+   message("closingAdjustmentHistoryStatus",error.message,true);
+  }finally{
+   if(button)button.disabled=false;
   }
  }
  function renderSaleCart(){
@@ -4876,6 +4937,19 @@ $("closingAdjustmentReverseTarget").addEventListener("change",()=>{
 });
 $("closingAdjustmentCreateForm").addEventListener("input",()=>{closingAdjustmentIdempotencyKey=null;});
 $("closingAdjustmentCreateForm").addEventListener("change",()=>{closingAdjustmentIdempotencyKey=null;});
+$("closingAdjustmentHistoryForm").addEventListener("submit",async event=>{
+ event.preventDefault();
+ await loadClosingAdjustmentHistory(true);
+});
+$("closingAdjustmentHistoryList").addEventListener("click",async event=>{
+ const button=event.target.closest("button[data-adjustment-history-page]");
+ if(!button||button.disabled)return;
+ const direction=Number(button.dataset.adjustmentHistoryPage);
+ const nextOffset=closingAdjustmentHistoryOffset+direction*closingAdjustmentHistoryPageSize;
+ if(nextOffset<0||nextOffset>=closingAdjustmentHistoryTotal)return;
+ closingAdjustmentHistoryOffset=nextOffset;
+ await loadClosingAdjustmentHistory(false);
+});
 $("closingAdjustmentList").addEventListener("submit",async event=>{
  const form=event.target.closest("form[data-adjustment-review]");
  if(!form)return;
