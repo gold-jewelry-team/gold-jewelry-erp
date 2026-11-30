@@ -2734,7 +2734,11 @@ async function openCashCount(closing){
  $("cashCountResult").innerHTML="";
  $("cashCountStatus").textContent="";
  $("cashCountPanel").scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+ $("closingAdjustmentCreateForm").reset();
+ $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
+ $("closingAdjustmentStatus").textContent="";
  await loadCashCount();
+ await loadClosingAdjustments();
 }
 async function loadCashCount(){
  if(!selectedClosing||!companyId||!selectedSiteId)return;
@@ -2755,7 +2759,66 @@ async function loadCashCount(){
   }else{message("cashCountStatus",error.message,true);}
  }
 }
-function renderSaleCart(){
+function closingAdjustmentMetricLabel(metric){
+  const labels={
+   gross_sales_amount:"銷售總額",
+   return_reversal_amount:"退貨沖回",
+   collected_amount:"實收金額",
+   refunded_amount:"退款金額",
+   supplier_paid_amount:"供應商付款",
+   supplier_payment_reversed_amount:"供應商付款沖銷",
+   expenses_paid_amount:"營業支出",
+   cash_drawer_in_amount:"現金櫃流入",
+   cash_drawer_out_amount:"現金櫃流出"
+  };
+  return labels[metric]||metric;
+ }
+ function closingAdjustmentCents(value){
+  const parsed=Number(value||0);
+  return Number.isFinite(parsed)?Math.round(parsed*100):0;
+ }
+ function closingAdjustmentMoney(cents){
+  return (cents/100).toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2});
+ }
+ function renderClosingAdjustments(rows){
+  const box=$("closingAdjustmentList");
+  if(!selectedClosing){box.innerHTML='<div class="empty">請先選擇結帳紀錄</div>';return;}
+  const approved=rows.filter(row=>row.status==="APPROVED");
+  const groups=new Map();
+  approved.forEach(row=>{
+   const key=row.target_metric+"|"+row.payment_method;
+   groups.set(key,(groups.get(key)||0)+closingAdjustmentCents(row.delta_amount));
+  });
+  const adjustmentSummary=[...groups.entries()].map(([key,delta])=>{
+   const [metric,method]=key.split("|");
+   const summary=(selectedClosing.payment_summaries||[]).find(item=>item.payment_method===method);
+   const base=closingAdjustmentCents(summary?.[metric]||0);
+   const adjusted=base+delta;
+   const signed=(delta>0?"+":"")+closingAdjustmentMoney(delta);
+   return '<article class="item"><strong>'+escapeHtml(closingAdjustmentMetricLabel(metric))+' · '+escapeHtml(paymentMethodDisplayLabel(method))+'</strong><span class="muted">原結帳：'+closingAdjustmentMoney(base)+' 元</span><span class="muted">已核准調整：'+escapeHtml(signed)+' 元</span><strong>調整後參考金額：'+closingAdjustmentMoney(adjusted)+' 元</strong></article>';
+  }).join("");
+  const statusLabel={PENDING:"待獨立覆核",APPROVED:"已核准",REJECTED:"已退回"};
+  const records=rows.map(row=>{
+   const signed=(Number(row.delta_amount)>0?"+":"")+escapeHtml(row.delta_amount);
+   const reviewForm=row.status==="PENDING"
+    ?'<form class="closing-adjustment-review-form" data-adjustment-review="'+escapeHtml(row.id)+'"><div class="field"><label>覆核備註（核准或退回都必填）</label><textarea name="review_note" rows="2" maxlength="500" required></textarea></div><div class="actions"><button type="submit" data-review-decision="APPROVE">核准更正</button><button type="submit" class="secondary" data-review-decision="REJECT">退回更正</button></div></form>'
+    :"";
+   return '<article class="item"><strong>'+escapeHtml(closingAdjustmentMetricLabel(row.target_metric))+' · '+escapeHtml(paymentMethodDisplayLabel(row.payment_method))+' · '+signed+' 元</strong><span class="pill">'+escapeHtml(statusLabel[row.status]||row.status)+'</span><span class="muted">有效時間：'+escapeHtml(row.effective_at?new Date(row.effective_at).toLocaleString("zh-TW"):"—")+' · 建立者：'+escapeHtml(row.created_by_name)+' · 建立時間：'+escapeHtml(row.created_at?new Date(row.created_at).toLocaleString("zh-TW"):"—")+'</span><span class="muted">原因：'+escapeHtml(row.reason)+'</span>'+(row.reference_no?'<span class="muted">參考單號：'+escapeHtml(row.reference_no)+'</span>':'')+(row.reviewed_at?'<span class="muted">覆核：'+escapeHtml(row.reviewed_by_name||"")+' · '+escapeHtml(new Date(row.reviewed_at).toLocaleString("zh-TW"))+'</span><span class="muted">覆核備註：'+escapeHtml(row.review_note||"")+'</span>':'')+reviewForm+'</article>';
+  }).join("");
+  box.innerHTML=(adjustmentSummary?'<h4>已核准調整後參考金額</h4>'+adjustmentSummary:'<div class="empty">目前沒有已核准的結帳更正；待覆核與已退回項目不會計入調整後金額。</div>')+'<h4>更正申請與覆核紀錄</h4>'+(records||'<div class="empty">尚無更正紀錄</div>');
+ }
+ async function loadClosingAdjustments(){
+  if(!selectedClosing||!companyId||!selectedSiteId)return;
+  const url="/companies/"+companyId+"/sites/"+selectedSiteId+"/daily-closings/"+selectedClosing.id+"/adjustments";
+  try{
+   const rows=await api(url);
+   renderClosingAdjustments(rows);
+  }catch(error){
+   $("closingAdjustmentList").innerHTML='<div class="empty">更正紀錄無法載入：'+escapeHtml(error.message)+'</div>';
+   message("closingAdjustmentStatus",error.message,true);
+  }
+ }
+ function renderSaleCart(){
  const box=$("saleCartList");
  box.innerHTML=saleCartLines.length?saleCartLines.map((line,index)=>{
   const unit=line.product.weight_unit_code||"QIAN";
@@ -4718,6 +4781,55 @@ $("cashCountReviewForm").addEventListener("submit",async event=>{
   renderCashCount(row);
  }catch(error){message("cashCountStatus",error.message,true);}
  finally{button.disabled=false;}
+});
+$("closingAdjustmentCreateForm").addEventListener("submit",async event=>{
+ event.preventDefault();
+ if(!selectedClosing){message("closingAdjustmentStatus","請先選擇已結帳的營業日。",true);return;}
+ const effectiveValue=$("closingAdjustmentEffectiveAt").value;
+ if(!effectiveValue){message("closingAdjustmentStatus","請選擇原結帳日的有效時間。",true);return;}
+ const effectiveAt=new Date(effectiveValue+":00+08:00");
+ if(Number.isNaN(effectiveAt.getTime())){message("closingAdjustmentStatus","更正有效時間格式不正確。",true);return;}
+ const payload={
+  target_metric:$("closingAdjustmentMetric").value,
+  payment_method:$("closingAdjustmentMethod").value,
+  delta_amount:$("closingAdjustmentDelta").value,
+  effective_at:effectiveAt.toISOString(),
+  reason:$("closingAdjustmentReason").value.trim(),
+  reference_no:$("closingAdjustmentReference").value.trim()||null
+ };
+ const button=$("closingAdjustmentCreateForm").querySelector('button[type="submit"]');
+ button.disabled=true;
+ const base="/companies/"+companyId+"/sites/"+selectedSiteId+"/daily-closings/"+selectedClosing.id+"/adjustments";
+ try{
+  const row=await api(base,{method:"POST",body:JSON.stringify(payload)});
+  $("closingAdjustmentCreateForm").reset();
+  $("closingAdjustmentEffectiveAt").value=(selectedClosing.business_date||"")+"T12:00";
+  message("closingAdjustmentStatus",row.status==="PENDING"?"更正已送出，等待另一位登入者覆核。":"更正紀錄已存在，未重複建立。");
+  await loadClosingAdjustments();
+ }catch(error){message("closingAdjustmentStatus",error.message,true);}
+ finally{button.disabled=false;}
+});
+$("closingAdjustmentList").addEventListener("submit",async event=>{
+ const form=event.target.closest("form[data-adjustment-review]");
+ if(!form)return;
+ event.preventDefault();
+ const decision=event.submitter?.dataset.reviewDecision;
+ if(!decision){message("closingAdjustmentStatus","請選擇核准或退回。",true);return;}
+ const reviewNote=form.querySelector('[name="review_note"]').value.trim();
+ if(!reviewNote){message("closingAdjustmentStatus","覆核備註不可空白。",true);return;}
+ const adjustmentId=form.dataset.adjustmentReview;
+ const base="/companies/"+companyId+"/sites/"+selectedSiteId+"/daily-closings/"+selectedClosing.id+"/adjustments/"+adjustmentId+"/review";
+ const buttons=form.querySelectorAll('button[type="submit"]');
+ buttons.forEach(button=>button.disabled=true);
+ try{
+  const row=await api(base,{method:"POST",body:JSON.stringify({decision,review_note:reviewNote})});
+  message("closingAdjustmentStatus",row.status==="APPROVED"?"更正已核准，調整後參考金額已更新。":"更正已退回，原結帳快照保持不變。");
+  await loadClosingAdjustments();
+ }catch(error){message("closingAdjustmentStatus",error.message,true);buttons.forEach(button=>button.disabled=false);}
+});
+$("closingAdjustmentMetric").addEventListener("change",()=>{
+ const metric=$("closingAdjustmentMetric").value;
+ if(metric==="cash_drawer_in_amount"||metric==="cash_drawer_out_amount")$("closingAdjustmentMethod").value="CASH";
 });
 $("goldPriceEffectiveAt").value=taipeiDateTimeLocalValue();
 $("fillCurrentGoldPrices").addEventListener("click",()=>{
