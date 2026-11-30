@@ -397,8 +397,8 @@ def _transfer_source_details(
         ))
         if original_payment is None:
             raise ValueError("供應商付款沖銷找不到原付款紀錄。")
-        if original_payment.payment_method != "TRANSFER" or source.currency_code != "TWD":
-            raise ValueError("只有新台幣銀行轉帳付款的沖銷可以連結銀行流水。")
+        if source.payment_method != "TRANSFER" or source.currency_code != "TWD":
+            raise ValueError("只有實際以新台幣轉帳退回的供應商沖銷可以連結銀行流水。")
         _validate_source_site(session, company_id=company_id, site_id=source.site_id)
         return {
             "source": source,
@@ -500,15 +500,10 @@ def list_unlinked_transfer_sources(
 
     if "SUPPLIER_PAYMENT_REVERSAL" in allowed_types:
         reversal_rows = session.scalars(
-            select(SupplierPaymentReversal)
-            .join(
-                SupplierPayment,
-                SupplierPayment.id == SupplierPaymentReversal.payment_id,
-            )
-            .where(
+            select(SupplierPaymentReversal).where(
                 SupplierPaymentReversal.company_id == company_id,
                 SupplierPaymentReversal.currency_code == "TWD",
-                SupplierPayment.payment_method == "TRANSFER",
+                SupplierPaymentReversal.payment_method == "TRANSFER",
             )
             .order_by(SupplierPaymentReversal.reversed_at.desc())
             .limit(limit)
