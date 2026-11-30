@@ -2776,7 +2776,7 @@ function closingAdjustmentMetricLabel(metric){
   return labels[metric]||metric;
  }
  function closingAdjustmentCents(value){
-  const match=String(value??"0").trim().match(/^([+-]?)(\\d+)(?:\\.(\\d{1,2}))?$/);
+  const match=String(value??"0").trim().match(/^([+-]?)(\d+)(?:\.(\d{1,2}))?$/);
   if(!match)return 0n;
   const cents=BigInt(match[2])*100n+BigInt((match[3]||"").padEnd(2,"0"));
   return match[1]==="-"?-cents:cents;
