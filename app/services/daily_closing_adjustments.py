@@ -4,11 +4,11 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.actor_context import current_actor
-from app.models.daily_closing import DailyClosing
+from app.models.daily_closing import DailyClosing, DailyClosingPaymentSummary
 from app.models.daily_closing_adjustment import DailyClosingAdjustment
 from app.models.user_identity import User
 
@@ -26,6 +26,7 @@ ADJUSTMENT_METRICS = {
     "cash_drawer_in_amount",
     "cash_drawer_out_amount",
 }
+NONNEGATIVE_METRICS = ADJUSTMENT_METRICS - {"return_reversal_amount"}
 
 
 class DailyClosingAdjustmentIdempotencyConflict(ValueError):
@@ -76,6 +77,35 @@ def _same_actor(
     if left_type == "GOOGLE":
         return left_user_id == right_user_id
     return (left_admin_username or "").casefold() == (right_admin_username or "").casefold()
+
+
+
+def _validate_nonnegative_adjusted_metric(
+    session: Session,
+    *,
+    closing_id: UUID,
+    target_metric: str,
+    payment_method: str,
+    delta_amount: Decimal,
+) -> None:
+    """Do not allow an approved overlay to make a non-negative metric negative."""
+    if target_metric not in NONNEGATIVE_METRICS:
+        return
+    summary = session.scalar(select(DailyClosingPaymentSummary).where(
+        DailyClosingPaymentSummary.closing_id == closing_id,
+        DailyClosingPaymentSummary.payment_method == payment_method,
+    ))
+    original = Decimal(getattr(summary, target_metric, ZERO) if summary is not None else ZERO)
+    approved_delta = Decimal(session.scalar(select(
+        func.coalesce(func.sum(DailyClosingAdjustment.delta_amount), 0)
+    ).where(
+        DailyClosingAdjustment.closing_id == closing_id,
+        DailyClosingAdjustment.target_metric == target_metric,
+        DailyClosingAdjustment.payment_method == payment_method,
+        DailyClosingAdjustment.status == "APPROVED",
+    )) or ZERO)
+    if original + approved_delta + delta_amount < ZERO:
+        raise ValueError("此更正會使該付款分類的調整後金額低於零，請重新核對差額。")
 
 
 def create_daily_closing_adjustment(
@@ -158,6 +188,14 @@ def create_daily_closing_adjustment(
                 )
             return existing, False
 
+    _validate_nonnegative_adjusted_metric(
+        session,
+        closing_id=closing_id,
+        target_metric=target_metric,
+        payment_method=payment_method,
+        delta_amount=delta_amount,
+    )
+
     row = DailyClosingAdjustment(
         company_id=company_id,
         site_id=site_id,
@@ -220,6 +258,15 @@ def review_daily_closing_adjustment(
         actor_admin,
     ):
         raise ValueError("更正建立者不可覆核自己的更正，必須由另一位登入者處理。")
+
+    if decision == "APPROVE":
+        _validate_nonnegative_adjusted_metric(
+            session,
+            closing_id=closing_id,
+            target_metric=row.target_metric,
+            payment_method=row.payment_method,
+            delta_amount=row.delta_amount,
+        )
 
     row.status = "APPROVED" if decision == "APPROVE" else "REJECTED"
     row.reviewed_by_actor_type = actor_type
