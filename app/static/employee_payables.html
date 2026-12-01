@@ -244,6 +244,9 @@
         <div id="ledgerList" class="list" aria-live="polite">
           <div class="empty">選擇供應商後，這裡會依時間顯示帳單、付款與沖銷紀錄。</div>
         </div>
+        <div class="form-actions">
+          <button type="button" id="ledgerLoadMoreButton" class="secondary" hidden>載入更多往來紀錄（每次 100 筆）</button>
+        </div>
         <div id="ledgerFootnote" class="muted ledger-footnote">
           區間金額依目前查詢期間統計；目前未付餘額為全期最新狀態。不同幣別分開計算，不進行匯率換算。
         </div>
@@ -316,6 +319,14 @@
     let purchases=[];
     let bills=[];
     let ledgerBills=[];
+    let ledgerPayments=[];
+    let ledgerAgingRows=[];
+    let ledgerBillsOffset=0;
+    let ledgerPaymentsOffset=0;
+    let ledgerHasMoreBills=false;
+    let ledgerHasMorePayments=false;
+    let ledgerLoading=false;
+    const LEDGER_PAGE_SIZE=100;
     let payments=[];
     let statementFileName="";
     let statementHeaders=[];
@@ -788,7 +799,7 @@
         });
       });
       if(canViewPayments){
-        payments.filter(payment=>payment.supplier_id===supplierId).forEach(payment=>{
+        ledgerPayments.filter(payment=>payment.supplier_id===supplierId).forEach(payment=>{
           const allocationText=(payment.allocations||[]).map(allocation=>{
             const bill=ledgerBills.find(row=>row.id===allocation.bill_id);
             return (bill?bill.bill_no:"關聯帳單")+" "+money(allocation.amount,payment.currency_code);
@@ -834,7 +845,7 @@
       const codes=new Set();
       ledgerBills.filter(row=>row.supplier_id===supplierId).forEach(row=>codes.add(row.currency_code||"TWD"));
       if(canViewPayments){
-        payments.filter(row=>row.supplier_id===supplierId).forEach(row=>{
+        ledgerPayments.filter(row=>row.supplier_id===supplierId).forEach(row=>{
           codes.add(row.currency_code||"TWD");
           (row.reversals||[]).forEach(reversal=>codes.add(reversal.currency_code||row.currency_code||"TWD"));
         });
@@ -857,16 +868,19 @@
       const supplierId=$("ledgerSupplier").value;
       const list=$("ledgerList");
       const summary=$("ledgerSummary");
+      const loadMoreButton=$("ledgerLoadMoreButton");
       list.replaceChildren();
       summary.replaceChildren();
       if($("ledgerFrom").value&&$("ledgerTo").value&&$("ledgerFrom").value>$("ledgerTo").value){
         $("ledgerCount").textContent="日期範圍不正確";
         list.append(node("div","notice error","開始日期不可晚於結束日期。"));
+        loadMoreButton.hidden=true;
         return;
       }
       if(!supplierId){
         $("ledgerCount").textContent="請先選擇供應商。";
         list.append(bunnyEmptyGuide("選擇供應商","選擇一家供應商，即可查看帳單、付款與沖銷時間軸。","▤"));
+        loadMoreButton.hidden=true;
         return;
       }
       rebuildLedgerCurrencyOptions(supplierId);
@@ -877,15 +891,15 @@
         ledgerDateMatches(entry.dateKey)&&(!currencyFilter||entry.currency===currencyFilter)
       );
       const visibleEntries=dateEntries.filter(entry=>kindFilter==="ALL"||entry.kind===kindFilter);
-      const currencies=[...new Set(dateEntries.map(entry=>entry.currency))].sort();
-      if(currencyFilter&&!currencies.includes(currencyFilter))currencies.push(currencyFilter);
-      if(!currencies.length){
-        ledgerBills.filter(row=>row.supplier_id===supplierId).forEach(row=>{
-          const code=row.currency_code||"TWD";
-          if((!currencyFilter||currencyFilter===code)&&!currencies.includes(code))currencies.push(code);
-        });
-      }
-      currencies.sort().forEach(currency=>{
+      const agingByCurrency=new Map(
+        ledgerAgingRows.filter(row=>row.supplier_id===supplierId)
+          .map(row=>[row.currency_code,{outstanding:numberValue(row.total_outstanding),count:numberValue(row.outstanding_bill_count)}])
+      );
+      const currencySet=new Set(dateEntries.map(entry=>entry.currency));
+      agingByCurrency.forEach((_value,currency)=>currencySet.add(currency));
+      if(currencyFilter)currencySet.add(currencyFilter);
+      const currencies=[...currencySet].sort();
+      currencies.forEach(currency=>{
         const rows=dateEntries.filter(entry=>entry.currency===currency);
         const billTotal=rows.filter(entry=>entry.kind==="BILL"&&!entry.voided)
           .reduce((sum,entry)=>sum+entry.amount,0);
@@ -893,19 +907,16 @@
           .reduce((sum,entry)=>sum+entry.amount,0);
         const reversalTotal=rows.filter(entry=>entry.kind==="REVERSAL")
           .reduce((sum,entry)=>sum+entry.amount,0);
-        const currentBills=ledgerBills.filter(row=>row.supplier_id===supplierId&&
-          row.currency_code===currency&&row.status!=="VOID");
-        const outstanding=currentBills.reduce((sum,row)=>sum+numberValue(row.outstanding_amount),0);
-        const openCount=currentBills.filter(row=>numberValue(row.outstanding_amount)>0).length;
+        const current=agingByCurrency.get(currency)||{outstanding:0,count:0};
         const card=node("section","ledger-currency-card");
         card.append(node("h3","",currency+" 供應商帳務摘要"));
         const grid=node("div","ledger-metric-grid");
         grid.append(
-          ledgerMetric("區間帳單總額",money(billTotal,currency)),
-          ledgerMetric("區間付款淨額",money(paymentTotal-reversalTotal,currency)),
-          ledgerMetric("區間付款沖銷",money(reversalTotal,currency)),
-          ledgerMetric("目前未付餘額",money(outstanding,currency)),
-          ledgerMetric("未結帳單",openCount+" 張")
+          ledgerMetric("已載入區間帳單總額",money(billTotal,currency)),
+          ledgerMetric("已載入付款淨額",money(paymentTotal-reversalTotal,currency)),
+          ledgerMetric("已載入付款沖銷",money(reversalTotal,currency)),
+          ledgerMetric("目前未付餘額",money(current.outstanding,currency)),
+          ledgerMetric("未結帳單",current.count+" 張")
         );
         card.append(grid);
         summary.append(card);
@@ -915,7 +926,7 @@
       }
       if(!visibleEntries.length){
         list.append(bunnyEmptyGuide("沒有符合條件的往來紀錄",
-          "可調整日期、幣別或往來類型；目前未付餘額仍依全期帳單狀態計算。","⌕"));
+          "可調整日期、幣別或往來類型；目前未付餘額仍依全期最新帳齡計算。","⌕"));
       }else{
         visibleEntries.forEach(entry=>{
           const card=node("article","ledger-entry");
@@ -938,30 +949,117 @@
           list.append(card);
         });
       }
-      $("ledgerCount").textContent="共 "+visibleEntries.length+" 筆往來紀錄"+
-        (kindFilter!=="ALL"?"（已依類型篩選）":"")+"；顯示最多 500 張帳單及 500 筆付款的查詢結果。";
+      const kindNote=kindFilter!=="ALL"?"（已依類型篩選）":"";
+      const pageNote=(ledgerHasMoreBills||ledgerHasMorePayments)
+        ?"；還有更多紀錄，請按下方按鈕載入"
+        :"；符合條件的紀錄已全部載入";
+      $("ledgerCount").textContent="已載入 "+visibleEntries.length+" 筆往來紀錄"+kindNote+pageNote;
+      loadMoreButton.hidden=!(ledgerHasMoreBills||ledgerHasMorePayments);
+      loadMoreButton.disabled=ledgerLoading;
+      loadMoreButton.textContent=ledgerLoading?"正在載入…":"載入更多往來紀錄（每次 100 筆）";
       $("ledgerFootnote").textContent=canViewPayments?
-        "區間帳單、付款與沖銷依日期篩選；目前未付餘額為所載入帳單的最新狀態，已沖付包含現金付款與黃金折抵。各幣別分開計算，不進行匯率換算。":
-        "目前帳號沒有付款紀錄查看權限，因此只顯示帳單；未付餘額採系統帳單最新狀態。各幣別分開計算，不進行匯率換算。";
+        "區間帳單、付款與沖銷合計會隨分頁載入逐步累計；按「載入更多」可補齊整個日期區間。未付餘額與未結帳單張數使用全期帳齡彙總，不受目前頁數或日期篩選影響。已沖付包含現金付款與黃金折抵；各幣別分開計算，不進行匯率換算。":
+        "目前帳號沒有付款紀錄查看權限，因此只顯示帳單。區間帳單合計會隨分頁載入逐步累計；未付餘額與未結帳單張數使用全期帳齡彙總，不受目前頁數或日期篩選影響。";
+    }
+    function supplierLedgerPageUrl(resource,offset){
+      const supplierId=$("ledgerSupplier").value;
+      const query=new URLSearchParams({
+        supplier_id:supplierId,
+        limit:String(LEDGER_PAGE_SIZE),
+        offset:String(offset)
+      });
+      const from=$("ledgerFrom").value;
+      const to=$("ledgerTo").value;
+      if(resource==="bills"){
+        if(from)query.set("bill_date_from",from);
+        if(to)query.set("bill_date_to",to);
+      }else{
+        if(from)query.set("paid_from",from);
+        if(to)query.set("paid_to",to);
+      }
+      return "/companies/"+encodeURIComponent(companyId)+"/supplier-payables/"+resource+"?"+query.toString();
     }
     async function refreshSupplierLedger(){
       if(!canSuppliers)return;
-      const button=$("ledgerRefreshButton");
-      button.disabled=true;
+      const refreshButton=$("ledgerRefreshButton");
+      const loadMoreButton=$("ledgerLoadMoreButton");
+      const supplierId=$("ledgerSupplier").value;
+      ledgerBills=[];
+      ledgerPayments=[];
+      ledgerAgingRows=[];
+      ledgerBillsOffset=0;
+      ledgerPaymentsOffset=0;
+      ledgerHasMoreBills=false;
+      ledgerHasMorePayments=false;
+      renderSupplierLedger();
+      if(!supplierId)return;
+      if($("ledgerFrom").value&&$("ledgerTo").value&&$("ledgerFrom").value>$("ledgerTo").value)return;
+      ledgerLoading=true;
+      refreshButton.disabled=true;
+      loadMoreButton.disabled=true;
       $("ledgerList").replaceChildren(node("div","empty","正在更新供應商往來明細…"));
       try{
-        const requests=[fetchJson("/companies/"+encodeURIComponent(companyId)+"/supplier-payables/bills?limit=500")];
-        if(canViewPayments){
-          requests.push(fetchJson("/companies/"+encodeURIComponent(companyId)+"/supplier-payables/payments?limit=500"));
-        }
+        const requests=[
+          fetchJson(supplierLedgerPageUrl("bills",0)),
+          fetchJson("/companies/"+encodeURIComponent(companyId)+"/supplier-payables/aging?supplier_id="+encodeURIComponent(supplierId))
+        ];
+        if(canViewPayments)requests.splice(1,0,fetchJson(supplierLedgerPageUrl("payments",0)));
         const results=await Promise.all(requests);
-        ledgerBills=Array.isArray(results[0])?results[0]:[];
-        if(canViewPayments)payments=Array.isArray(results[1])?results[1]:[];
+        const billRows=Array.isArray(results[0])?results[0]:[];
+        ledgerBills=billRows;
+        ledgerBillsOffset=billRows.length;
+        ledgerHasMoreBills=billRows.length===LEDGER_PAGE_SIZE;
+        if(canViewPayments){
+          const paymentRows=Array.isArray(results[1])?results[1]:[];
+          ledgerPayments=paymentRows;
+          ledgerPaymentsOffset=paymentRows.length;
+          ledgerHasMorePayments=paymentRows.length===LEDGER_PAGE_SIZE;
+          ledgerAgingRows=Array.isArray(results[2]?.rows)?results[2].rows:[];
+        }else{
+          ledgerAgingRows=Array.isArray(results[1]?.rows)?results[1].rows:[];
+        }
         renderSupplierLedger();
       }catch(error){
         $("ledgerList").replaceChildren(node("div","notice error",error.message||"供應商往來明細載入失敗。"));
         $("ledgerCount").textContent="資料載入失敗";
-      }finally{button.disabled=false;}
+      }finally{
+        ledgerLoading=false;
+        refreshButton.disabled=false;
+        loadMoreButton.disabled=false;
+        renderSupplierLedger();
+      }
+    }
+    async function loadMoreSupplierLedger(){
+      if(!canSuppliers||ledgerLoading||!$("ledgerSupplier").value)return;
+      const tasks=[];
+      if(ledgerHasMoreBills)tasks.push({kind:"bills",promise:fetchJson(supplierLedgerPageUrl("bills",ledgerBillsOffset))});
+      if(canViewPayments&&ledgerHasMorePayments)tasks.push({kind:"payments",promise:fetchJson(supplierLedgerPageUrl("payments",ledgerPaymentsOffset))});
+      if(!tasks.length)return;
+      ledgerLoading=true;
+      $("ledgerLoadMoreButton").disabled=true;
+      $("ledgerLoadMoreButton").textContent="正在載入…";
+      try{
+        const results=await Promise.all(tasks.map(task=>task.promise));
+        tasks.forEach((task,index)=>{
+          const rows=Array.isArray(results[index])?results[index]:[];
+          if(task.kind==="bills"){
+            ledgerBills.push(...rows);
+            ledgerBillsOffset+=rows.length;
+            ledgerHasMoreBills=rows.length===LEDGER_PAGE_SIZE;
+          }else{
+            ledgerPayments.push(...rows);
+            ledgerPaymentsOffset+=rows.length;
+            ledgerHasMorePayments=rows.length===LEDGER_PAGE_SIZE;
+          }
+        });
+        renderSupplierLedger();
+      }catch(error){
+        $("ledgerList").append(node("div","notice error",error.message||"載入更多往來紀錄失敗，請重試。"));
+      }finally{
+        ledgerLoading=false;
+        $("ledgerLoadMoreButton").disabled=false;
+        renderSupplierLedger();
+      }
     }
     function renderAllocationRows(){
       const siteId=$("paymentSite").value;
@@ -1862,8 +1960,12 @@
     $("agingTab").addEventListener("click",()=>setPane("aging"));
     $("ledgerTab").addEventListener("click",()=>setPane("ledger"));
     $("ledgerRefreshButton").addEventListener("click",refreshSupplierLedger);
-    $("ledgerSupplier").addEventListener("change",renderSupplierLedger);
-    ["ledgerFrom","ledgerTo","ledgerCurrency","ledgerKind"].forEach(id=>{
+    $("ledgerLoadMoreButton").addEventListener("click",loadMoreSupplierLedger);
+    $("ledgerSupplier").addEventListener("change",refreshSupplierLedger);
+    ["ledgerFrom","ledgerTo"].forEach(id=>{
+      $(id).addEventListener("change",refreshSupplierLedger);
+    });
+    ["ledgerCurrency","ledgerKind"].forEach(id=>{
       $(id).addEventListener("change",renderSupplierLedger);
     });
     $("ledgerResetButton").addEventListener("click",()=>{
@@ -1871,7 +1973,7 @@
       $("ledgerTo").value="";
       $("ledgerCurrency").value="";
       $("ledgerKind").value="ALL";
-      renderSupplierLedger();
+      refreshSupplierLedger();
     });
 
     $("reconcileTab").addEventListener("click",()=>setPane("reconcile"));
