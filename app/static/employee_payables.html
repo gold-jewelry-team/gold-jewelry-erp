@@ -1273,6 +1273,84 @@
       runBillStatementReconciliation();
     }
     function runBillStatementReconciliation(){
+      const supplierId=$("statementSupplier").value;
+      if(!supplierId)throw new Error("請先選擇對帳供應商。");
+      const invoiceIndex=$("statementInvoiceColumn").value;
+      const amountIndex=$("statementAmountColumn").value;
+      if(invoiceIndex===""||amountIndex==="")throw new Error("帳單號碼與總額欄位為必要欄位，請完成欄位對應。");
+      const dateIndex=$("statementDateColumn").value;
+      const currencyIndex=$("statementCurrencyColumn").value;
+      const supplierBills=bills.filter(bill=>bill.supplier_id===supplierId);
+      const byNumber=new Map();
+      supplierBills.forEach(bill=>{
+        const key=statementBillKey(bill.bill_no);
+        if(!byNumber.has(key))byNumber.set(key,[]);
+        byNumber.get(key).push(bill);
+      });
+      const parsedRows=statementRawRows.map((values,index)=>{
+        const invoiceNo=String(values[Number(invoiceIndex)]||"").trim();
+        const key=statementBillKey(invoiceNo);
+        const amountCents=parseStatementCents(values[Number(amountIndex)]);
+        const date=dateIndex===""?null:parseStatementDate(values[Number(dateIndex)]);
+        const currency=normalizeStatementCurrency(currencyIndex===""?"":values[Number(currencyIndex)],$("statementDefaultCurrency").value);
+        return {index:index+1,invoiceNo,key,amountCents,date,currency,rawDate:dateIndex===""?"":String(values[Number(dateIndex)]||"").trim()};
+      }).filter(row=>row.invoiceNo||row.amountCents!==null);
+      const frequencies=new Map();
+      parsedRows.forEach(row=>{if(row.key)frequencies.set(row.key,(frequencies.get(row.key)||0)+1);});
+      const keysPresentInFile=new Set(parsedRows.map(row=>row.key).filter(Boolean));
+      const output=[];
+      parsedRows.forEach(row=>{
+        let status="",detailText="",bill=null;
+        if(!row.invoiceNo||row.amountCents===null){
+          status="資料缺少單號／金額";
+          detailText="第 "+row.index+" 列缺少帳單號碼或有效金額，未進行配對。";
+        }else if(row.currency===null){
+          status="幣別無法辨識";
+          detailText="請檢查幣別欄值；可改用固定幣別欄或修正原始 CSV。";
+        }else if((frequencies.get(row.key)||0)>1){
+          status="對帳檔單號重複";
+          detailText="這個單號在上傳檔案中出現 "+frequencies.get(row.key)+" 次，避免重複核銷，未自動配對。";
+        }else{
+          const matches=byNumber.get(row.key)||[];
+          if(matches.length===0){
+            status="系統找不到帳單";
+            detailText="檔案有此單號，但目前公司帳單清單中找不到相同供應商與單號。";
+          }else if(matches.length>1){
+            status="系統單號重複";
+            detailText="系統內有多張相同供應商單號，需人工確認正確帳單。";
+          }else{
+            bill=matches[0];
+            if(bill.status==="VOID"){
+              status="系統帳單已作廢";
+              detailText="系統帳單狀態為已作廢，不能視為一致。";
+            }else{
+              const issues=[];
+              if(row.currency!==String(bill.currency_code||"TWD").toUpperCase())issues.push("幣別不同");
+              const systemCents=Math.round((Number(bill.total_amount||0)+Number.EPSILON)*100);
+              if(row.amountCents!==systemCents)issues.push("總額不同");
+              if(dateIndex!==""&&row.date&&bill.bill_date&&row.date!==String(bill.bill_date).slice(0,10))issues.push("日期不同");
+              if(dateIndex!==""&&row.rawDate&&!row.date)issues.push("檔案日期格式無法辨識");
+              if(issues.length){
+                status=issues.length===1?(issues[0]==="總額不同"?"金額不一致":issues[0]==="幣別不同"?"幣別不一致":"日期不一致"):"多項資料不一致";
+                detailText=issues.join("、")+"；請核對供應商原始單據。";
+              }else{
+                status="一致";
+                detailText="單號、總額"+(dateIndex!==""?"、日期":"")+"與幣別相符。";
+              }
+            }
+          }
+        }
+        output.push({status,invoiceNo:row.invoiceNo,fileDate:row.date||row.rawDate||"",fileAmount:row.amountCents,fileCurrency:row.currency,bill,detail:detailText});
+      });
+      supplierBills.filter(bill=>bill.status!=="VOID"&&!keysPresentInFile.has(statementBillKey(bill.bill_no))).forEach(bill=>{
+        output.push({
+          status:"系統有、檔案未出現",invoiceNo:bill.bill_no,fileDate:"",fileAmount:null,fileCurrency:"",
+          bill,detail:"系統帳單為「"+billStatusLabelForReconcile(bill.status)+"」；請確認供應商檔案的查詢期間是否涵蓋此單。"
+        });
+      });
+      statementResults=output;
+      renderStatementResults();
+    }
     function renderStatementResults(){
       const body=$("statementResults");body.replaceChildren();
       let exact=0,missing=0,issues=0,fileRows=0;
