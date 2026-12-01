@@ -600,7 +600,8 @@ def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(sta
         results.get_by_text("一致", exact=True).wait_for()
         results.get_by_text("金額不一致", exact=True).wait_for()
         results.get_by_text("日期不一致", exact=True).wait_for()
-        results.get_by_text("對帳檔單號重複", exact=True).wait_for()
+        duplicate_markers = results.get_by_text("對帳檔單號重複", exact=True)
+        assert duplicate_markers.count() == 2
         results.get_by_text("系統找不到帳單", exact=True).wait_for()
         results.get_by_text("系統有、檔案未出現", exact=True).wait_for()
         assert page.locator("#statementExactRows").inner_text() == "2"
