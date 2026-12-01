@@ -751,6 +751,18 @@ button.secondary:disabled{opacity:.42}
  display:block;min-width:0;font-size:clamp(30px,3.6vw,36px);line-height:1.1;
  font-weight:800;letter-spacing:-.035em;white-space:nowrap;overflow-wrap:normal;
 }
+#goldPriceSummary .gold-summary-price>span.gold-price-label-buy,
+#goldPriceSummary .gold-summary-price>span.gold-price-label-sell{
+ display:inline-flex;align-items:center;width:max-content;max-width:100%;
+ min-height:24px;padding:4px 9px;border:1px solid transparent;border-radius:7px;
+ font-size:12px;font-weight:850;line-height:1.2;letter-spacing:.04em;
+}
+#goldPriceSummary .gold-summary-price>span.gold-price-label-buy{
+ color:#24583d;background:#e7f2e9;border-color:#bfd4c3;
+}
+#goldPriceSummary .gold-summary-price>span.gold-price-label-sell{
+ color:#704a10;background:#f7edda;border-color:#e5d09e;
+}
 #goldPriceSummary .gold-summary-price>small{
  display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:1px;
  font-size:10px;line-height:1.4;color:#dce6df;
@@ -2591,9 +2603,10 @@ function renderGoldPriceViews(){
  const unitName=goldUnitLabel(unit);
  const buy=currentGoldPriceRows.BUY,sell=currentGoldPriceRows.SELL;
  const renderPrice=(row,label,showTrend=false)=>{
-  if(!row)return '<div class="gold-summary-price"><span>'+label+'</span><strong>尚未設定</strong><small></small></div>';
+  const labelClass=label==="買進價"?"gold-price-label-buy":"gold-price-label-sell";
+  if(!row)return '<div class="gold-summary-price"><span class="'+labelClass+'">'+label+'</span><strong>尚未設定</strong><small></small></div>';
   const converted=convertGoldPrice(row.price_value,row.unit_code,unit);
-  if(converted===null)return '<div class="gold-summary-price"><span>'+label+'</span><strong>單位無法換算</strong><small></small></div>';
+  if(converted===null)return '<div class="gold-summary-price"><span class="'+labelClass+'">'+label+'</span><strong>單位無法換算</strong><small></small></div>';
   let trendHtml="";
   if(showTrend){
    const comparison=getGoldPriceDailyComparison(row,goldPriceHistoryRows,unit);
@@ -2608,7 +2621,7 @@ function renderGoldPriceViews(){
     trendHtml='<span class="gold-price-trend is-'+comparison.direction+'" title="'+escapeHtml(titleText)+'" aria-label="'+escapeHtml(titleText)+'"><span class="gold-price-trend-icon" aria-hidden="true">'+arrow+'</span><span>'+escapeHtml(labelText)+'</span></span>';
    }
   }
-  return '<div class="gold-summary-price"><span>'+label+'</span><strong>NT$ '+escapeHtml(formatGoldMoney(converted))+'</strong><small><span class="gold-price-unit">／每'+unitName+'</span>'+trendHtml+'</small></div>';
+  return '<div class="gold-summary-price"><span class="'+labelClass+'">'+label+'</span><strong>NT$ '+escapeHtml(formatGoldMoney(converted))+'</strong><small><span class="gold-price-unit">／每'+unitName+'</span>'+trendHtml+'</small></div>';
  };
  const summary=$("goldSummaryValues");
  const sale=$("saleGoldPriceValues");
