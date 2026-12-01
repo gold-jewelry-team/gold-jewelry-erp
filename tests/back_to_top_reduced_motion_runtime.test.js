@@ -49,11 +49,14 @@ test("mobile back-to-top moves to the left to avoid right-aligned expand control
   );
 });
 
-test("a separate floating action always offers a direct jump to today's gold price", () => {
+test("the floating gold-price action jumps to the home summary without opening the entry form", () => {
   assert.ok(html.includes('id="goToGoldPrice" type="button" aria-label="跳至今日金價">🪙 看今日金價</button>'), "the gold-price shortcut must be clearly named");
   assert.ok(topController.includes('const goldButton=document.getElementById("goToGoldPrice");'), "the floating gold-price button must be controlled with the current-feature button");
   assert.ok(topController.includes('goldButton.classList.toggle("visible",visible)'), "both floating buttons should appear and disappear together");
-  assert.ok(topController.includes('document.getElementById("quickGoldPrice")?.click()'), "the shortcut must reuse the existing gold-price navigation flow");
+  assert.ok(topController.includes('const goldSummary=document.getElementById("goldPriceSummary");'), "the shortcut must target the home-page gold-price summary");
+  assert.ok(topController.includes('goldSummary.scrollIntoView({behavior:scrollBehavior,block:"start"})'), "the summary should be brought into view directly");
+  assert.ok(!topController.includes('document.getElementById("quickGoldPrice")?.click()'), "the shortcut must not open the price-entry panel");
+  assert.ok(!topController.includes('goldPriceBuyValue")?.focus'), "the shortcut must not focus the price-entry input");
 });
 
 test("floating navigation stays out of the way while editing or using a modal", () => {
