@@ -98,6 +98,8 @@ jobs:
         run: node --test tests/inventory_workspace_tabs_runtime.test.js
       - name: Run category workspace tabs runtime tests
         run: node --test tests/category_workspace_tabs_runtime.test.js
+      - name: Run nested workspace compaction runtime tests
+        run: node --test tests/nested_workspace_compaction_runtime.test.js
       - name: Run settings navigation runtime tests
         run: node --test tests/settings_navigation_runtime.test.js
       - name: Run mobile scroll target offset runtime tests
