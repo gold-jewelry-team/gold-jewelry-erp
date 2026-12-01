@@ -1767,7 +1767,7 @@ button.secondary:disabled{opacity:.42}
  </div>
  <div class="scan-history"><div class="scan-history-title">最近掃描紀錄（最多 10 筆）</div><div id="scanHistoryList"></div></div>
 </section>
-<button id="backToTop" class="secondary" type="button" aria-label="回到頁面頂端">↑ 回到頂端</button>
+<button id="backToTop" class="secondary" type="button" aria-label="回到目前功能頂端">↑ 回到本功能頂端</button>
 <script>
 const $=id=>document.getElementById(id);
 // Escape dynamic values before inserting them into HTML templates.
@@ -5563,7 +5563,17 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  const updateTopButton=()=>topButton.classList.toggle("visible",window.scrollY>500);
  window.addEventListener("scroll",updateTopButton,{passive:true});
  updateTopButton();
- topButton.addEventListener("click",()=>window.scrollTo({top:0,behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}));
+ topButton.addEventListener("click",()=>{
+  const scrollBehavior=typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
+  const activeButton=document.querySelector(".category-nav button[aria-pressed='true']");
+  const activeCategory=activeButton&&activeButton.dataset.category;
+  const firstPanel=activeCategory&&Array.from(document.querySelectorAll("main > section.panel[data-category]")).find(panel=>panel.dataset.category===activeCategory&&!panel.classList.contains("category-hidden"));
+  if(firstPanel){
+   firstPanel.scrollIntoView({behavior:scrollBehavior,block:"start"});
+   return;
+  }
+  window.scrollTo({top:0,behavior:scrollBehavior});
+ });
 })();
 (function(){
  const collapsibleTitles=new Set([
