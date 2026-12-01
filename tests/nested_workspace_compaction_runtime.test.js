@@ -54,6 +54,7 @@ test("conditional supplier payment and purchase receiving reveal their containin
 test("local workspace switching hides inactive content without rebuilding forms", () => {
   assert.ok(html.includes('group.wrapper.classList.toggle("workspace-local-stage-hidden",i!==index)'));
   assert.ok(html.includes(".workspace-local-stage-hidden{display:none!important}"));
+  assert.ok(html.includes('const oldSubnav=host.querySelector(":scope > .panel-subnav")'), "duplicate legacy jump rows should be removed when local tabs replace them");
   for (const id of ["supplierForm","supplierPaymentForm","purchaseHeaderForm","purchaseReceiveForm","expenseForm","cashDrawerForm","dailyClosingForm","cashCountCreateForm","closingAdjustmentCreateForm","postClosePaymentCreateForm"]) {
     assert.ok(html.includes(`id="${id}"`), `missing existing form: ${id}`);
   }
