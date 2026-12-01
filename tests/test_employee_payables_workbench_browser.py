@@ -597,7 +597,7 @@ def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(sta
 
         page.get_by_role("button", name="開始比對").click()
         results = page.locator("#statementResults")
-        results.get_by_text("一致", exact=True).wait_for()
+        assert results.get_by_text("一致", exact=True).count() == 2
         results.get_by_text("金額不一致", exact=True).wait_for()
         results.get_by_text("日期不一致", exact=True).wait_for()
         duplicate_markers = results.get_by_text("對帳檔單號重複", exact=True)
