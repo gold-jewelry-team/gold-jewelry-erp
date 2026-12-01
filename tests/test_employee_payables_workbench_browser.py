@@ -967,10 +967,18 @@ def test_employee_payables_supplier_activity_ledger_loads_all_pages_and_filters_
         assert "101 張" in page.locator("#ledgerSummary").inner_text()
 
         page.locator("#ledgerFrom").fill("2026-11-30")
-        page.locator("#ledgerFrom").dispatch_event("change")
+        with page.expect_response(lambda response:
+            "/supplier-payables/bills?" in response.url
+            and "bill_date_from=2026-11-30" in response.url
+        ):
+            page.locator("#ledgerFrom").dispatch_event("change")
         page.locator("#ledgerTo").fill("2026-11-30")
-        page.locator("#ledgerTo").dispatch_event("change")
-        assert page.locator(".ledger-entry").count() == 100
+        with page.expect_response(lambda response:
+            "/supplier-payables/bills?" in response.url
+            and "bill_date_to=2026-11-30" in response.url
+        ):
+            page.locator("#ledgerTo").dispatch_event("change")
+        page.wait_for_function("document.querySelectorAll('.ledger-entry').length === 100")
         assert any(
             call_path.endswith("/supplier-payables/bills")
             and query.get("offset") == ["0"]
