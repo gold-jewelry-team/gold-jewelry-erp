@@ -678,7 +678,7 @@ button.secondary:disabled{opacity:.42}
 }
 
 /* Tiny, date-aware gold price movement hints. */
-#goldPriceSummary .gold-price-unit{white-space:nowrap;display:inline-block}
+#goldPriceSummary .gold-price-unit{white-space:nowrap;display:inline-block;flex:0 0 100%}
 #goldPriceSummary .gold-price-trend{
  display:inline-flex;align-items:center;gap:4px;margin-left:7px;padding:2px 6px;
  border-radius:999px;font-size:10px;font-weight:700;line-height:1.5;vertical-align:middle;
@@ -776,6 +776,60 @@ button.secondary:disabled{opacity:.42}
  #goldPriceSummary .gold-summary-price>strong{font-size:clamp(29px,8vw,32px)}
  #goldPriceSummary .gold-summary-price>small{font-size:9px}
 }
+
+/* Cozy Q-style gold price cards: soft jade/champagne surfaces and a tiny coin mascot. */
+#goldPriceSummary .gold-summary-values{gap:10px}
+#goldPriceSummary .gold-summary-price.gold-summary-card-buy,
+#goldPriceSummary .gold-summary-price.gold-summary-card-sell{
+ position:relative;isolation:isolate;overflow:hidden;
+ min-height:112px;padding:12px 15px;border-radius:18px;
+ box-shadow:0 5px 13px rgba(100,83,48,.07),inset 0 1px 0 rgba(255,255,255,.82);
+}
+#goldPriceSummary .gold-summary-price.gold-summary-card-buy{
+ background:linear-gradient(145deg,#fbfff9 0%,#edf6ee 100%);
+ border:1px solid #cbdcc9;
+}
+#goldPriceSummary .gold-summary-price.gold-summary-card-sell{
+ background:linear-gradient(145deg,#fffdf7 0%,#f7edd9 100%);
+ border:1px solid #e8d7ad;
+}
+#goldPriceSummary .gold-summary-price.gold-summary-card-buy::after,
+#goldPriceSummary .gold-summary-price.gold-summary-card-sell::after{
+ content:"🪙";position:absolute;z-index:-1;right:12px;top:9px;
+ font-size:22px;line-height:1;opacity:.62;transform:rotate(9deg);
+ filter:drop-shadow(0 2px 1px rgba(93,75,39,.08));
+}
+#goldPriceSummary .gold-summary-price>span.gold-price-label-buy,
+#goldPriceSummary .gold-summary-price>span.gold-price-label-sell{
+ border-radius:999px;padding:5px 11px;min-height:27px;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.72);
+}
+#goldPriceSummary .gold-summary-price.gold-summary-card-buy>strong{color:#254b36}
+#goldPriceSummary .gold-summary-price.gold-summary-card-sell>strong{color:#664915}
+#goldPriceSummary .gold-summary-price>small{color:#637365}
+#goldPriceSummary .gold-summary-price .gold-price-unit{
+ white-space:nowrap;display:inline-block;flex:0 0 100%;
+ width:max-content;max-width:100%;padding:2px 0;
+ font-size:11px;font-weight:750;letter-spacing:.02em;color:#647365;
+}
+#goldPriceSummary .gold-summary-price.gold-summary-card-sell .gold-price-unit{color:#80683f}
+#goldPriceSummary .gold-summary-price .gold-price-trend{
+ border-radius:999px;padding:3px 8px;font-size:10px;
+ box-shadow:0 1px 2px rgba(70,70,50,.06);
+}
+@media(max-width:520px){
+ #goldPriceSummary .gold-summary-price.gold-summary-card-buy,
+ #goldPriceSummary .gold-summary-price.gold-summary-card-sell{min-height:108px;padding:11px 13px;border-radius:16px}
+ #goldPriceSummary .gold-summary-price.gold-summary-card-buy::after,
+ #goldPriceSummary .gold-summary-price.gold-summary-card-sell::after{right:10px;top:8px;font-size:20px}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ #goldPriceSummary .gold-summary-price.gold-summary-card-buy,
+ #goldPriceSummary .gold-summary-price.gold-summary-card-sell{transition:transform .16s ease,box-shadow .16s ease}
+ #goldPriceSummary .gold-summary-price.gold-summary-card-buy:hover,
+ #goldPriceSummary .gold-summary-price.gold-summary-card-sell:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(100,83,48,.10),inset 0 1px 0 rgba(255,255,255,.82)}
+}
+
 
 
 /* Sales workspace: keep reference quotes readable but visually below the home price board. */
@@ -2603,10 +2657,12 @@ function renderGoldPriceViews(){
  const unitName=goldUnitLabel(unit);
  const buy=currentGoldPriceRows.BUY,sell=currentGoldPriceRows.SELL;
  const renderPrice=(row,label,showTrend=false)=>{
-  const labelClass=label==="買進價"?"gold-price-label-buy":"gold-price-label-sell";
-  if(!row)return '<div class="gold-summary-price"><span class="'+labelClass+'">'+label+'</span><strong>尚未設定</strong><small></small></div>';
+  const isBuy=label==="買進價";
+  const labelClass=isBuy?"gold-price-label-buy":"gold-price-label-sell";
+  const cardClass=isBuy?"gold-summary-card-buy":"gold-summary-card-sell";
+  if(!row)return '<div class="gold-summary-price '+cardClass+'"><span class="'+labelClass+'">'+label+'</span><strong>尚未設定</strong><small></small></div>';
   const converted=convertGoldPrice(row.price_value,row.unit_code,unit);
-  if(converted===null)return '<div class="gold-summary-price"><span class="'+labelClass+'">'+label+'</span><strong>單位無法換算</strong><small></small></div>';
+  if(converted===null)return '<div class="gold-summary-price '+cardClass+'"><span class="'+labelClass+'">'+label+'</span><strong>單位無法換算</strong><small></small></div>';
   let trendHtml="";
   if(showTrend){
    const comparison=getGoldPriceDailyComparison(row,goldPriceHistoryRows,unit);
@@ -2621,7 +2677,7 @@ function renderGoldPriceViews(){
     trendHtml='<span class="gold-price-trend is-'+comparison.direction+'" title="'+escapeHtml(titleText)+'" aria-label="'+escapeHtml(titleText)+'"><span class="gold-price-trend-icon" aria-hidden="true">'+arrow+'</span><span>'+escapeHtml(labelText)+'</span></span>';
    }
   }
-  return '<div class="gold-summary-price"><span class="'+labelClass+'">'+label+'</span><strong>NT$ '+escapeHtml(formatGoldMoney(converted))+'</strong><small><span class="gold-price-unit">／每'+unitName+'</span>'+trendHtml+'</small></div>';
+  return '<div class="gold-summary-price '+cardClass+'"><span class="'+labelClass+'">'+label+'</span><strong>NT$ '+escapeHtml(formatGoldMoney(converted))+'</strong><small><span class="gold-price-unit">／每'+unitName+'</span>'+trendHtml+'</small></div>';
  };
  const summary=$("goldSummaryValues");
  const sale=$("saleGoldPriceValues");

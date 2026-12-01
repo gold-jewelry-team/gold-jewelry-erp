@@ -125,7 +125,8 @@ test("gold price summary emphasizes the amounts and reduces secondary label and 
 });
 
 test("home gold price labels use distinct high-contrast buy and sell colors", () => {
-  assert.ok(html.includes('const labelClass=label==="買進價"?"gold-price-label-buy":"gold-price-label-sell";'));
+  assert.ok(html.includes('const isBuy=label==="買進價";'));
+  assert.ok(html.includes('const labelClass=isBuy?"gold-price-label-buy":"gold-price-label-sell";'));
   assert.ok(html.includes(`class="'+labelClass+'">'+label+'</span>`));
   assert.match(html, /#goldPriceSummary \.gold-summary-price>span\.gold-price-label-buy\{\s*color:#24583d;background:#e7f2e9;border-color:#bfd4c3;/);
   assert.match(html, /#goldPriceSummary \.gold-summary-price>span\.gold-price-label-sell\{\s*color:#704a10;background:#f7edda;border-color:#e5d09e;/);
@@ -142,7 +143,7 @@ test("sales gold quote has a secondary price hierarchy and a narrow-phone fallba
 
 test("gold summary keeps the currency unit phrase together while allowing the trend hint to wrap", () => {
   assert.ok(html.includes(`<span class="gold-price-unit">／每'+unitName+'</span>`));
-  assert.match(html, /#goldPriceSummary \.gold-price-unit\{white-space:nowrap;display:inline-block\}/);
+  assert.match(html, /#goldPriceSummary \.gold-price-unit\{white-space:nowrap;display:inline-block;flex:0 0 100%\}/, "unit phrase must occupy its own full-width row below the amount");
   assert.ok(html.includes(`class="gold-price-unit">／每'+unitName+'</span>'+trendHtml`));
 });
 
@@ -284,4 +285,16 @@ test("daily comparison hides when no previous day or safe currency/unit comparis
     [{ ...current, unit_code: "UNKNOWN", price_value: "400", effective_at: "2026-11-26T09:00:00+08:00" }],
     "QIAN",
   ), null);
+});
+
+test("home gold price cards use a soft Q-style jade and champagne visual treatment", () => {
+  assert.ok(html.includes('const isBuy=label==="買進價";'));
+  assert.ok(html.includes('const cardClass=isBuy?"gold-summary-card-buy":"gold-summary-card-sell";'));
+  assert.ok(html.includes("class=\"gold-summary-price '+cardClass+'\">"));
+  assert.ok(html.includes('#goldPriceSummary .gold-summary-price.gold-summary-card-buy{'));
+  assert.ok(html.includes('background:linear-gradient(145deg,#fbfff9 0%,#edf6ee 100%)'));
+  assert.ok(html.includes('background:linear-gradient(145deg,#fffdf7 0%,#f7edd9 100%)'));
+  assert.ok(html.includes('content:"🪙";position:absolute'));
+  assert.ok(html.includes('border-radius:999px;padding:5px 11px;min-height:27px'));
+  assert.ok(html.includes('flex:0 0 100%'));
 });
