@@ -24,10 +24,10 @@ test("quick navigation activates the matching category button", () => {
   );
 });
 
-test("quick navigation reveals the requested inventory workspace before jumping", () => {
-  const start = html.indexOf("if(category===\"inventory\"&&typeof window.selectInventoryWorkspacePanel===\"function\")");
-  assert.ok(start >= 0, "quick navigation must call the inventory workspace selector");
-  assert.ok(html.includes('window.selectInventoryWorkspacePanel(target,{scroll:false})'), "quick navigation must reveal the requested inventory panel without adding an extra scroll");
+test("quick navigation reveals the requested category workspace before jumping", () => {
+  const start = html.indexOf('if(typeof window.selectCategoryWorkspacePanel==="function")');
+  assert.ok(start >= 0, "quick navigation must call the shared category workspace selector");
+  assert.ok(html.includes('window.selectCategoryWorkspacePanel(target,{scroll:false})'), "quick navigation must reveal the requested panel without adding an extra scroll");
 });
 
 test("category button changes refresh the category shortcut list", () => {
