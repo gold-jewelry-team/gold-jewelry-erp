@@ -1173,7 +1173,7 @@
       }).filter(row=>row.invoiceNo||row.amountCents!==null);
       const frequencies=new Map();
       parsedRows.forEach(row=>{if(row.key)frequencies.set(row.key,(frequencies.get(row.key)||0)+1);});
-      const usedBillIds=new Set();
+      const keysPresentInFile=new Set(parsedRows.map(row=>row.key).filter(Boolean));
       const output=[];
       parsedRows.forEach(row=>{
         let status="",detailText="",bill=null;
@@ -1195,7 +1195,7 @@
             status="系統單號重複";
             detailText="系統內有多張相同供應商單號，需人工確認正確帳單。";
           }else{
-            bill=matches[0];usedBillIds.add(bill.id);
+            bill=matches[0];
             if(bill.status==="VOID"){
               status="系統帳單已作廢";
               detailText="系統帳單狀態為已作廢，不能視為一致。";
@@ -1218,7 +1218,7 @@
         }
         output.push({status,invoiceNo:row.invoiceNo,fileDate:row.date||row.rawDate||"",fileAmount:row.amountCents,fileCurrency:row.currency,bill,detail:detailText});
       });
-      supplierBills.filter(bill=>bill.status!=="VOID"&&!usedBillIds.has(bill.id)).forEach(bill=>{
+      supplierBills.filter(bill=>bill.status!=="VOID"&&!keysPresentInFile.has(statementBillKey(bill.bill_no))).forEach(bill=>{
         output.push({
           status:"系統有、檔案未出現",invoiceNo:bill.bill_no,fileDate:"",fileAmount:null,fileCurrency:"",
           bill,detail:"系統帳單為「"+billStatusLabelForReconcile(bill.status)+"」；請確認供應商檔案的查詢期間是否涵蓋此單。"
