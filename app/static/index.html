@@ -702,6 +702,20 @@ button.secondary:disabled{opacity:.42}
  #goldPriceSummary .gold-price-trend{margin:4px 0 0 3px;font-size:10px}
 }
 
+
+
+/* PR #373：庫存管理改為單一工作區，避免五個長區塊垂直堆疊 */
+.inventory-workspace-hidden{display:none!important}
+.category-shortcuts.inventory-workspace-tabs{align-items:center;background:#fbfaf5;border-color:#e8e0d0;flex-wrap:wrap}
+.category-shortcuts.inventory-workspace-tabs .category-shortcuts-label{flex:0 0 100%;color:#536257}
+.category-shortcuts.inventory-workspace-tabs .shortcut-action{display:none!important}
+.category-shortcuts.inventory-workspace-tabs button:not(.shortcut-action){flex:0 0 auto;min-height:42px;padding:9px 13px}
+.category-shortcuts.inventory-workspace-tabs button[aria-pressed="true"]{background:#e7f2e9;color:#24583d;border-color:#a9c8b0;box-shadow:inset 0 0 0 1px #bfd4c3;font-weight:800}
+@media(max-width:899px){
+ .category-shortcuts.inventory-workspace-tabs{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-height:none;white-space:nowrap;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+ .category-shortcuts.inventory-workspace-tabs .category-shortcuts-label{flex:0 0 100%;white-space:normal}
+ .category-shortcuts.inventory-workspace-tabs button:not(.shortcut-action){scroll-snap-align:start}
+}
 </style>
 <link rel="stylesheet" href="/theme.css?v=botanical-jewelry-bunny-global-20261127e">
 
@@ -5739,6 +5753,9 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    if(!target)return;
    const category=target.dataset.category;
    if(category&&category!=="global"){const categoryButton=nav.querySelector('button[data-category="'+category+'"]');if(categoryButton)categoryButton.click();}
+   if(category==="inventory"&&typeof window.selectInventoryWorkspacePanel==="function"){
+    window.selectInventoryWorkspacePanel(target,{scroll:false});
+   }
    if(target.classList.contains("panel-collapsed")){
     const toggle=target.querySelector(":scope > h2 .panel-toggle");
     if(toggle)toggle.click();
@@ -5759,7 +5776,9 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  shortcuts.setAttribute("aria-label","本分類快速功能");
  const label=document.createElement("div");
  label.className="category-shortcuts-label";
- label.textContent="本分類快速功能（點選直接定位）";
+ const labelCaption=document.createElement("span");
+ labelCaption.textContent="本分類快速功能（點選直接定位）";
+ label.appendChild(labelCaption);
  shortcuts.appendChild(label);
  const search=document.createElement("input");
  search.type="search";
@@ -5775,6 +5794,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  currentPosition.setAttribute("aria-live","off");
  label.appendChild(currentPosition);
  let activeShortcutCategory="quote";
+ let selectedInventoryPanel=null;
  let scrollSpyFrame=0;
  const updateCurrentShortcut=()=>{
   const visiblePanels=panels.filter(panel=>
@@ -5825,6 +5845,33 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  const titleFor=panel=>{
   const h=panel.querySelector(":scope > h2");
   return h?(h.textContent||"").replace(/\s*(展開|收合)\s*$/,"").trim():"其他功能";
+ };
+ const selectInventoryPanel=(panel,shouldScroll=true)=>{
+  const categoryPanels=panels.filter(item=>item.dataset.category==="inventory");
+  if(!categoryPanels.includes(panel))return false;
+  selectedInventoryPanel=panel;
+  categoryPanels.forEach(item=>{
+   const selected=item===panel;
+   item.classList.toggle("inventory-workspace-hidden",!selected);
+   const button=settingsButtons.get(item);
+   if(button)button.setAttribute("aria-pressed",String(selected));
+  });
+  if(panel.classList.contains("panel-collapsed")){
+   const toggle=panel.querySelector(":scope > h2 .panel-toggle");
+   if(toggle)toggle.click();
+  }
+  status.textContent="目前工作區："+titleFor(panel)+"；其他庫存功能暫時隱藏，切換時會保留已填內容";
+  if(shouldScroll){
+   panel.scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+  }
+  scheduleCurrentShortcut();
+  return true;
+ };
+ window.selectInventoryWorkspacePanel=(target,options={})=>{
+  if(!target)return false;
+  const panel=target.closest("section.panel[data-category]")||target;
+  if(panel.dataset.category!=="inventory")return false;
+  return selectInventoryPanel(panel,options.scroll!==false);
  };
  const expandCollapse=panel=>{
   let content=panel.querySelector(":scope > .panel-content");
@@ -5897,7 +5944,11 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   shortcuts.classList.toggle("settings-mode",category==="settings");
   search.hidden=category!=="settings";
   search.value="";
-  status.textContent=category==="settings"?"可搜尋設定名稱，點選項目後才展開內容":"可展開或收合本分類功能區";
+  labelCaption.textContent=category==="inventory"?"庫存管理｜選擇要操作的工作區":"本分類快速功能（點選直接定位）";
+  status.textContent=category==="settings"?"可搜尋設定名稱，點選項目後才展開內容":category==="inventory"?"選擇一個庫存工作區；切換時會保留已填寫的內容":"可展開或收合本分類功能區";
+  shortcuts.classList.toggle("inventory-workspace-tabs",category==="inventory");
+  if(category==="inventory")shortcuts.setAttribute("role","group");
+  else shortcuts.removeAttribute("role");
   const categoryPanels=panels.filter(p=>p.dataset.category===category);
   const expandAll=document.createElement("button");
   expandAll.type="button";
@@ -5912,7 +5963,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    });
    status.textContent="已展開 "+categoryPanels.length+" 個功能區";
   });
-  shortcuts.appendChild(expandAll);
+  if(category!=="inventory")shortcuts.appendChild(expandAll);
   const collapseAll=document.createElement("button");
   collapseAll.type="button";
   collapseAll.className="shortcut-action";
@@ -5926,7 +5977,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    });
    status.textContent="已收合 "+categoryPanels.length+" 個功能區";
   });
-  shortcuts.appendChild(collapseAll);
+  if(category!=="inventory")shortcuts.appendChild(collapseAll);
   categoryPanels.forEach((panel,index)=>{
    if(!panel.id)panel.id=category+"-panel-"+(index+1);
    if(category==="settings"&&!panel.classList.contains("panel-collapsed")){
@@ -5939,8 +5990,13 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    button.title="定位到："+titleFor(panel);
    button.dataset.settingsPanel=panel.id;
    button.setAttribute("aria-controls",panel.id);
+   if(category==="inventory")button.setAttribute("aria-pressed","false");
    settingsButtons.set(panel,button);
    button.addEventListener("click",()=>{
+    if(category==="inventory"){
+     selectInventoryPanel(panel,true);
+     return;
+    }
     if(category==="settings"){
      categoryPanels.forEach(otherPanel=>{
       if(otherPanel!==panel&&!otherPanel.classList.contains("panel-collapsed")){
@@ -5957,6 +6013,10 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    });
    shortcuts.appendChild(button);
   });
+  if(category==="inventory"){
+   if(!categoryPanels.includes(selectedInventoryPanel))selectedInventoryPanel=categoryPanels[0]||null;
+   if(selectedInventoryPanel)selectInventoryPanel(selectedInventoryPanel,false);
+  }
   shortcuts.hidden=!panels.some(p=>p.dataset.category===category);
   if(category==="settings")applySettingsFilter("");
   scheduleCurrentShortcut();
@@ -6743,6 +6803,9 @@ document.addEventListener("click",function(event){
  if(category&&category!=="global"){
   const categoryButton=document.querySelector('.category-nav button[data-category="'+category+'"]');
   if(categoryButton)categoryButton.click();
+ }
+ if(category==="inventory"&&typeof window.selectInventoryWorkspacePanel==="function"){
+  window.selectInventoryWorkspacePanel(owningPanel,{scroll:false});
  }
  /* 目標若位於已收合的父面板，必須展開父面板才看得到子區塊。 */
  const panelsToExpand=[owningPanel,target];
