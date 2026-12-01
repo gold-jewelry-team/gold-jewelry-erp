@@ -15,8 +15,20 @@ test("back-to-top appears after scrolling and initializes its visibility", () =>
   assert.ok(topController.includes("updateTopButton();"), "initial visibility should be synchronized on page load");
 });
 
+test("back-to-top returns to the first visible panel in the selected category", () => {
+  assert.ok(topController.includes('document.querySelector(".category-nav button[aria-pressed=\'true\']")'), "the selected left navigation category must be read at click time");
+  assert.ok(topController.includes("const activeCategory=activeButton&&activeButton.dataset.category;"), "the selected category must drive the destination");
+  assert.ok(topController.includes("panel.dataset.category===activeCategory"), "the first panel of the selected category must be located");
+  assert.ok(topController.includes('!panel.classList.contains("category-hidden")'), "hidden category panels must never be selected");
+  assert.ok(topController.includes('firstPanel.scrollIntoView({behavior:scrollBehavior,block:"start"})'), "the selected category should return to its first panel");
+  assert.ok(topController.includes("window.scrollTo({top:0,behavior:scrollBehavior})"), "the page-top action should remain only as a safe fallback");
+  assert.ok(html.includes('aria-label="回到目前功能頂端">↑ 回到本功能頂端</button>'), "the button should explain that it returns to the current function");
+});
+
 test("back-to-top respects the operating system reduced-motion preference", () => {
-  assert.ok(topController.includes('window.scrollTo({top:0,behavior:'+reducedMotionBehavior+'})'), "back-to-top should use immediate scrolling when reduced motion is preferred");
+  assert.ok(topController.includes('const scrollBehavior='+reducedMotionBehavior+';'), "back-to-top should use immediate scrolling when reduced motion is preferred");
+  assert.ok(topController.includes('firstPanel.scrollIntoView({behavior:scrollBehavior,block:"start"})'), "category navigation should use the shared reduced-motion-aware behavior");
+  assert.ok(topController.includes("window.scrollTo({top:0,behavior:scrollBehavior})"), "the fallback should also respect reduced motion");
 });
 
 test("all in-page navigation respects the operating system reduced-motion preference", () => {
