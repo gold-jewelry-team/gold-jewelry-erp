@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 from uuid import UUID
@@ -15,7 +15,10 @@ from app.models.company import Company
 from app.models.daily_closing import DailyClosing
 from app.models.site import Site
 from app.models.supplier import Supplier
-from app.models.supplier_payable import SupplierBill, SupplierPayment
+from app.models.supplier_payable import (
+    SupplierBill, SupplierPayment, SupplierPaymentReversal,
+    SupplierPaymentReversalAllocation,
+)
 from app.routers import daily_closing, supplier_payables, suppliers
 
 
@@ -902,6 +905,144 @@ def test_partially_paid_supplier_bill_cannot_be_edited_or_voided():
         assert edit.status_code == 409
         void = client.post(f"{base}/bills/{bill.json()['id']}/void")
         assert void.status_code == 409
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+
+def test_supplier_payable_lists_support_date_filters_and_offset_pagination():
+    engine, TestSession, (company_id, site_id, supplier_id) = _payable_context()
+    try:
+        client = TestClient(app)
+        base = f"/companies/{company_id}/supplier-payables"
+        created_bills = []
+        for bill_no, bill_date in (
+            ("INV-PAGE-20261130", "2026-11-30"),
+            ("INV-PAGE-20261129", "2026-11-29"),
+            ("INV-PAGE-20261128", "2026-11-28"),
+        ):
+            response = client.post(f"{base}/bills", json={
+                "site_id": str(site_id),
+                "supplier_id": str(supplier_id),
+                "bill_no": bill_no,
+                "bill_date": bill_date,
+                "currency_code": "TWD",
+                "total_amount": "500.00",
+            })
+            assert response.status_code == 201, response.text
+            created_bills.append(response.json())
+
+        second_bill_page = client.get(f"{base}/bills", params={
+            "supplier_id": str(supplier_id),
+            "bill_date_from": "2026-11-29",
+            "bill_date_to": "2026-11-30",
+            "limit": 1,
+            "offset": 1,
+        })
+        assert second_bill_page.status_code == 200, second_bill_page.text
+        assert [row["bill_no"] for row in second_bill_page.json()] == [
+            "INV-PAGE-20261129"
+        ]
+
+        invalid_bill_range = client.get(f"{base}/bills", params={
+            "supplier_id": str(supplier_id),
+            "bill_date_from": "2026-12-01",
+            "bill_date_to": "2026-11-30",
+        })
+        assert invalid_bill_range.status_code == 422
+
+        first_payment = client.post(f"{base}/payments", json={
+            "site_id": str(site_id),
+            "supplier_id": str(supplier_id),
+            "payment_no": "PAY-PAGE-OLD",
+            "payment_method": "TRANSFER",
+            "allocations": [{
+                "bill_id": created_bills[0]["id"],
+                "amount": "100.00",
+            }],
+        })
+        assert first_payment.status_code == 201, first_payment.text
+
+        second_payment = client.post(f"{base}/payments", json={
+            "site_id": str(site_id),
+            "supplier_id": str(supplier_id),
+            "payment_no": "PAY-PAGE-TODAY",
+            "payment_method": "TRANSFER",
+            "allocations": [{
+                "bill_id": created_bills[1]["id"],
+                "amount": "100.00",
+            }],
+        })
+        assert second_payment.status_code == 201, second_payment.text
+
+        taipei_today = datetime.now(timezone.utc).astimezone(
+            ZoneInfo("Asia/Taipei")
+        ).date()
+        session = TestSession()
+        old_payment = session.get(SupplierPayment, UUID(first_payment.json()["id"]))
+        old_payment.paid_at = datetime.now(timezone.utc) - timedelta(days=2)
+        session.flush()
+        reversal = SupplierPaymentReversal(
+            company_id=company_id,
+            site_id=site_id,
+            supplier_id=supplier_id,
+            payment_id=old_payment.id,
+            reversal_no="REV-PAGE-TODAY",
+            total_amount=Decimal("20.00"),
+            payment_method="TRANSFER",
+            currency_code="TWD",
+            reversed_at=datetime.now(timezone.utc),
+            reason="測試區間內沖銷",
+        )
+        session.add(reversal)
+        session.flush()
+        session.add(SupplierPaymentReversalAllocation(
+            reversal_id=reversal.id,
+            payment_allocation_id=UUID(first_payment.json()["allocations"][0]["id"]),
+            amount=Decimal("20.00"),
+        ))
+        session.commit()
+        session.close()
+
+        first_payment_page = client.get(f"{base}/payments", params={
+            "supplier_id": str(supplier_id),
+            "paid_from": taipei_today.isoformat(),
+            "paid_to": taipei_today.isoformat(),
+            "limit": 1,
+            "offset": 0,
+        })
+        assert first_payment_page.status_code == 200, first_payment_page.text
+        second_payment_page = client.get(f"{base}/payments", params={
+            "supplier_id": str(supplier_id),
+            "paid_from": taipei_today.isoformat(),
+            "paid_to": taipei_today.isoformat(),
+            "limit": 1,
+            "offset": 1,
+        })
+        assert second_payment_page.status_code == 200, second_payment_page.text
+
+        page_one = first_payment_page.json()
+        page_two = second_payment_page.json()
+        returned_ids = {row["id"] for row in page_one + page_two}
+        assert returned_ids == {
+            second_payment.json()["id"],
+            first_payment.json()["id"],
+        }
+        old_payment_row = next(
+            row for row in page_one + page_two
+            if row["id"] == first_payment.json()["id"]
+        )
+        assert [row["reversal_no"] for row in old_payment_row["reversals"]] == [
+            "REV-PAGE-TODAY"
+        ]
+
+        invalid_payment_range = client.get(f"{base}/payments", params={
+            "supplier_id": str(supplier_id),
+            "paid_from": "2026-12-02",
+            "paid_to": "2026-12-01",
+        })
+        assert invalid_payment_range.status_code == 422
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
