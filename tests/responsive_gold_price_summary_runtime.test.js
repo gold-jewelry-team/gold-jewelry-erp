@@ -126,7 +126,7 @@ test("gold price summary emphasizes the amounts and reduces secondary label and 
 
 test("home gold price labels use distinct high-contrast buy and sell colors", () => {
   assert.ok(html.includes('const labelClass=label==="買進價"?"gold-price-label-buy":"gold-price-label-sell";'));
-  assert.ok(html.includes('class="'+labelClass+'">'+label+'</span>'));
+  assert.ok(html.includes(`class="'+labelClass+'">'+label+'</span>`));
   assert.match(html, /#goldPriceSummary \.gold-summary-price>span\.gold-price-label-buy\{\s*color:#24583d;background:#e7f2e9;border-color:#bfd4c3;/);
   assert.match(html, /#goldPriceSummary \.gold-summary-price>span\.gold-price-label-sell\{\s*color:#704a10;background:#f7edda;border-color:#e5d09e;/);
   assert.match(html, /font-size:12px;font-weight:850;line-height:1\.2;letter-spacing:\.04em;/);
