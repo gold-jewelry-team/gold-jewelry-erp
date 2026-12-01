@@ -77,7 +77,9 @@ main>section.panel[data-category]{min-width:0}
 
 /* 分類內快速入口與區塊收合 */
 .category-shortcuts{grid-column:2;display:flex;flex-wrap:wrap;gap:7px;padding:10px 12px;background:#fff;border:1px solid #e5e7e3;border-radius:14px;box-shadow:0 2px 8px #1111;align-self:start}
-.category-shortcuts-label{flex:0 0 100%;font-size:12px;font-weight:700;color:#68716b}
+.category-shortcuts-label{flex:0 0 100%;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:700;color:#68716b}
+.category-shortcuts-current{margin-left:auto;color:#24583d;font-size:11px;font-weight:700;white-space:nowrap}
+.category-shortcuts button[aria-current="location"]{background:#e7f2e9;color:#24583d;border-color:#bfd4c3;box-shadow:inset 0 0 0 1px #bfd4c3}
 .category-shortcuts button{min-height:36px;padding:7px 11px;border:1px solid #dce3dc;border-radius:999px;background:#f7f9f7;color:#33443a;font-size:12px;font-weight:600}
 .category-shortcuts button:active{background:#263b30;color:#fff}
 .panel-heading-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -5745,6 +5747,51 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  search.hidden=true;
  shortcuts.appendChild(search);
  const settingsButtons=new Map();
+ const currentPosition=document.createElement("span");
+ currentPosition.className="category-shortcuts-current";
+ currentPosition.textContent="目前位置：—";
+ currentPosition.setAttribute("aria-live","off");
+ label.appendChild(currentPosition);
+ let activeShortcutCategory="quote";
+ let scrollSpyFrame=0;
+ const updateCurrentShortcut=()=>{
+  const visiblePanels=panels.filter(panel=>
+   panel.dataset.category===activeShortcutCategory&&
+   !panel.classList.contains("category-hidden")&&
+   panel.style.display!=="none"&&
+   panel.getClientRects().length
+  );
+  if(!visiblePanels.length){
+   settingsButtons.forEach(button=>button.removeAttribute("aria-current"));
+   currentPosition.textContent="目前位置：—";
+   return;
+  }
+  const anchorY=window.matchMedia("(min-width: 900px)").matches?260:24;
+  let currentPanel=visiblePanels.find(panel=>{
+   const rect=panel.getBoundingClientRect();
+   return rect.top<=anchorY&&rect.bottom>anchorY;
+  });
+  if(!currentPanel){
+   currentPanel=visiblePanels.reduce((nearest,panel)=>{
+    const distance=Math.abs(panel.getBoundingClientRect().top-anchorY);
+    return !nearest||distance<nearest.distance?{panel,distance}:nearest;
+   },null)?.panel||visiblePanels[0];
+  }
+  settingsButtons.forEach((button,panel)=>{
+   if(panel===currentPanel)button.setAttribute("aria-current","location");
+   else button.removeAttribute("aria-current");
+  });
+  currentPosition.textContent="目前位置："+titleFor(currentPanel);
+ };
+ const scheduleCurrentShortcut=()=>{
+  if(scrollSpyFrame)return;
+  scrollSpyFrame=window.requestAnimationFrame(()=>{
+   scrollSpyFrame=0;
+   updateCurrentShortcut();
+  });
+ };
+ window.addEventListener("scroll",scheduleCurrentShortcut,{passive:true});
+ window.addEventListener("resize",scheduleCurrentShortcut);
  const status=document.createElement("span");
  status.className="category-shortcuts-status";
  status.setAttribute("role","status");
@@ -5779,6 +5826,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
     const expanded=panel.classList.toggle("panel-collapsed")===false;
     toggle.textContent=expanded?"收合":"展開";
     toggle.setAttribute("aria-expanded",String(expanded));
+    scheduleCurrentShortcut();
    });
   }
   const expanded=!panel.classList.contains("panel-collapsed");
@@ -5821,6 +5869,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   }
  });
  const renderShortcuts=category=>{
+  activeShortcutCategory=category;
   shortcuts.querySelectorAll("button").forEach(b=>b.remove());
   settingsButtons.clear();
   shortcuts.classList.toggle("settings-mode",category==="settings");
@@ -5888,6 +5937,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   });
   shortcuts.hidden=!panels.some(p=>p.dataset.category===category);
   if(category==="settings")applySettingsFilter("");
+  scheduleCurrentShortcut();
  };
  const applySettingsFilter=query=>{
   const q=String(query||"").trim().toLocaleLowerCase();
@@ -5902,6 +5952,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    if(match)shown++;
   });
   status.textContent=q?(shown?"找到 "+shown+" 個設定區塊":"沒有符合的設定項目"):"可搜尋設定名稱，點選項目後才展開內容";
+  scheduleCurrentShortcut();
  };
  search.addEventListener("input",()=>applySettingsFilter(search.value));
  categoryNav.querySelectorAll("button[data-category]").forEach(button=>{
