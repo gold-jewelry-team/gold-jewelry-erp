@@ -583,6 +583,7 @@ def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(sta
 
         page.get_by_role("button", name="帳單對帳").wait_for()
         page.get_by_role("button", name="帳單對帳").click()
+        assert page.locator("#statementPaymentsOption").is_hidden()
         with page.expect_download() as template_download_info:
             page.locator("#statementTemplateButton").click()
         template_download = template_download_info.value
@@ -622,6 +623,156 @@ def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(sta
             page.locator("#statementExportButton").click()
         download = download_info.value
         assert download.suggested_filename.startswith("供應商帳單對帳結果-")
+        assert all(method == "GET" for method, _path in calls)
+        assert not any("/upload" in path or "/reconcile" in path for _method, path in calls)
+        assert not page_errors, page_errors
+        browser.close()
+
+
+def test_employee_payables_reconciles_supplier_payment_csv_by_number_or_reference(static_server):
+    grants = ["supplier_payables.view", "suppliers.view", "payments.view"]
+    payments = [
+        {
+            "id": "payment-1",
+            "company_id": COMPANY_ID,
+            "site_id": SITE_ID,
+            "supplier_id": SUPPLIER_ID,
+            "payment_no": "PAY-001",
+            "payment_method": "TRANSFER",
+            "total_amount": "100.00",
+            "currency_code": "TWD",
+            "reference_no": "BANK-001",
+            "paid_at": "2026-11-30T01:00:00+00:00",
+            "note": None,
+            "allocations": [],
+            "reversals": [],
+            "reversed_amount": "0.00",
+            "reversible_amount": "100.00",
+            "status": "POSTED",
+        },
+        {
+            "id": "payment-2",
+            "company_id": COMPANY_ID,
+            "site_id": SITE_ID,
+            "supplier_id": SUPPLIER_ID,
+            "payment_no": "PAY-002",
+            "payment_method": "TRANSFER",
+            "total_amount": "200.00",
+            "currency_code": "TWD",
+            "reference_no": "BANK-002",
+            "paid_at": "2026-11-28T16:30:00+00:00",
+            "note": None,
+            "allocations": [],
+            "reversals": [],
+            "reversed_amount": "50.00",
+            "reversible_amount": "150.00",
+            "status": "PARTIALLY_REVERSED",
+        },
+        {
+            "id": "payment-3",
+            "company_id": COMPANY_ID,
+            "site_id": SITE_ID,
+            "supplier_id": SUPPLIER_ID,
+            "payment_no": "PAY-ERP-ONLY",
+            "payment_method": "CASH",
+            "total_amount": "88.00",
+            "currency_code": "TWD",
+            "reference_no": None,
+            "paid_at": "2026-11-28T03:00:00+00:00",
+            "note": None,
+            "allocations": [],
+            "reversals": [],
+            "reversed_amount": "0.00",
+            "reversible_amount": "88.00",
+            "status": "POSTED",
+        },
+    ]
+    calls = []
+
+    def handle_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        calls.append((request.method, path))
+        if path == "/auth/google/workspace" and request.method == "GET":
+            json_response(route, workspace_with(*grants))
+        elif path == f"/companies/{COMPANY_ID}/suppliers" and request.method == "GET":
+            json_response(route, [{
+                "id": SUPPLIER_ID,
+                "company_id": COMPANY_ID,
+                "code": "SUP-01",
+                "name": "測試供應商",
+                "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and request.method == "GET":
+            json_response(route, [])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/payments" and request.method == "GET":
+            json_response(route, payments)
+        else:
+            raise AssertionError(f"Unexpected API request: {request.method} {path}")
+
+    csv_content = (
+        "付款單號或交易參考號碼,付款日期,付款金額,幣別\r\n"
+        "PAY-001,2026-11-30,100.00,TWD\r\n"
+        "BANK-002,2026-11-29,200.00,TWD\r\n"
+        "PAY-NOT-FOUND,2026-11-30,10.00,TWD\r\n"
+    )
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(viewport={"width": 390, "height": 844}, timezone_id="Asia/Taipei")
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_api)
+        page.route("**/companies/**", handle_api)
+        page.goto(
+            f"{static_server}/employee_payables.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        page.get_by_role("button", name="帳單對帳").wait_for()
+        page.get_by_role("button", name="帳單對帳").click()
+        page.locator("#statementMode").select_option("payments")
+        assert page.locator("#statementIdentifierLabel").inner_text() == "付款單號／交易參考號碼（必要）"
+        with page.expect_download() as template_download_info:
+            page.locator("#statementTemplateButton").click()
+        template_download = template_download_info.value
+        assert template_download.suggested_filename == "供應商付款對帳範本.csv"
+        template_bytes = Path(template_download.path()).read_bytes()
+        assert template_bytes.startswith(bytes([0xEF, 0xBB, 0xBF]))
+        assert template_bytes[3:] == "付款單號或交易參考號碼,付款日期,付款金額,幣別".encode("utf-8") + bytes([0x0D, 0x0A])
+
+        page.locator("#statementSupplier").select_option(SUPPLIER_ID)
+        page.locator("#statementFile").set_input_files({
+            "name": "supplier-payments.csv",
+            "mimeType": "text/csv",
+            "buffer": csv_content.encode("utf-8"),
+        })
+        page.locator("#statementMapping").wait_for(state="visible")
+        assert page.locator("#statementInvoiceColumn").input_value() == "0"
+        assert page.locator("#statementDateColumn").input_value() == "1"
+        assert page.locator("#statementAmountColumn").input_value() == "2"
+        assert page.locator("#statementCurrencyColumn").input_value() == "3"
+
+        page.get_by_role("button", name="開始比對").click()
+        results = page.locator("#statementResults")
+        assert results.get_by_text("一致", exact=True).count() == 1
+        results.get_by_text("付款已有沖銷", exact=True).wait_for()
+        results.get_by_text("系統找不到付款", exact=True).wait_for()
+        results.get_by_text("系統有、檔案未出現", exact=True).wait_for()
+        assert page.locator("#statementTotalRows").inner_text() == "3"
+        assert page.locator("#statementExactRows").inner_text() == "1"
+        assert page.locator("#statementIssueRows").inner_text() == "2"
+        assert page.locator("#statementMissingRows").inner_text() == "1"
+        result_text = results.inner_text()
+        assert "PAY-001" in result_text
+        assert "BANK-002" in result_text
+        assert "PAY-ERP-ONLY" in result_text
+
+        with page.expect_download() as download_info:
+            page.locator("#statementExportButton").click()
+        download = download_info.value
+        assert download.suggested_filename.startswith("供應商付款對帳結果-")
         assert all(method == "GET" for method, _path in calls)
         assert not any("/upload" in path or "/reconcile" in path for _method, path in calls)
         assert not page_errors, page_errors
