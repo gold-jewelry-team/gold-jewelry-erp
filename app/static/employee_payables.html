@@ -28,7 +28,12 @@
     .metric{background:#faf8f2;border:1px solid #eee7d8;border-radius:12px;padding:10px;min-width:0}
     .metric small{display:block;color:#72786f;font-size:11px}
     .metric strong{display:block;font-size:17px;margin-top:4px;overflow-wrap:anywhere}
-    .tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+    .tabs{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+    .tabs::-webkit-scrollbar{display:none}
+    #workspaceTabBar{position:sticky;top:0;z-index:40;padding:9px;background:rgba(244,242,235,.97);backdrop-filter:blur(10px);box-shadow:0 5px 16px #352b1810;border:1px solid #e7e1d3;scroll-margin-top:0}
+    #workspaceTabBar .tabs button{flex:0 0 auto;min-width:104px;white-space:nowrap}
+    #workspaceTabBar .tabs button[aria-pressed="true"]{background:#314b39;color:#fff;border-color:#314b39}
+    @media(min-width:680px){#workspaceTabBar .tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));overflow:visible}#workspaceTabBar .tabs button{min-width:0}}
     button,select{min-height:44px;border:1px solid #dddccf;border-radius:11px;padding:9px 11px;background:#f8f7f1;color:#344538;font:inherit;font-size:14px}
     button{font-weight:750;cursor:pointer}
     button.primary{background:#314b39;color:#fff;border-color:#314b39}
@@ -137,7 +142,7 @@
         <div class="metric"><small>未結清帳單</small><strong id="summaryCount">0 張</strong></div>
       </div>
       <section id="pendingArea" class="pending" hidden aria-live="polite"></section>
-      <section class="panel">
+      <section id="workspaceTabBar" class="panel">
         <div class="tabs" role="tablist" aria-label="供應商帳款功能">
           <button type="button" id="billsTab" aria-pressed="true">帳單與應付</button>
           <button type="button" id="paymentsTab" aria-pressed="false" hidden>付款紀錄</button>
