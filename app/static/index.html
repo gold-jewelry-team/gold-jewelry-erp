@@ -730,6 +730,28 @@ button.secondary:disabled{opacity:.42}
  .category-shortcuts.category-workspace-tabs .category-shortcuts-label{flex:0 0 100%;white-space:normal}
  .category-shortcuts.category-workspace-tabs button:not(.shortcut-action){scroll-snap-align:start}
 }
+
+/* Keep long task areas compact inside each selected workspace. */
+.workspace-local-tabs{position:sticky;top:68px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin:0 0 14px;background:#fbfaf5;border:1px solid #e8e0d0;border-radius:13px;box-shadow:0 3px 12px rgba(68,54,29,.06)}
+.workspace-local-tabs-caption{flex:0 0 100%;color:#536257;font-size:.88rem;font-weight:700}
+.workspace-local-tabs button{flex:0 0 auto;min-height:40px;padding:8px 13px;border:1px solid #d8d0bf;border-radius:10px;background:#fff;color:#554b3b}
+.workspace-local-tabs button[aria-pressed="true"]{background:#e7f2e9;color:#24583d;border-color:#a9c8b0;box-shadow:inset 0 0 0 1px #bfd4c3;font-weight:800}
+.workspace-local-stage-hidden{display:none!important}
+.product-form-stepper{display:flex;flex-direction:column;gap:8px;margin:0 0 14px;padding:12px 14px;background:#fbfaf5;border:1px solid #e8e0d0;border-radius:13px}
+.product-form-stepper-title{font-weight:800;color:#435748}
+.product-form-step-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0;padding:0;list-style:none}
+.product-form-step-list li{min-width:0;padding:8px 6px;border-radius:9px;background:#f0eee8;color:#716a5d;text-align:center;font-size:.84rem;line-height:1.35}
+.product-form-step-list li.is-current{background:#e7f2e9;color:#24583d;font-weight:800;box-shadow:inset 0 0 0 1px #a9c8b0}
+.product-form-step-list li.is-complete{background:#f2f5ef;color:#526957}
+.product-form-step-hidden,.product-form-action-hidden{display:none!important}
+.form-step-controls{display:flex;justify-content:space-between;gap:10px;margin:14px 0 10px}
+.form-step-controls button{min-width:112px}
+@media(max-width:899px){
+ .workspace-local-tabs{top:58px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+ .workspace-local-tabs button{scroll-snap-align:start}
+ .product-form-step-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
 </style>
 <link rel="stylesheet" href="/theme.css?v=botanical-jewelry-bunny-global-20261127e">
 
@@ -6071,6 +6093,248 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  renderShortcuts("quote");
 })();
 
+
+
+/* Long workflows: split the content inside a selected page into compact local workspaces. */
+(function(){
+ const reducedMotion=()=>window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const hostFor=id=>{
+  const panel=document.getElementById(id);
+  return panel?(panel.querySelector(":scope > .panel-content")||panel):null;
+ };
+ const direct=(host,selector)=>host?Array.from(host.children).find(el=>el.matches(selector))||null:null;
+ const directHeading=(host,text)=>host?Array.from(host.children).find(el=>el.tagName==="H3"&&(el.textContent||"").trim()===text)||null:null;
+ const wrapRange=(host,start,end)=>{
+  if(!host||!start||start.parentElement!==host)return null;
+  const wrapper=document.createElement("div");
+  wrapper.className="workspace-local-stage";
+  host.insertBefore(wrapper,start);
+  let node=start;
+  while(node&&node!==end){
+   const next=node.nextElementSibling;
+   wrapper.appendChild(node);
+   node=next;
+  }
+  if(end&&node!==end)return null;
+  return wrapper;
+ };
+ const addLocalTabs=(panelId,label,groups,insertAfter)=>{
+  const host=hostFor(panelId);
+  if(!host||groups.length<2||groups.some(group=>!group.wrapper))return null;
+  const nav=document.createElement("nav");
+  nav.className="workspace-local-tabs";
+  nav.setAttribute("aria-label",label+"工作區");
+  const caption=document.createElement("span");
+  caption.className="workspace-local-tabs-caption";
+  caption.textContent=label+"｜選擇目前要操作的內容";
+  nav.appendChild(caption);
+  const activate=index=>{
+   groups.forEach((group,i)=>{
+    group.wrapper.classList.toggle("workspace-local-stage-hidden",i!==index);
+    group.button.setAttribute("aria-pressed",String(i===index));
+   });
+  };
+  groups.forEach((group,index)=>{
+   group.wrapper.id=panelId+"-local-stage-"+(index+1);
+   group.button=document.createElement("button");
+   group.button.type="button";
+   group.button.textContent=group.label;
+   group.button.setAttribute("aria-controls",group.wrapper.id);
+   group.button.setAttribute("aria-pressed","false");
+   group.button.addEventListener("click",()=>activate(index));
+   nav.appendChild(group.button);
+  });
+  if(insertAfter&&insertAfter.parentElement===host)insertAfter.after(nav);
+  else host.insertBefore(nav,groups[0].wrapper);
+  activate(0);
+  /* When existing workflows reveal conditional payment/receiving panels,
+     switch to the local tab that contains them automatically. */
+  if(typeof MutationObserver!=="undefined"){
+   const observer=new MutationObserver(records=>{
+    for(const record of records){
+     const target=record.target;
+     const hadHidden=String(record.oldValue||"").split(/\s+/).includes("hidden");
+     if(!hadHidden||target.classList.contains("hidden"))continue;
+     const index=groups.findIndex(group=>group.wrapper===target||group.wrapper.contains(target));
+     if(index<0)continue;
+     activate(index);
+     if(target.matches("#supplierPaymentPanel,#supplierPaymentReversalPanel,#purchaseReceivePanel")){
+      requestAnimationFrame(()=>target.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"center"}));
+     }
+    }
+   });
+   observer.observe(host,{subtree:true,attributes:true,attributeFilter:["class"],attributeOldValue:true});
+  }
+  return {host,nav,activate};
+ };
+ const groupRange=(host,start,end,label)=>({label,wrapper:wrapRange(host,start,end)});
+ const installProductStepper=id=>{
+  const form=document.getElementById(id);
+  if(!form||form.dataset.compactStepper==="true")return;
+  const sections=Array.from(form.querySelectorAll(":scope > .product-form-section"));
+  if(sections.length<2)return;
+  const names=sections.map((section,index)=>{
+   const heading=section.querySelector(".product-form-section-heading strong");
+   return heading?(heading.textContent||"").trim():"第"+(index+1)+"段";
+  });
+  const progress=document.createElement("div");
+  progress.className="product-form-stepper";
+  progress.setAttribute("aria-label","商品資料分段填寫進度");
+  const title=document.createElement("div");
+  title.className="product-form-stepper-title";
+  progress.appendChild(title);
+  const list=document.createElement("ol");
+  list.className="product-form-step-list";
+  names.forEach((name,index)=>{
+   const item=document.createElement("li");
+   item.textContent=(index+1)+". "+name;
+   list.appendChild(item);
+  });
+  progress.appendChild(list);
+  sections[0].before(progress);
+  const actionBar=form.querySelector(":scope > .product-form-actions");
+  const controls=document.createElement("div");
+  controls.className="form-step-controls";
+  const previous=document.createElement("button");
+  previous.type="button";
+  previous.className="secondary";
+  previous.textContent="上一步";
+  const next=document.createElement("button");
+  next.type="button";
+  next.textContent="下一步";
+  controls.append(previous,next);
+  if(actionBar)actionBar.before(controls);
+  else form.appendChild(controls);
+  const items=Array.from(list.children);
+  let current=0;
+  const render=()=>{
+   sections.forEach((section,index)=>{
+    const hidden=index!==current;
+    section.classList.toggle("product-form-step-hidden",hidden);
+    section.setAttribute("aria-hidden",String(hidden));
+    items[index].classList.toggle("is-current",index===current);
+    items[index].classList.toggle("is-complete",index<current);
+   });
+   title.textContent="第 "+(current+1)+"／"+sections.length+" 步："+names[current];
+   previous.hidden=current===0;
+   next.hidden=current===sections.length-1;
+   if(actionBar)actionBar.classList.toggle("product-form-action-hidden",current!==sections.length-1);
+  };
+  const setStep=index=>{
+   current=Math.max(0,Math.min(sections.length-1,index));
+   render();
+  };
+  previous.addEventListener("click",()=>setStep(current-1));
+  next.addEventListener("click",()=>{
+   const invalid=Array.from(sections[current].querySelectorAll("input,select,textarea")).find(field=>!field.checkValidity());
+   if(invalid){invalid.reportValidity();return;}
+   setStep(current+1);
+   const first=sections[current].querySelector("input:not([type=hidden]),select,textarea");
+   if(first)first.focus({preventScroll:true});
+  });
+  /* Native validation cannot focus a required field in a hidden step.
+     Validate the complete form here, reveal the first invalid step, then report it. */
+  form.noValidate=true;
+  form.addEventListener("submit",event=>{
+   const invalid=Array.from(form.querySelectorAll("input,select,textarea")).find(field=>!field.checkValidity());
+   if(!invalid)return;
+   event.preventDefault();
+   event.stopImmediatePropagation();
+   const step=sections.findIndex(section=>section.contains(invalid));
+   if(step>=0)setStep(step);
+   requestAnimationFrame(()=>invalid.reportValidity());
+  },true);
+  form.dataset.compactStepper="true";
+  render();
+ };
+
+ /* 商品新增／編輯：四段表單改成逐步填寫，避免整張表單一直往下延伸。 */
+ installProductStepper("productForm");
+ installProductStepper("productEditForm");
+
+ /* 採購與供應商：供應商資料、供貨商品、帳單、付款紀錄分開切換。 */
+ {
+  const host=hostFor("supplierPayablesPanel");
+  if(host){
+   const sections=Array.from(host.children).filter(el=>el.matches("section.panel"));
+   if(sections.length>=6){
+    const intro=direct(host,"p.sub");
+    const groups=[
+     groupRange(host,sections[0],sections[1],"供應商資料"),
+     groupRange(host,sections[1],sections[2],"供貨商品"),
+     groupRange(host,sections[2],sections[3],"帳單管理"),
+     groupRange(host,sections[3],null,"付款與紀錄")
+    ];
+    addLocalTabs("supplierPayablesPanel","供應商與應付帳款",groups,intro);
+   }
+  }
+ }
+ {
+  const host=hostFor("purchasingPanel");
+  if(host){
+   const intro=direct(host,"p.sub");
+   const header=direct(host,'form#purchaseHeaderForm');
+   const items=directHeading(host,"採購商品明細");
+   const records=directHeading(host,"採購單紀錄");
+   if(header&&items&&records){
+    const groups=[
+     groupRange(host,header,items,"採購單資料"),
+     groupRange(host,items,records,"採購商品明細"),
+     groupRange(host,records,null,"採購紀錄／到貨驗收")
+    ];
+    addLocalTabs("purchasingPanel","採購與到貨驗收",groups,intro);
+   }
+  }
+ }
+
+ /* 財務：將新增資料與歷史查詢分開；低頻更正與補登獨立成頁籤。 */
+ {
+  const host=hostFor("operatingExpensesPanel");
+  if(host){
+   const intro=direct(host,"p.sub"),form=direct(host,"form#expenseForm"),history=directHeading(host,"費用紀錄");
+   if(form&&history){
+    const groups=[groupRange(host,form,history,"新增費用"),groupRange(host,history,null,"費用紀錄")];
+    addLocalTabs("operatingExpensesPanel","營業費用管理",groups,intro);
+   }
+  }
+ }
+ {
+  const host=hostFor("cashDrawerPanel");
+  if(host){
+   const intro=direct(host,"p.sub"),form=direct(host,"form#cashDrawerForm"),history=directHeading(host,"現金櫃異動紀錄");
+   if(form&&history){
+    const groups=[groupRange(host,form,history,"新增異動"),groupRange(host,history,null,"異動紀錄")];
+    addLocalTabs("cashDrawerPanel","現金櫃異動",groups,intro);
+   }
+  }
+ }
+ {
+  const host=hostFor("dailyClosingPanel");
+  if(host){
+   const intro=direct(host,"p.sub"),warning=direct(host,".closing-warning"),history=directHeading(host,"結帳紀錄查詢");
+   if(warning&&history){
+    const groups=[groupRange(host,warning,history,"建立每日結帳"),groupRange(host,history,null,"結帳紀錄")];
+    addLocalTabs("dailyClosingPanel","每日結帳",groups,intro);
+   }
+  }
+ }
+ {
+  const host=hostFor("cashCountPanel");
+  if(host){
+   const summary=direct(host,"#selectedClosingSummary");
+   const adjustment=direct(host,"#closingAdjustmentWorkspace");
+   const postClose=direct(host,"#postClosePaymentWorkspace");
+   if(summary&&adjustment&&postClose){
+    const groups=[
+     groupRange(host,summary,adjustment,"現金盤點與覆核"),
+     groupRange(host,adjustment,postClose,"結帳後更正"),
+     groupRange(host,postClose,null,"實際收付款補登")
+    ];
+    addLocalTabs("cashCountPanel","結帳後作業",groups,null);
+   }
+  }
+ }
+})();
 
 (function(){
  const quickButton=document.getElementById("quickGoldPrice");
