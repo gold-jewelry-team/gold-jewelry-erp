@@ -841,6 +841,20 @@ def test_employee_payables_supplier_activity_ledger_shows_bill_payment_and_rever
             json_response(route, [bill])
         elif path == f"/companies/{COMPANY_ID}/supplier-payables/payments" and request.method == "GET":
             json_response(route, [payment])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/aging" and request.method == "GET":
+            json_response(route, {"as_of_date": "2026-12-01", "rows": [{
+                "supplier_id": SUPPLIER_ID,
+                "currency_code": "TWD",
+                "outstanding_bill_count": 1,
+                "overdue_bill_count": 0,
+                "total_outstanding": "1200.00",
+                "not_due_amount": "1200.00",
+                "no_due_date_amount": "0.00",
+                "overdue_1_30_amount": "0.00",
+                "overdue_31_60_amount": "0.00",
+                "overdue_61_90_amount": "0.00",
+                "overdue_91_plus_amount": "0.00",
+            }]})
         else:
             raise AssertionError(f"Unexpected API request: {request.method} {path}")
 
@@ -873,5 +887,106 @@ def test_employee_payables_supplier_activity_ledger_shows_bill_payment_and_rever
         assert "INV-LEDGER-001" in page.locator("#ledgerList").inner_text()
         assert "PAY-LEDGER-001" not in page.locator("#ledgerList").inner_text()
         assert all(method == "GET" for method, _path in calls)
+        assert not page_errors, page_errors
+        browser.close()
+
+
+def test_employee_payables_supplier_activity_ledger_loads_all_pages_and_filters_by_date(static_server):
+    grants = ["supplier_payables.view", "suppliers.view"]
+    bills = [
+        {
+            **base_bill(),
+            "id": f"bill-{index:03d}",
+            "bill_no": f"INV-PAGE-{index:03d}",
+            "bill_date": "2026-11-30",
+        }
+        for index in range(1, 102)
+    ]
+    calls = []
+
+    def handle_api(route):
+        request = route.request
+        parsed = urlparse(request.url)
+        path = parsed.path
+        query = parse_qs(parsed.query)
+        calls.append((request.method, path, query))
+        if path == "/auth/google/workspace" and request.method == "GET":
+            json_response(route, workspace_with(*grants))
+        elif path == f"/companies/{COMPANY_ID}/suppliers" and request.method == "GET":
+            json_response(route, [{
+                "id": SUPPLIER_ID,
+                "company_id": COMPANY_ID,
+                "code": "SUP-01",
+                "name": "測試供應商",
+                "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and request.method == "GET":
+            offset = int(query.get("offset", ["0"])[0])
+            limit = int(query.get("limit", ["100"])[0])
+            json_response(route, bills[offset:offset + limit])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/aging" and request.method == "GET":
+            json_response(route, {"as_of_date": "2026-12-01", "rows": [{
+                "supplier_id": SUPPLIER_ID,
+                "currency_code": "TWD",
+                "outstanding_bill_count": 101,
+                "overdue_bill_count": 0,
+                "total_outstanding": "10100.00",
+                "not_due_amount": "10100.00",
+                "no_due_date_amount": "0.00",
+                "overdue_1_30_amount": "0.00",
+                "overdue_31_60_amount": "0.00",
+                "overdue_61_90_amount": "0.00",
+                "overdue_91_plus_amount": "0.00",
+            }]})
+        else:
+            raise AssertionError(f"Unexpected API request: {request.method} {path}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_api)
+        page.route("**/companies/**", handle_api)
+        page.goto(
+            f"{static_server}/employee_payables.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        page.get_by_role("button", name="往來明細").wait_for()
+        page.get_by_role("button", name="往來明細").click()
+        page.locator("#ledgerSupplier").select_option(SUPPLIER_ID)
+        page.locator("#ledgerList").get_by_role("heading", name="帳單 INV-PAGE-001").wait_for()
+        assert page.locator(".ledger-entry").count() == 100
+        assert page.locator("#ledgerLoadMoreButton").is_visible()
+
+        page.locator("#ledgerLoadMoreButton").click()
+        page.locator("#ledgerList").get_by_role("heading", name="帳單 INV-PAGE-101").wait_for()
+        assert page.locator(".ledger-entry").count() == 101
+        assert page.locator("#ledgerLoadMoreButton").is_hidden()
+        assert "101 張" in page.locator("#ledgerSummary").inner_text()
+
+        page.locator("#ledgerFrom").fill("2026-11-30")
+        with page.expect_response(lambda response:
+            "/supplier-payables/bills?" in response.url
+            and "bill_date_from=2026-11-30" in response.url
+        ):
+            page.locator("#ledgerFrom").dispatch_event("change")
+        page.locator("#ledgerTo").fill("2026-11-30")
+        with page.expect_response(lambda response:
+            "/supplier-payables/bills?" in response.url
+            and "bill_date_to=2026-11-30" in response.url
+        ):
+            page.locator("#ledgerTo").dispatch_event("change")
+        page.wait_for_function("document.querySelectorAll('.ledger-entry').length === 100")
+        assert any(
+            call_path.endswith("/supplier-payables/bills")
+            and query.get("offset") == ["0"]
+            and query.get("bill_date_from") == ["2026-11-30"]
+            and query.get("bill_date_to") == ["2026-11-30"]
+            for method, call_path, query in calls
+            if method == "GET"
+        )
+        assert all(method == "GET" for method, _path, _query in calls)
         assert not page_errors, page_errors
         browser.close()
