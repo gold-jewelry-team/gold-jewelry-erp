@@ -560,7 +560,7 @@ def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(sta
 
     csv_content = (
         "Invoice Number,Invoice Date,Amount,Currency\r\n"
-        "INV-001,2026-11-30,100.00,TWD\r\n"
+        "INV-TEST-001,2026-11-30,100.00,TWD\r\n"
         "INV-002,2026-11-29,210.00,TWD\r\n"
         '"INV,004",2026-11-27,75.00,TWD\r\n'
         "INV-DATE,2026-11-27,33.00,TWD\r\n"
@@ -597,8 +597,6 @@ def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(sta
 
         page.get_by_role("button", name="開始比對").click()
         results = page.locator("#statementResults")
-        print("STATEMENT_RESULT_ROWS:", results.locator("tr").all_inner_texts())
-        print("STATEMENT_SUMMARY:", page.locator("#statementTotalRows, #statementExactRows, #statementIssueRows, #statementMissingRows").all_inner_texts())
         results.get_by_text("一致", exact=True).wait_for()
         results.get_by_text("金額不一致", exact=True).wait_for()
         results.get_by_text("日期不一致", exact=True).wait_for()
