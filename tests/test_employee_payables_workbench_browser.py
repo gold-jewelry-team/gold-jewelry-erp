@@ -490,3 +490,131 @@ def test_employee_payables_suggests_only_unbilled_received_purchase_cost(static_
         assert posted_bills[0]["total_amount"] == "175.00"
         assert not page_errors, page_errors
         browser.close()
+
+
+def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(static_server):
+    grants = ["supplier_payables.view", "suppliers.view"]
+    bills = [
+        base_bill(),
+        {
+            **base_bill(),
+            "id": "bill-2",
+            "bill_no": "INV-002",
+            "bill_date": "2026-11-29",
+            "total_amount": "200.00",
+            "outstanding_amount": "200.00",
+        },
+        {
+            **base_bill(),
+            "id": "bill-3",
+            "bill_no": "INV,004",
+            "bill_date": "2026-11-27",
+            "total_amount": "75.00",
+            "outstanding_amount": "75.00",
+        },
+        {
+            **base_bill(),
+            "id": "bill-4",
+            "bill_no": "INV-DATE",
+            "bill_date": "2026-11-28",
+            "total_amount": "33.00",
+            "outstanding_amount": "33.00",
+        },
+        {
+            **base_bill(),
+            "id": "bill-5",
+            "bill_no": "INV-DUP",
+            "bill_date": "2026-11-30",
+            "total_amount": "20.00",
+            "outstanding_amount": "20.00",
+        },
+        {
+            **base_bill(),
+            "id": "bill-6",
+            "bill_no": "INV-ERP-ONLY",
+            "bill_date": "2026-11-30",
+            "total_amount": "88.00",
+            "outstanding_amount": "88.00",
+        },
+    ]
+    calls = []
+
+    def handle_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        calls.append((request.method, path))
+        if path == "/auth/google/workspace" and request.method == "GET":
+            json_response(route, workspace_with(*grants))
+        elif path == f"/companies/{COMPANY_ID}/suppliers" and request.method == "GET":
+            json_response(route, [{
+                "id": SUPPLIER_ID,
+                "company_id": COMPANY_ID,
+                "code": "SUP-01",
+                "name": "測試供應商",
+                "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and request.method == "GET":
+            json_response(route, bills)
+        else:
+            raise AssertionError(f"Unexpected API request: {request.method} {path}")
+
+    csv_content = (
+        "Invoice Number,Invoice Date,Amount,Currency\r\n"
+        "INV-TEST-001,2026-11-30,100.00,TWD\r\n"
+        "INV-002,2026-11-29,210.00,TWD\r\n"
+        '"INV,004",2026-11-27,75.00,TWD\r\n'
+        "INV-DATE,2026-11-27,33.00,TWD\r\n"
+        "INV-DUP,2026-11-30,20.00,TWD\r\n"
+        "INV-DUP,2026-11-30,20.00,TWD\r\n"
+        "INV-OUTSIDE,2026-11-30,55.00,TWD\r\n"
+    )
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_api)
+        page.route("**/companies/**", handle_api)
+        page.goto(
+            f"{static_server}/employee_payables.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        page.get_by_role("button", name="帳單對帳").wait_for()
+        page.get_by_role("button", name="帳單對帳").click()
+        page.locator("#statementSupplier").select_option(SUPPLIER_ID)
+        page.locator("#statementFile").set_input_files({
+            "name": "supplier-statement.csv",
+            "mimeType": "text/csv",
+            "buffer": csv_content.encode("utf-8"),
+        })
+        page.locator("#statementMapping").wait_for(state="visible")
+        assert page.locator("#statementInvoiceColumn").input_value() == "0"
+        assert page.locator("#statementDateColumn").input_value() == "1"
+        assert page.locator("#statementAmountColumn").input_value() == "2"
+        assert page.locator("#statementCurrencyColumn").input_value() == "3"
+
+        page.get_by_role("button", name="開始比對").click()
+        results = page.locator("#statementResults")
+        assert results.get_by_text("一致", exact=True).count() == 2
+        results.get_by_text("金額不一致", exact=True).wait_for()
+        results.get_by_text("日期不一致", exact=True).wait_for()
+        duplicate_markers = results.get_by_text("對帳檔單號重複", exact=True)
+        assert duplicate_markers.count() == 2
+        assert results.get_by_text("系統找不到帳單", exact=True).count() == 1
+        results.get_by_text("系統有、檔案未出現", exact=True).wait_for()
+        assert page.locator("#statementExactRows").inner_text() == "2"
+        assert page.locator("#statementIssueRows").inner_text() == "5"
+        assert page.locator("#statementMissingRows").inner_text() == "1"
+        assert "INV,004" in results.inner_text()
+        assert not page.locator("#statementExportButton").is_hidden()
+
+        with page.expect_download() as download_info:
+            page.locator("#statementExportButton").click()
+        download = download_info.value
+        assert download.suggested_filename.startswith("供應商帳單對帳結果-")
+        assert all(method == "GET" for method, _path in calls)
+        assert not any("/upload" in path or "/reconcile" in path for _method, path in calls)
+        assert not page_errors, page_errors
+        browser.close()
