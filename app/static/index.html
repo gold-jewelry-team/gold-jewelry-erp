@@ -6144,6 +6144,8 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    group.button.addEventListener("click",()=>activate(index));
    nav.appendChild(group.button);
   });
+  const oldSubnav=host.querySelector(":scope > .panel-subnav");
+  if(oldSubnav)oldSubnav.remove();
   if(insertAfter&&insertAfter.parentElement===host)insertAfter.after(nav);
   else host.insertBefore(nav,groups[0].wrapper);
   activate(0);
