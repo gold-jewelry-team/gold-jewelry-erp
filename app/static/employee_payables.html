@@ -200,15 +200,16 @@
         <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>供應商</th><th>幣別</th><th>未付張數</th><th>逾期張數</th><th>未付總額</th><th>未到期</th><th>逾期 1–30 天</th><th>逾期 31–60 天</th><th>逾期 61–90 天</th><th>逾期 91 天以上</th></tr></thead><tbody id="agingRows"><tr><td colspan="10">正在載入…</td></tr></tbody></table></div>
       </section>
       <section id="reconcilePane" class="panel" hidden>
-        <div class="panel-title"><h2>供應商帳單對帳</h2><span class="muted">本機 CSV 比對工具</span></div>
+        <div class="panel-title"><h2>供應商帳單／付款對帳</h2><span class="muted">本機 CSV 比對工具</span></div>
         <div class="notice warning">
-          選擇供應商並匯入該供應商的帳單明細 CSV，再比對系統帳單號碼、日期、幣別與總額。
+          選擇供應商與對帳內容，再匯入 CSV 比對單號／交易參考號、日期、幣別與總額。
           檔案只在目前瀏覽器中解析，不會上傳伺服器，也不會自動新增、修改、付款或沖銷任何帳務。
-          「系統有、檔案未出現」只代表這份檔案沒有列出該帳單，請先確認檔案期間與範圍。
+          「系統有、檔案未出現」只代表這份檔案沒有列出該筆資料，請先確認檔案期間與範圍。
         </div>
         <div class="form-grid three" style="margin-top:10px">
           <div class="field"><label for="statementSupplier">對帳供應商</label><select id="statementSupplier"><option value="">請選擇供應商</option></select></div>
-          <div class="field"><label for="statementFile">供應商帳單 CSV</label><input id="statementFile" type="file" accept=".csv,text/csv,.txt"><button type="button" id="statementTemplateButton" class="secondary" style="margin-top:7px">下載 CSV 範本</button><div class="muted" style="margin-top:4px">先下載範本，填入實際帳單資料後再匯入。</div></div>
+          <div class="field"><label for="statementMode">對帳內容</label><select id="statementMode"><option value="bills">供應商帳單</option><option id="statementPaymentsOption" value="payments" hidden>供應商付款紀錄</option></select></div>
+          <div class="field"><label for="statementFile">供應商明細 CSV</label><input id="statementFile" type="file" accept=".csv,text/csv,.txt"><button type="button" id="statementTemplateButton" class="secondary" style="margin-top:7px">下載 CSV 範本</button><div class="muted" style="margin-top:4px">先下載範本，填入實際資料後再匯入。</div></div>
           <div class="field"><label for="statementEncoding">檔案編碼</label><select id="statementEncoding"><option value="utf-8">UTF-8（含 Excel UTF-8）</option><option value="big5">Big5／繁體中文 Excel</option></select></div>
           <div class="field"><label for="statementDefaultCurrency">未提供幣別欄時使用</label><select id="statementDefaultCurrency"><option value="TWD">TWD 新臺幣</option><option value="USD">USD 美元</option><option value="JPY">JPY 日圓</option><option value="EUR">EUR 歐元</option></select></div>
         </div>
@@ -216,9 +217,9 @@
           <strong>欄位對應</strong>
           <div class="muted" id="statementFileInfo" style="margin:4px 0 9px"></div>
           <div class="form-grid">
-            <div class="field"><label for="statementInvoiceColumn">帳單／發票號碼（必要）</label><select id="statementInvoiceColumn"></select></div>
-            <div class="field"><label for="statementDateColumn">帳單日期（選填）</label><select id="statementDateColumn"></select></div>
-            <div class="field"><label for="statementAmountColumn">帳單總額（必要）</label><select id="statementAmountColumn"></select></div>
+            <div class="field"><label id="statementIdentifierLabel" for="statementInvoiceColumn">帳單／發票號碼（必要）</label><select id="statementInvoiceColumn"></select></div>
+            <div class="field"><label id="statementDateLabel" for="statementDateColumn">帳單日期（選填）</label><select id="statementDateColumn"></select></div>
+            <div class="field"><label id="statementAmountLabel" for="statementAmountColumn">帳單總額（必要）</label><select id="statementAmountColumn"></select></div>
             <div class="field"><label for="statementCurrencyColumn">幣別欄（選填）</label><select id="statementCurrencyColumn"></select></div>
           </div>
           <div class="form-actions">
@@ -240,7 +241,7 @@
         <div id="statementCount" class="count">尚未開始比對</div>
         <div class="table-wrap reconcile-results">
           <table>
-            <thead><tr><th>判定</th><th>供應商單號</th><th>檔案日期／金額</th><th>系統日期／金額</th><th>說明</th></tr></thead>
+            <thead><tr><th>判定</th><th id="statementResultIdentifierHeader">供應商單號</th><th id="statementResultFileHeader">檔案日期／金額</th><th id="statementResultSystemHeader">系統日期／金額</th><th>說明</th></tr></thead>
             <tbody id="statementResults"><tr><td colspan="5">匯入 CSV 並開始比對後，結果會顯示在這裡。</td></tr></tbody>
           </table>
         </div>
@@ -1081,18 +1082,35 @@
     function billStatusLabelForReconcile(value){
       return ({OPEN:"未付款",PARTIALLY_PAID:"部分付款",PAID:"已付清",VOID:"已作廢"})[value]||value||"狀態未設定";
     }
+    function setStatementPresentationMode(){
+      const isPayment=$("statementMode").value==="payments";
+      $("statementIdentifierLabel").textContent=isPayment?"付款單號／交易參考號碼（必要）":"帳單／發票號碼（必要）";
+      $("statementDateLabel").textContent=isPayment?"付款日期（選填）":"帳單日期（選填）";
+      $("statementAmountLabel").textContent=isPayment?"付款總額（必要）":"帳單總額（必要）";
+      $("statementResultIdentifierHeader").textContent=isPayment?"付款單號／參考號":"供應商單號";
+      $("statementResultFileHeader").textContent=isPayment?"檔案付款日期／金額":"檔案日期／金額";
+      $("statementResultSystemHeader").textContent=isPayment?"系統付款日期／金額":"系統日期／金額";
+    }
     function prepareStatementMapping(fileName,parsed){
       statementFileName=fileName;
       statementHeaders=parsed.headers;
       statementRawRows=parsed.rows;
+      const isPayment=$("statementMode").value==="payments";
       const invoiceAliases=["帳單號碼","供應商帳單號碼","發票號碼","單據號碼","invoice","invoiceno","invoicenumber","billno","billnumber","documentno","documentnumber"];
-      const dateAliases=["帳單日期","發票日期","單據日期","開立日期","日期","invoicedate","billdate","documentdate","issuedate","date"];
-      const amountAliases=["帳單總額","供應商帳單總額","發票金額","發票總額","發票總計","應付總額","含稅總額","總金額","總額","金額","amount","total","totalamount","invoiceamount","billamount","payableamount"];
+      const paymentAliases=["付款單號","付款單據號碼","付款編號","付款交易編號","付款參考號","交易參考號","銀行交易參考號","付款單號或交易參考號碼","paymentno","paymentnumber","paymentid","reference","referenceno","transactionreference","transactionid","bankreference"];
+      const billDateAliases=["帳單日期","發票日期","單據日期","開立日期","日期","invoicedate","billdate","documentdate","issuedate","date"];
+      const paymentDateAliases=["付款日期","付款時間","交易日期","交易時間","入帳日期","付款日","paidat","paiddate","paymentdate","transactiondate","transactiontime","date"];
+      const billAmountAliases=["帳單總額","供應商帳單總額","發票金額","發票總額","發票總計","應付總額","含稅總額","總金額","總額","金額","amount","total","totalamount","invoiceamount","billamount","payableamount"];
+      const paymentAmountAliases=["付款金額","付款總額","付款總計","交易金額","支付金額","實付金額","totalpaid","paidamount","paymentamount","transactionamount","amount","total","totalamount"];
       const currencyAliases=["幣別","幣別代碼","貨幣","currency","currencycode"];
-      fillStatementColumn($("statementInvoiceColumn"),statementHeaders,detectStatementColumn(statementHeaders,invoiceAliases),false);
-      fillStatementColumn($("statementDateColumn"),statementHeaders,detectStatementColumn(statementHeaders,dateAliases),true);
-      fillStatementColumn($("statementAmountColumn"),statementHeaders,detectStatementColumn(statementHeaders,amountAliases),false);
+      fillStatementColumn($("statementInvoiceColumn"),statementHeaders,
+        detectStatementColumn(statementHeaders,isPayment?paymentAliases:invoiceAliases),false);
+      fillStatementColumn($("statementDateColumn"),statementHeaders,
+        detectStatementColumn(statementHeaders,isPayment?paymentDateAliases:billDateAliases),true);
+      fillStatementColumn($("statementAmountColumn"),statementHeaders,
+        detectStatementColumn(statementHeaders,isPayment?paymentAmountAliases:billAmountAliases),false);
       fillStatementColumn($("statementCurrencyColumn"),statementHeaders,detectStatementColumn(statementHeaders,currencyAliases),true);
+      setStatementPresentationMode();
       $("statementFileInfo").textContent="檔案："+fileName+"；辨識到 "+statementHeaders.length+" 個欄位、"+statementRawRows.length+" 筆資料列；分隔符號："+(statementDelimiter==="\t"?"定位字元":statementDelimiter);
       $("statementMapping").hidden=false;
       $("statementSummary").hidden=true;
@@ -1100,19 +1118,9 @@
       $("statementCount").textContent="已讀取檔案，請確認欄位對應後開始比對。";
       $("statementResults").replaceChildren();
       const row=node("tr","");
-      const cell=node("td","","請確認帳單號碼與總額欄位，再按「開始比對」。");
+      const cell=node("td","",isPayment?"請確認付款單號／交易參考號碼與付款總額欄位，再按「開始比對」。":"請確認帳單號碼與總額欄位，再按「開始比對」。");
       cell.colSpan=5;row.append(cell);$("statementResults").append(row);
       setStatementStatus("CSV 已在瀏覽器本機讀取。請確認欄位；若中文亂碼，可切換 Big5 編碼後重新選取檔案。","success");
-    }
-    function downloadStatementTemplate(){
-      const content="發票號碼,發票日期,總金額,幣別\r\n";
-      const blob=new Blob([String.fromCharCode(0xFEFF),content],{type:"text/csv;charset=utf-8"});
-      const url=URL.createObjectURL(blob);
-      const link=document.createElement("a");
-      link.href=url;
-      link.download="供應商帳單對帳範本.csv";
-      document.body.append(link);link.click();link.remove();
-      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     }
     async function loadStatementFile(){
       const file=$("statementFile").files?.[0];
@@ -1144,99 +1152,127 @@
     }
     function exportStatementResults(){
       if(!statementResults.length)return;
-      const headings=["判定","供應商帳單號碼","檔案日期","檔案金額","檔案幣別","系統帳單號碼","系統日期","系統總額","系統幣別","系統狀態","說明"];
+      const isPayment=$("statementMode").value==="payments";
+      const headings=isPayment?
+        ["判定","付款單號／交易參考號","檔案付款日期","檔案付款金額","檔案幣別","系統付款單號","系統交易參考號","系統付款日期","系統付款總額","系統幣別","付款方式","已沖銷金額","尚可沖銷金額","系統狀態","說明"]:
+        ["判定","供應商帳單號碼","檔案日期","檔案金額","檔案幣別","系統帳單號碼","系統日期","系統總額","系統幣別","系統狀態","說明"];
       const lines=[headings.map(csvSafeCell).join(",")];
-      statementResults.forEach(row=>lines.push([
-        row.status,row.invoiceNo,row.fileDate||"",row.fileAmount===null?"":(row.fileAmount/100).toFixed(2),row.fileCurrency||"",
-        row.bill?.bill_no||"",row.bill?.bill_date||"",row.bill?.total_amount||"",row.bill?.currency_code||"",
-        row.bill?billStatusLabelForReconcile(row.bill.status):"",row.detail||""
-      ].map(csvSafeCell).join(",")));
+      statementResults.forEach(row=>{
+        if(isPayment){
+          const payment=row.payment;
+          lines.push([
+            row.status,row.invoiceNo,row.fileDate||"",row.fileAmount===null?"":(row.fileAmount/100).toFixed(2),row.fileCurrency||"",
+            payment?.payment_no||"",payment?.reference_no||"",payment?.paid_at||"",payment?.total_amount||"",
+            payment?.currency_code||"",payment?paymentMethodLabel(payment.payment_method):"",
+            payment?.reversed_amount||"",payment?.reversible_amount||"",payment?.status||"",row.detail||""
+          ].map(csvSafeCell).join(","));
+        }else{
+          lines.push([
+            row.status,row.invoiceNo,row.fileDate||"",row.fileAmount===null?"":(row.fileAmount/100).toFixed(2),row.fileCurrency||"",
+            row.bill?.bill_no||"",row.bill?.bill_date||"",row.bill?.total_amount||"",row.bill?.currency_code||"",
+            row.bill?billStatusLabelForReconcile(row.bill.status):"",row.detail||""
+          ].map(csvSafeCell).join(","));
+        }
+      });
       const blob=new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});
       const url=URL.createObjectURL(blob);
       const link=document.createElement("a");
       link.href=url;
-      link.download="供應商帳單對帳結果-"+localDateValue()+".csv";
+      link.download=(isPayment?"供應商付款對帳結果-":"供應商帳單對帳結果-")+localDateValue()+".csv";
       document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
     }
-    function runStatementReconciliation(){
+    function runPaymentStatementReconciliation(){
+      if(!canViewPayments)throw new Error("目前帳號沒有查看供應商付款紀錄的權限。");
       const supplierId=$("statementSupplier").value;
       if(!supplierId)throw new Error("請先選擇對帳供應商。");
-      const invoiceIndex=$("statementInvoiceColumn").value;
+      const identifierIndex=$("statementInvoiceColumn").value;
       const amountIndex=$("statementAmountColumn").value;
-      if(invoiceIndex===""||amountIndex==="")throw new Error("帳單號碼與總額欄位為必要欄位，請完成欄位對應。");
+      if(identifierIndex===""||amountIndex==="")throw new Error("付款單號／交易參考號碼與付款總額欄位為必要欄位，請完成欄位對應。");
       const dateIndex=$("statementDateColumn").value;
       const currencyIndex=$("statementCurrencyColumn").value;
-      const supplierBills=bills.filter(bill=>bill.supplier_id===supplierId);
-      const byNumber=new Map();
-      supplierBills.forEach(bill=>{
-        const key=statementBillKey(bill.bill_no);
-        if(!byNumber.has(key))byNumber.set(key,[]);
-        byNumber.get(key).push(bill);
+      const supplierPayments=payments.filter(payment=>payment.supplier_id===supplierId);
+      const byIdentifier=new Map();
+      supplierPayments.forEach(payment=>{
+        const keys=[payment.payment_no,payment.reference_no].map(statementBillKey).filter(Boolean);
+        [...new Set(keys)].forEach(key=>{
+          if(!byIdentifier.has(key))byIdentifier.set(key,[]);
+          if(!byIdentifier.get(key).some(item=>item.id===payment.id))byIdentifier.get(key).push(payment);
+        });
       });
       const parsedRows=statementRawRows.map((values,index)=>{
-        const invoiceNo=String(values[Number(invoiceIndex)]||"").trim();
-        const key=statementBillKey(invoiceNo);
+        const identifier=String(values[Number(identifierIndex)]||"").trim();
+        const key=statementBillKey(identifier);
         const amountCents=parseStatementCents(values[Number(amountIndex)]);
         const date=dateIndex===""?null:parseStatementDate(values[Number(dateIndex)]);
         const currency=normalizeStatementCurrency(currencyIndex===""?"":values[Number(currencyIndex)],$("statementDefaultCurrency").value);
-        return {index:index+1,invoiceNo,key,amountCents,date,currency,rawDate:dateIndex===""?"":String(values[Number(dateIndex)]||"").trim()};
-      }).filter(row=>row.invoiceNo||row.amountCents!==null);
+        return {index:index+1,identifier,key,amountCents,date,currency,rawDate:dateIndex===""?"":String(values[Number(dateIndex)]||"").trim()};
+      }).filter(row=>row.identifier||row.amountCents!==null);
       const frequencies=new Map();
       parsedRows.forEach(row=>{if(row.key)frequencies.set(row.key,(frequencies.get(row.key)||0)+1);});
       const keysPresentInFile=new Set(parsedRows.map(row=>row.key).filter(Boolean));
       const output=[];
       parsedRows.forEach(row=>{
-        let status="",detailText="",bill=null;
-        if(!row.invoiceNo||row.amountCents===null){
-          status="資料缺少單號／金額";
-          detailText="第 "+row.index+" 列缺少帳單號碼或有效金額，未進行配對。";
+        let status="",detailText="",payment=null;
+        if(!row.identifier||row.amountCents===null){
+          status="資料缺少付款單號／金額";
+          detailText="第 "+row.index+" 列缺少付款單號／交易參考號碼或有效金額，未進行配對。";
         }else if(row.currency===null){
           status="幣別無法辨識";
           detailText="請檢查幣別欄值；可改用固定幣別欄或修正原始 CSV。";
         }else if((frequencies.get(row.key)||0)>1){
-          status="對帳檔單號重複";
-          detailText="這個單號在上傳檔案中出現 "+frequencies.get(row.key)+" 次，避免重複核銷，未自動配對。";
+          status="對帳檔付款識別碼重複";
+          detailText="這個付款單號／參考號在上傳檔案中出現 "+frequencies.get(row.key)+" 次，避免重複核銷，未自動配對。";
         }else{
-          const matches=byNumber.get(row.key)||[];
+          const matches=byIdentifier.get(row.key)||[];
           if(matches.length===0){
-            status="系統找不到帳單";
-            detailText="檔案有此單號，但目前公司帳單清單中找不到相同供應商與單號。";
+            status="系統找不到付款";
+            detailText="檔案有此付款單號／參考號，但目前公司付款紀錄中找不到相同供應商的資料。";
           }else if(matches.length>1){
-            status="系統單號重複";
-            detailText="系統內有多張相同供應商單號，需人工確認正確帳單。";
+            status="系統付款識別碼重複";
+            detailText="系統內有多筆付款共用此單號／參考號，需人工確認正確付款。";
           }else{
-            bill=matches[0];
-            if(bill.status==="VOID"){
-              status="系統帳單已作廢";
-              detailText="系統帳單狀態為已作廢，不能視為一致。";
+            payment=matches[0];
+            const issues=[];
+            if(row.currency!==String(payment.currency_code||"TWD").toUpperCase())issues.push("幣別不同");
+            const systemCents=Math.round((Number(payment.total_amount||0)+Number.EPSILON)*100);
+            if(row.amountCents!==systemCents)issues.push("付款總額不同");
+            const systemDate=String(payment.paid_at||"").slice(0,10);
+            if(dateIndex!==""&&row.date&&systemDate&&row.date!==systemDate)issues.push("付款日期不同");
+            if(dateIndex!==""&&row.rawDate&&!row.date)issues.push("檔案日期格式無法辨識");
+            const reversed=numberValue(payment.reversed_amount);
+            if(reversed>0)issues.push(numberValue(payment.reversible_amount)<=0?"此付款已全額沖銷":"此付款已有部分沖銷");
+            if(issues.length){
+              const reversalOnly=issues.length===1&&issues[0].includes("沖銷");
+              status=reversalOnly?"付款已有沖銷":issues.length===1?
+                (issues[0]==="付款總額不同"?"付款金額不一致":issues[0]==="幣別不同"?"幣別不一致":"日期不一致"):
+                "多項資料不一致";
+              detailText=issues.join("、")+"；請核對原付款與沖銷紀錄。";
             }else{
-              const issues=[];
-              if(row.currency!==String(bill.currency_code||"TWD").toUpperCase())issues.push("幣別不同");
-              const systemCents=Math.round((Number(bill.total_amount||0)+Number.EPSILON)*100);
-              if(row.amountCents!==systemCents)issues.push("總額不同");
-              if(dateIndex!==""&&row.date&&bill.bill_date&&row.date!==String(bill.bill_date).slice(0,10))issues.push("日期不同");
-              if(dateIndex!==""&&row.rawDate&&!row.date)issues.push("檔案日期格式無法辨識");
-              if(issues.length){
-                status=issues.length===1?(issues[0]==="總額不同"?"金額不一致":issues[0]==="幣別不同"?"幣別不一致":"日期不一致"):"多項資料不一致";
-                detailText=issues.join("、")+"；請核對供應商原始單據。";
-              }else{
-                status="一致";
-                detailText="單號、總額"+(dateIndex!==""?"、日期":"")+"與幣別相符。";
-              }
+              status="一致";
+              detailText="付款識別碼、總額"+(dateIndex!==""?"、日期":"")+"與幣別相符；系統未顯示沖銷金額。";
             }
           }
         }
-        output.push({status,invoiceNo:row.invoiceNo,fileDate:row.date||row.rawDate||"",fileAmount:row.amountCents,fileCurrency:row.currency,bill,detail:detailText});
+        output.push({status,invoiceNo:row.identifier,fileDate:row.date||row.rawDate||"",fileAmount:row.amountCents,fileCurrency:row.currency,payment,detail:detailText});
       });
-      supplierBills.filter(bill=>bill.status!=="VOID"&&!keysPresentInFile.has(statementBillKey(bill.bill_no))).forEach(bill=>{
+      supplierPayments.filter(payment=>![payment.payment_no,payment.reference_no].map(statementBillKey).filter(Boolean)
+        .some(key=>keysPresentInFile.has(key))).forEach(payment=>{
         output.push({
-          status:"系統有、檔案未出現",invoiceNo:bill.bill_no,fileDate:"",fileAmount:null,fileCurrency:"",
-          bill,detail:"系統帳單為「"+billStatusLabelForReconcile(bill.status)+"」；請確認供應商檔案的查詢期間是否涵蓋此單。"
+          status:"系統有、檔案未出現",invoiceNo:payment.payment_no||payment.reference_no,fileDate:"",fileAmount:null,fileCurrency:"",
+          payment,detail:"系統付款日期 "+dateTimeText(payment.paid_at)+"；付款狀態 "+(payment.status||"未提供")+"；請確認 CSV 查詢期間是否涵蓋此筆付款。"
         });
       });
       statementResults=output;
       renderStatementResults();
     }
+    function runStatementReconciliation(){
+      if($("statementMode").value==="payments"){
+        runPaymentStatementReconciliation();
+        return;
+      }
+      runBillStatementReconciliation();
+    }
+    function runBillStatementReconciliation(){
     function renderStatementResults(){
       const body=$("statementResults");body.replaceChildren();
       let exact=0,missing=0,issues=0,fileRows=0;
@@ -1254,8 +1290,10 @@
         fileCell.append(node("div","",item.fileDate||"—"));
         fileCell.append(node("div","match-detail",item.fileAmount===null?"—":money(item.fileAmount/100,item.fileCurrency||"TWD")));
         const systemCell=node("td","");
-        systemCell.append(node("div","",item.bill?.bill_date||"—"));
-        systemCell.append(node("div","match-detail",item.bill?money(item.bill.total_amount,item.bill.currency_code):"—"));
+        const systemDate=item.payment?dateTimeText(item.payment.paid_at):item.bill?.bill_date||"—";
+        const systemAmount=item.payment?money(item.payment.total_amount,item.payment.currency_code):item.bill?money(item.bill.total_amount,item.bill.currency_code):"—";
+        systemCell.append(node("div","",systemDate));
+        systemCell.append(node("div","match-detail",systemAmount));
         const detailCell=node("td","",item.detail||"");
         row.append(statusCell,invoiceCell,fileCell,systemCell,detailCell);
         body.append(row);
@@ -1265,7 +1303,7 @@
       $("statementExactRows").textContent=String(exact);
       $("statementIssueRows").textContent=String(issues);
       $("statementMissingRows").textContent=String(missing);
-      $("statementCount").textContent="結果共 "+statementResults.length+" 列；系統帳單清單最多載入 500 張，超出範圍的資料不會出現在本次比對。";
+      $("statementCount").textContent="結果共 "+statementResults.length+" 列；"+($("statementMode").value==="payments"?"系統付款清單":"系統帳單清單")+"最多載入 500 筆，超出範圍的資料不會出現在本次比對。";
       $("statementExportButton").hidden=statementResults.length===0;
       setStatementStatus("比對完成。這是唯讀核對結果；所有差異仍須人工確認，沒有任何帳務資料被修改。","success");
     }
@@ -1370,6 +1408,7 @@
         $("openBillEditor").hidden=!canCreateBill;
         $("paymentsTab").hidden=!canViewPayments;
         $("reconcileTab").hidden=!canSuppliers;
+        $("statementPaymentsOption").hidden=!canViewPayments;
         if(canCreatePayment){
           $("paymentEditor").hidden=true;
           const openPayment=node("button","gold","＋ 登記付款");
@@ -1465,6 +1504,11 @@
 
     $("reconcileTab").addEventListener("click",()=>setPane("reconcile"));
     $("statementFile").addEventListener("change",loadStatementFile);
+    $("statementMode").addEventListener("change",()=>{
+      setStatementPresentationMode();
+      if($("statementFile").files?.[0])loadStatementFile();
+      else clearStatementImport();
+    });
     $("statementTemplateButton").addEventListener("click",downloadStatementTemplate);
     $("statementEncoding").addEventListener("change",()=>{if($("statementFile").files?.[0])loadStatementFile();});
     $("statementClearButton").addEventListener("click",clearStatementImport);
