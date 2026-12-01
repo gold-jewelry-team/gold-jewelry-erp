@@ -1,8 +1,9 @@
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -41,6 +42,14 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+_TAIPEI_TZ = ZoneInfo("Asia/Taipei")
+
+
+def _taipei_midnight_utc(value: date) -> datetime:
+    """Convert a Taiwan-local date boundary to UTC for timestamp filtering."""
+    return datetime.combine(value, time.min, tzinfo=_TAIPEI_TZ).astimezone(timezone.utc)
 
 
 def _load_bill(db: Session, company_id: UUID, bill_id: UUID) -> SupplierBill | None:
@@ -129,15 +138,23 @@ def list_supplier_bills(
     supplier_id: UUID | None = None,
     status: str | None = Query(default=None, pattern="^(OPEN|PARTIALLY_PAID|PAID|VOID)$"),
     due_before: date | None = None,
+    bill_date_from: date | None = None,
+    bill_date_to: date | None = None,
     limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
+    if bill_date_from is not None and bill_date_to is not None and bill_date_from > bill_date_to:
+        raise HTTPException(status_code=422, detail="帳單開始日期不可晚於結束日期。")
     statement = (
         select(SupplierBill)
         .options(selectinload(SupplierBill.allocations))
         .where(SupplierBill.company_id == company_id)
-        .order_by(SupplierBill.due_date, SupplierBill.bill_date.desc())
-        .limit(limit)
+        .order_by(
+            SupplierBill.due_date,
+            SupplierBill.bill_date.desc(),
+            SupplierBill.id.desc(),
+        )
     )
     if site_id:
         statement = statement.where(SupplierBill.site_id == site_id)
@@ -147,6 +164,11 @@ def list_supplier_bills(
         statement = statement.where(SupplierBill.status == status)
     if due_before:
         statement = statement.where(SupplierBill.due_date <= due_before)
+    if bill_date_from:
+        statement = statement.where(SupplierBill.bill_date >= bill_date_from)
+    if bill_date_to:
+        statement = statement.where(SupplierBill.bill_date <= bill_date_to)
+    statement = statement.offset(offset).limit(limit)
     return list(db.scalars(statement).all())
 
 
@@ -256,9 +278,14 @@ def list_supplier_payments(
     company_id: UUID,
     site_id: UUID | None = None,
     supplier_id: UUID | None = None,
+    paid_from: date | None = None,
+    paid_to: date | None = None,
     limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
+    if paid_from is not None and paid_to is not None and paid_from > paid_to:
+        raise HTTPException(status_code=422, detail="付款開始日期不可晚於結束日期。")
     statement = (
         select(SupplierPayment)
         .options(
@@ -268,13 +295,35 @@ def list_supplier_payments(
             selectinload(SupplierPayment.reversals),
         )
         .where(SupplierPayment.company_id == company_id)
-        .order_by(SupplierPayment.paid_at.desc())
-        .limit(limit)
+        .order_by(SupplierPayment.paid_at.desc(), SupplierPayment.id.desc())
     )
     if site_id:
         statement = statement.where(SupplierPayment.site_id == site_id)
     if supplier_id:
         statement = statement.where(SupplierPayment.supplier_id == supplier_id)
+    if paid_from is not None or paid_to is not None:
+        payment_date_filters = []
+        reversal_date_filters = []
+        if paid_from is not None:
+            start_at = _taipei_midnight_utc(paid_from)
+            payment_date_filters.append(SupplierPayment.paid_at >= start_at)
+            reversal_date_filters.append(SupplierPaymentReversal.reversed_at >= start_at)
+        if paid_to is not None:
+            end_at = _taipei_midnight_utc(paid_to + timedelta(days=1))
+            payment_date_filters.append(SupplierPayment.paid_at < end_at)
+            reversal_date_filters.append(SupplierPaymentReversal.reversed_at < end_at)
+        reversal_in_range = exists(
+            select(SupplierPaymentReversal.id).where(
+                SupplierPaymentReversal.payment_id == SupplierPayment.id,
+                *reversal_date_filters,
+            )
+        )
+        # Keep the parent payment in the result when a reversal falls in the
+        # requested period, even if the original payment predates that period.
+        statement = statement.where(
+            or_(and_(*payment_date_filters), reversal_in_range)
+        )
+    statement = statement.offset(offset).limit(limit)
     return list(db.scalars(statement).all())
 
 
