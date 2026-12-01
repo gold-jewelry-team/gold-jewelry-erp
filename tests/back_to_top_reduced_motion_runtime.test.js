@@ -48,3 +48,23 @@ test("mobile back-to-top moves to the left to avoid right-aligned expand control
     "expand controls should retain their touch-friendly size"
   );
 });
+
+test("a separate floating action always offers a direct jump to today's gold price", () => {
+  assert.ok(html.includes('id="goToGoldPrice" type="button" aria-label="跳至今日金價">🪙 看今日金價</button>'), "the gold-price shortcut must be clearly named");
+  assert.ok(topController.includes('const goldButton=document.getElementById("goToGoldPrice");'), "the floating gold-price button must be controlled with the current-feature button");
+  assert.ok(topController.includes('goldButton.classList.toggle("visible",visible)'), "both floating buttons should appear and disappear together");
+  assert.ok(topController.includes('document.getElementById("quickGoldPrice")?.click()'), "the shortcut must reuse the existing gold-price navigation flow");
+});
+
+test("floating navigation stays out of the way while editing or using a modal", () => {
+  assert.ok(topController.includes('document.activeElement?.matches?.("input,select,textarea,[contenteditable=\'true\']")'), "floating buttons should hide when an editable field has focus");
+  assert.ok(topController.includes('document.querySelector(\'dialog[open],[aria-modal="true"]\')'), "floating buttons should hide while a modal is open");
+  assert.ok(topController.includes('document.addEventListener("focusin",updateTopButton)'), "focus changes should refresh floating button visibility");
+  assert.ok(topController.includes('document.addEventListener("focusout",()=>window.requestAnimationFrame(updateTopButton))'), "buttons should reappear after editing focus leaves");
+});
+
+test("gold-price floating action respects device safe area and mobile placement", () => {
+  assert.match(html, /#goToGoldPrice\\{[^}]*min-height:44px/);
+  assert.match(html, /#goToGoldPrice\\{[^}]*bottom:calc\\(74px \\+ env\\(safe-area-inset-bottom\\)\\)/);
+  assert.ok(html.includes("@media(max-width:899px){#backToTop,#goToGoldPrice{right:auto;left:16px}}"), "both floating actions should align on the same side on mobile");
+});
