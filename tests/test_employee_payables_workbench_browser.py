@@ -660,7 +660,7 @@ def test_employee_payables_reconciles_supplier_payment_csv_by_number_or_referenc
             "total_amount": "200.00",
             "currency_code": "TWD",
             "reference_no": "BANK-002",
-            "paid_at": "2026-11-29T02:00:00+00:00",
+            "paid_at": "2026-11-28T16:30:00+00:00",
             "note": None,
             "allocations": [],
             "reversals": [],
