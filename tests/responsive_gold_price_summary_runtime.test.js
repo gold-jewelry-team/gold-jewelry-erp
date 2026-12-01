@@ -285,3 +285,15 @@ test("daily comparison hides when no previous day or safe currency/unit comparis
     "QIAN",
   ), null);
 });
+
+test("home gold price cards use a soft Q-style jade and champagne visual treatment", () => {
+  assert.ok(html.includes('const isBuy=label==="買進價";'));
+  assert.ok(html.includes('const cardClass=isBuy?"gold-summary-card-buy":"gold-summary-card-sell";'));
+  assert.ok(html.includes('class="gold-summary-price '+cardClass+'">'));
+  assert.ok(html.includes('#goldPriceSummary .gold-summary-price.gold-summary-card-buy{'));
+  assert.ok(html.includes('background:linear-gradient(145deg,#fbfff9 0%,#edf6ee 100%)'));
+  assert.ok(html.includes('background:linear-gradient(145deg,#fffdf7 0%,#f7edd9 100%)'));
+  assert.ok(html.includes('content:"🪙";position:absolute'));
+  assert.ok(html.includes('border-radius:999px;padding:5px 11px;min-height:27px'));
+  assert.ok(html.includes('flex:0 0 100%'));
+});
