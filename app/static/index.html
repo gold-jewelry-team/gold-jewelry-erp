@@ -5568,7 +5568,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  const goldButton=document.getElementById("goToGoldPrice");
  const updateTopButton=()=>{
   const editing=Boolean(document.activeElement?.matches?.("input,select,textarea,[contenteditable='true']"));
-  const modalOpen=Boolean(document.querySelector('dialog[open],[aria-modal="true"]'));
+  const modalOpen=Array.from(document.querySelectorAll('dialog[open],[aria-modal="true"]')).some(modal=>modal.getClientRects().length>0);
   const visible=window.scrollY>500&&!editing&&!modalOpen;
   topButton.classList.toggle("visible",visible);
   goldButton.classList.toggle("visible",visible);
