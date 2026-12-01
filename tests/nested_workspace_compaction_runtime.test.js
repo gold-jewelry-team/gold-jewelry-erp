@@ -8,7 +8,7 @@ test("new and edit product forms use four compact steps", () => {
   assert.ok(html.includes('installProductStepper("productForm")'));
   assert.ok(html.includes('installProductStepper("productEditForm")'));
   assert.ok(html.includes('form.noValidate=true'), "wizard must handle required fields in hidden steps");
-  assert.ok(html.includes('invalid.reportValidity()'), "next-step navigation must validate the current step");
+  assert.ok(html.includes('find(field=>!field.checkValidity())'), "next-step navigation must validate the current step");
   assert.ok(html.includes('invalid.reportValidity()'), "final submit must reveal and report the first invalid field");
   assert.ok(html.includes('form.addEventListener("reset",()=>requestAnimationFrame(()=>setStep(0)))'), "successful add/reset should return to step one");
   assert.ok(html.includes(".product-form-step-hidden,.product-form-action-hidden{display:none!important}"));
