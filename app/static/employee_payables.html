@@ -354,6 +354,12 @@
       const d=new Date(value);
       return Number.isNaN(d.getTime())?"—":d.toLocaleString("zh-TW",{hour12:false});
     }
+    function localDateKey(value){
+      if(!value)return "";
+      const d=new Date(value);
+      if(Number.isNaN(d.getTime()))return String(value).slice(0,10);
+      return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+    }
     async function fetchJson(path,options={}){
       const response=await fetch(path,{...options,credentials:"same-origin",cache:"no-store"});
       const data=await response.json().catch(()=>({}));
@@ -1249,7 +1255,7 @@
             if(row.currency!==String(payment.currency_code||"TWD").toUpperCase())issues.push("幣別不同");
             const systemCents=Math.round((Number(payment.total_amount||0)+Number.EPSILON)*100);
             if(row.amountCents!==systemCents)issues.push("付款總額不同");
-            const systemDate=String(payment.paid_at||"").slice(0,10);
+            const systemDate=localDateKey(payment.paid_at);
             if(dateIndex!==""&&row.date&&systemDate&&row.date!==systemDate)issues.push("付款日期不同");
             if(dateIndex!==""&&row.rawDate&&!row.date)issues.push("檔案日期格式無法辨識");
             const reversed=numberValue(payment.reversed_amount);
