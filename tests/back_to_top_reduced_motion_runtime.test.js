@@ -56,7 +56,11 @@ test("the floating gold-price action jumps to the home summary without opening t
   assert.ok(topController.includes('const goldSummary=document.getElementById("goldPriceSummary");'), "the shortcut must target the home-page gold-price summary");
   assert.ok(topController.includes('goldSummary.scrollIntoView({behavior:scrollBehavior,block:"start"})'), "the summary should be brought into view directly");
   assert.ok(!topController.includes('document.getElementById("quickGoldPrice")?.click()'), "the shortcut must not open the price-entry panel");
-  assert.ok(!topController.includes('goldPriceBuyValue")?.focus'), "the shortcut must not focus the price-entry input");
+  const goldActionStart=topController.indexOf('goldButton.addEventListener("click",()=>');
+  const goldActionEnd=topController.indexOf("\n });",goldActionStart);
+  const goldAction=topController.slice(goldActionStart,goldActionEnd);
+  assert.ok(goldActionStart>=0&&goldActionEnd>goldActionStart, "the floating gold action handler must be isolated for assertions");
+  assert.ok(!goldAction.includes("focus("), "the shortcut must not focus the price-entry input");
 });
 
 test("floating navigation stays out of the way while editing or using a modal", () => {
