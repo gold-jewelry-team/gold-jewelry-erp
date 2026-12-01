@@ -142,7 +142,7 @@ test("sales gold quote has a secondary price hierarchy and a narrow-phone fallba
 
 test("gold summary keeps the currency unit phrase together while allowing the trend hint to wrap", () => {
   assert.ok(html.includes(`<span class="gold-price-unit">／每'+unitName+'</span>`));
-  assert.match(html, /#goldPriceSummary \.gold-price-unit\{white-space:nowrap;display:inline-block\}/);
+  assert.match(html, /#goldPriceSummary \.gold-price-unit\{white-space:nowrap;display:inline-block;flex:0 0 100%\}/, "unit phrase must occupy its own full-width row below the amount");
   assert.ok(html.includes(`class="gold-price-unit">／每'+unitName+'</span>'+trendHtml`));
 });
 
