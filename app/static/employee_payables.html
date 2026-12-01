@@ -1106,7 +1106,7 @@
     }
     function downloadStatementTemplate(){
       const content="發票號碼,發票日期,總金額,幣別\r\n";
-      const blob=new Blob(["\\uFEFF",content],{type:"text/csv;charset=utf-8"});
+      const blob=new Blob([String.fromCharCode(0xFEFF),content],{type:"text/csv;charset=utf-8"});
       const url=URL.createObjectURL(blob);
       const link=document.createElement("a");
       link.href=url;
