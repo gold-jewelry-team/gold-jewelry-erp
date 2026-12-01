@@ -560,7 +560,7 @@ def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(sta
 
     csv_content = (
         "Invoice Number,Invoice Date,Amount,Currency\r\n"
-        "INV-TEST-001,2026-11-30,100.00,TWD\r\n"
+        "INV-TEST-001,115年11月30日,100.00,TWD\r\n"
         "INV-002,2026-11-29,210.00,TWD\r\n"
         '"INV,004",2026-11-27,75.00,TWD\r\n'
         "INV-DATE,2026-11-27,33.00,TWD\r\n"
@@ -583,6 +583,14 @@ def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(sta
 
         page.get_by_role("button", name="帳單對帳").wait_for()
         page.get_by_role("button", name="帳單對帳").click()
+        with page.expect_download() as template_download_info:
+            page.locator("#statementTemplateButton").click()
+        template_download = template_download_info.value
+        assert template_download.suggested_filename == "供應商帳單對帳範本.csv"
+        template_path = template_download.path()
+        template_bytes = Path(template_path).read_bytes()
+        assert template_bytes.startswith(bytes([0xEF, 0xBB, 0xBF]))
+        assert template_bytes[3:] == "發票號碼,發票日期,總金額,幣別".encode("utf-8") + bytes([0x0D, 0x0A])
         page.locator("#statementSupplier").select_option(SUPPLIER_ID)
         page.locator("#statementFile").set_input_files({
             "name": "supplier-statement.csv",

@@ -208,7 +208,7 @@
         </div>
         <div class="form-grid three" style="margin-top:10px">
           <div class="field"><label for="statementSupplier">對帳供應商</label><select id="statementSupplier"><option value="">請選擇供應商</option></select></div>
-          <div class="field"><label for="statementFile">供應商帳單 CSV</label><input id="statementFile" type="file" accept=".csv,text/csv,.txt"></div>
+          <div class="field"><label for="statementFile">供應商帳單 CSV</label><input id="statementFile" type="file" accept=".csv,text/csv,.txt"><button type="button" id="statementTemplateButton" class="secondary" style="margin-top:7px">下載 CSV 範本</button><div class="muted" style="margin-top:4px">先下載範本，填入實際帳單資料後再匯入。</div></div>
           <div class="field"><label for="statementEncoding">檔案編碼</label><select id="statementEncoding"><option value="utf-8">UTF-8（含 Excel UTF-8）</option><option value="big5">Big5／繁體中文 Excel</option></select></div>
           <div class="field"><label for="statementDefaultCurrency">未提供幣別欄時使用</label><select id="statementDefaultCurrency"><option value="TWD">TWD 新臺幣</option><option value="USD">USD 美元</option><option value="JPY">JPY 日圓</option><option value="EUR">EUR 歐元</option></select></div>
         </div>
@@ -1086,9 +1086,9 @@
       statementHeaders=parsed.headers;
       statementRawRows=parsed.rows;
       const invoiceAliases=["帳單號碼","供應商帳單號碼","發票號碼","單據號碼","invoice","invoiceno","invoicenumber","billno","billnumber","documentno","documentnumber"];
-      const dateAliases=["帳單日期","發票日期","單據日期","日期","invoicedate","billdate","documentdate","date"];
-      const amountAliases=["帳單總額","發票金額","總金額","總額","金額","amount","total","totalamount","invoiceamount","billamount"];
-      const currencyAliases=["幣別","貨幣","currency","currencycode"];
+      const dateAliases=["帳單日期","發票日期","單據日期","開立日期","日期","invoicedate","billdate","documentdate","issuedate","date"];
+      const amountAliases=["帳單總額","供應商帳單總額","發票金額","發票總額","發票總計","應付總額","含稅總額","總金額","總額","金額","amount","total","totalamount","invoiceamount","billamount","payableamount"];
+      const currencyAliases=["幣別","幣別代碼","貨幣","currency","currencycode"];
       fillStatementColumn($("statementInvoiceColumn"),statementHeaders,detectStatementColumn(statementHeaders,invoiceAliases),false);
       fillStatementColumn($("statementDateColumn"),statementHeaders,detectStatementColumn(statementHeaders,dateAliases),true);
       fillStatementColumn($("statementAmountColumn"),statementHeaders,detectStatementColumn(statementHeaders,amountAliases),false);
@@ -1103,6 +1103,16 @@
       const cell=node("td","","請確認帳單號碼與總額欄位，再按「開始比對」。");
       cell.colSpan=5;row.append(cell);$("statementResults").append(row);
       setStatementStatus("CSV 已在瀏覽器本機讀取。請確認欄位；若中文亂碼，可切換 Big5 編碼後重新選取檔案。","success");
+    }
+    function downloadStatementTemplate(){
+      const content="發票號碼,發票日期,總金額,幣別\r\n";
+      const blob=new Blob([String.fromCharCode(0xFEFF),content],{type:"text/csv;charset=utf-8"});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=url;
+      link.download="供應商帳單對帳範本.csv";
+      document.body.append(link);link.click();link.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     }
     async function loadStatementFile(){
       const file=$("statementFile").files?.[0];
@@ -1455,6 +1465,7 @@
 
     $("reconcileTab").addEventListener("click",()=>setPane("reconcile"));
     $("statementFile").addEventListener("change",loadStatementFile);
+    $("statementTemplateButton").addEventListener("click",downloadStatementTemplate);
     $("statementEncoding").addEventListener("change",()=>{if($("statementFile").files?.[0])loadStatementFile();});
     $("statementClearButton").addEventListener("click",clearStatementImport);
     $("statementRunButton").addEventListener("click",()=>{
