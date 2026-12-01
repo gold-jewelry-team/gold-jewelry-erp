@@ -719,7 +719,8 @@ def test_employee_payables_reconciles_supplier_payment_csv_by_number_or_referenc
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        page = browser.new_page(viewport={"width": 390, "height": 844})
+        context = browser.new_context(viewport={"width": 390, "height": 844}, timezone_id="Asia/Taipei")
+        page = context.new_page()
         page_errors = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.route("**/auth/google/workspace", handle_api)
