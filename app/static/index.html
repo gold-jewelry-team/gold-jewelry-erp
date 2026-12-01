@@ -955,6 +955,57 @@ button.secondary:disabled{opacity:.42}
  #saleGoldPriceValues{grid-template-columns:minmax(0,1fr)}
 }
 
+
+
+/* Fixed desktop workbench: keep the header and category rail in view while the workspace scrolls. */
+@media(min-width:900px){
+ html,body{height:100%;min-height:0;overflow:hidden}
+ body{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+ header{position:relative;top:auto;flex:0 0 auto;max-height:min(38vh,280px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+ main{
+  width:100%;max-width:1180px;flex:1 1 0;min-height:0;height:auto;margin:0 auto;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;
+  grid-template-columns:220px minmax(0,1fr);align-content:start;gap:12px 18px;
+  padding:12px 16px 22px;
+ }
+ .category-nav button[data-category="home"] .category-count{display:none}
+ .category-nav{
+  grid-column:1;grid-row:1 / span 50;position:sticky;top:8px;align-self:start;
+  max-height:75vh;min-height:0;overflow-x:hidden;overflow-y:auto;
+  overscroll-behavior:contain;scrollbar-gutter:stable;
+ }
+ .category-shortcuts{
+  grid-column:2;grid-row:1;position:sticky;top:8px;z-index:8;align-self:start;
+  min-width:0;max-height:100px;overflow-x:auto;overflow-y:hidden;
+  flex-wrap:nowrap;align-items:center;scrollbar-width:thin;
+ }
+ .category-shortcuts-label{flex:0 0 auto;min-width:120px;max-width:170px;white-space:normal;font-size:11px}
+ .category-shortcuts-status{display:none}
+ .category-shortcuts button{flex:0 0 auto}
+ .category-shortcuts.category-workspace-tabs .category-shortcuts-label,
+ .category-shortcuts.inventory-workspace-tabs .category-shortcuts-label{flex:0 0 auto}
+ .category-shortcuts.settings-mode{flex-wrap:wrap;max-height:120px;overflow:auto}
+ .category-shortcuts.settings-mode .category-shortcuts-label{flex:1 1 100%;max-width:none}
+ .category-shortcuts.settings-mode .category-settings-search{flex:1 1 180px;max-width:320px}
+ main>section.panel[data-category],main>section.panel.span2,main>section.panel.products{
+  grid-column:2;min-width:0;scroll-margin-top:108px;
+ }
+ main>section.panel[data-category]{align-self:start}
+ main #homeDashboard{display:none}
+ main.workbench-home #homeDashboard{
+  display:block;grid-column:2;grid-row:1;max-width:none;min-width:0;margin:0 0 14px;
+ }
+ main.workbench-home .category-shortcuts{display:none}
+ .workspace-local-tabs{position:sticky;top:72px}
+ #backToTop{right:24px}
+}
+@media(max-width:899px){
+ .category-nav button[data-category="home"] .category-count{display:none}
+ main:not(.workbench-home) #homeDashboard{display:none}
+ main.workbench-home #homeDashboard{display:block}
+ main.workbench-home .category-shortcuts{display:none}
+}
+
 </style>
 </head>
 <body>
@@ -5616,14 +5667,17 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  if(!count)nav.textContent="目前沒有可導覽的功能";
  const topButton=document.getElementById("backToTop");
  const goldButton=document.getElementById("goToGoldPrice");
+ const mainScroller=document.querySelector("main");
  const updateTopButton=()=>{
   const editing=Boolean(document.activeElement?.matches?.("input,select,textarea,[contenteditable='true']"));
   const modalOpen=Array.from(document.querySelectorAll('dialog[open],[aria-modal="true"]')).some(modal=>modal.getClientRects().length>0);
-  const visible=window.scrollY>500&&!editing&&!modalOpen;
+  const desktopScroll=window.matchMedia("(min-width: 900px)").matches&&mainScroller?mainScroller.scrollTop:0;
+  const visible=(window.scrollY>500||desktopScroll>500)&&!editing&&!modalOpen;
   topButton.classList.toggle("visible",visible);
   goldButton.classList.toggle("visible",visible);
  };
  window.addEventListener("scroll",updateTopButton,{passive:true});
+ if(mainScroller)mainScroller.addEventListener("scroll",updateTopButton,{passive:true});
  window.addEventListener("resize",updateTopButton,{passive:true});
  document.addEventListener("focusin",updateTopButton);
  document.addEventListener("focusout",()=>window.requestAnimationFrame(updateTopButton));
@@ -5637,6 +5691,8 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    firstPanel.scrollIntoView({behavior:scrollBehavior,block:"start"});
    return;
   }
+  const desktopScroller=window.matchMedia("(min-width: 900px)").matches?document.querySelector("main"):null;
+  if(desktopScroller){desktopScroller.scrollTo({top:0,behavior:scrollBehavior});return;}
   window.scrollTo({top:0,behavior:scrollBehavior});
  });
  goldButton.addEventListener("click",()=>{
@@ -5699,6 +5755,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  const main=document.querySelector("main");
  const panels=Array.from(main.querySelectorAll(":scope > section.panel"));
  const categories=[
+  {id:"home",label:"營運首頁",icon:"🏠"},
   {id:"quote",label:"現場報價",icon:"🧮"},
   {id:"inventory",label:"庫存管理",icon:"📦"},
   {id:"sales",label:"銷售與退貨",icon:"🧾"},
@@ -5751,20 +5808,23 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   label.textContent=category.icon+" "+category.label;
   const count=document.createElement("span");
   count.className="category-count";
-  count.textContent=String(panels.filter(panel=>panel.dataset.category===category.id).length);
+  count.textContent=category.id==="home"?"":String(panels.filter(panel=>panel.dataset.category===category.id).length);
   button.append(label,count);
   button.setAttribute("aria-pressed","false");
   nav.appendChild(button);
   buttons.set(category.id,button);
  });
  const firstPanel=panels[0];
- main.insertBefore(nav,firstPanel||null);
- let activeCategory="quote";
+ const homeDashboard=main.querySelector("#homeDashboard");
+ main.insertBefore(nav,homeDashboard||firstPanel||null);
+ let activeCategory="home";
  const activate=categoryId=>{
   if(!categories.some(category=>category.id===categoryId))return;
   activeCategory=categoryId;
+  const showingHome=categoryId==="home";
+  main.classList.toggle("workbench-home",showingHome);
   panels.forEach(panel=>{
-   const visible=panel.dataset.category==="global"||panel.dataset.category===activeCategory;
+   const visible=!showingHome&&(panel.dataset.category==="global"||panel.dataset.category===activeCategory);
    panel.classList.toggle("category-hidden",!visible);
   });
   buttons.forEach((button,id)=>button.setAttribute("aria-pressed",String(id===activeCategory)));
@@ -5777,10 +5837,10 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   // clicks from quick links keep control of their own target scrolling.
   if(changed&&event.isTrusted&&window.matchMedia("(min-width: 900px)").matches){
    const firstPanel=panels.find(panel=>panel.dataset.category===id&&!panel.classList.contains("category-workspace-hidden"));
-   if(firstPanel)firstPanel.scrollIntoView({
+   if(firstPanel){firstPanel.scrollTop=0;firstPanel.scrollIntoView({
     behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",
     block:"start"
-   });
+   });}
   }
  }));
  document.querySelectorAll("#quickNav a").forEach(link=>{
@@ -5890,6 +5950,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   const categoryPanels=panels.filter(item=>item.dataset.category===category);
   if(!categoryPanels.includes(panel))return false;
   selectedWorkspacePanels.set(category,panel);
+  panel.scrollTop=0;
   categoryPanels.forEach(item=>{
    const selected=item===panel;
    item.classList.toggle("category-workspace-hidden",!selected);
@@ -6090,7 +6151,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  categoryNav.querySelectorAll("button[data-category]").forEach(button=>{
   button.addEventListener("click",()=>renderShortcuts(button.dataset.category));
  });
- renderShortcuts("quote");
+ renderShortcuts("home");
 })();
 
 
