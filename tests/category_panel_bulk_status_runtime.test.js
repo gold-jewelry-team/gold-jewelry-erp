@@ -4,7 +4,7 @@ import test from "node:test";
 
 const html = fs.readFileSync("app/static/index.html", "utf8");
 const start = html.indexOf('const settingsButtons=new Map()');
-const end = html.indexOf('renderShortcuts("quote");', start);
+const end = html.indexOf('renderShortcuts("home");', start);
 assert.ok(start >= 0 && end > start, "missing category shortcut renderer");
 const source = html.slice(start, end);
 
