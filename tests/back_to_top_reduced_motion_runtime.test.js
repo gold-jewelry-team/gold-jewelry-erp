@@ -40,7 +40,7 @@ test("all in-page navigation respects the operating system reduced-motion prefer
 
 test("mobile back-to-top moves to the left to avoid right-aligned expand controls", () => {
   assert.ok(
-    html.includes("@media(max-width:899px){#backToTop{right:auto;left:16px}}"),
+    html.includes("@media(max-width:899px){#backToTop,#goToGoldPrice{right:auto;left:16px}}"),
     "mobile and tablet back-to-top should stay on the left"
   );
   assert.ok(
