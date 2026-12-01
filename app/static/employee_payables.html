@@ -1122,6 +1122,19 @@
       cell.colSpan=5;row.append(cell);$("statementResults").append(row);
       setStatementStatus("CSV 已在瀏覽器本機讀取。請確認欄位；若中文亂碼，可切換 Big5 編碼後重新選取檔案。","success");
     }
+    function downloadStatementTemplate(){
+      const isPayment=$("statementMode").value==="payments";
+      const content=isPayment?
+        "付款單號或交易參考號碼,付款日期,付款金額,幣別\r\n":
+        "發票號碼,發票日期,總金額,幣別\r\n";
+      const blob=new Blob([String.fromCharCode(0xFEFF),content],{type:"text/csv;charset=utf-8"});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=url;
+      link.download=isPayment?"供應商付款對帳範本.csv":"供應商帳單對帳範本.csv";
+      document.body.append(link);link.click();link.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
     async function loadStatementFile(){
       const file=$("statementFile").files?.[0];
       if(!file){$("statementMapping").hidden=true;setStatementStatus("請選擇供應商 CSV 檔案。","warning");return;}
@@ -1141,8 +1154,8 @@
     }
     function statementStatusClass(status){
       if(status==="一致")return "badge";
-      if(status==="系統帳單已作廢"||status==="系統找不到帳單")return "badge void";
-      if(status==="系統有、檔案未出現")return "badge partial";
+      if(["系統帳單已作廢","系統找不到帳單","系統找不到付款","系統單號重複","系統付款識別碼重複"].includes(status))return "badge void";
+      if(status==="系統有、檔案未出現"||status==="付款已有沖銷")return "badge partial";
       return "badge partial";
     }
     function csvSafeCell(value){
@@ -1240,7 +1253,9 @@
             if(dateIndex!==""&&row.date&&systemDate&&row.date!==systemDate)issues.push("付款日期不同");
             if(dateIndex!==""&&row.rawDate&&!row.date)issues.push("檔案日期格式無法辨識");
             const reversed=numberValue(payment.reversed_amount);
-            if(reversed>0)issues.push(numberValue(payment.reversible_amount)<=0?"此付款已全額沖銷":"此付款已有部分沖銷");
+            const reversibleRemaining=payment.reversible_amount===undefined?
+              Math.max(0,numberValue(payment.total_amount)-reversed):numberValue(payment.reversible_amount);
+            if(reversed>0)issues.push(reversibleRemaining<=0?"此付款已全額沖銷":"此付款已有部分沖銷");
             if(issues.length){
               const reversalOnly=issues.length===1&&issues[0].includes("沖銷");
               status=reversalOnly?"付款已有沖銷":issues.length===1?
