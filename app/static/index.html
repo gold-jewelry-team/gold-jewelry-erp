@@ -5590,7 +5590,13 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   window.scrollTo({top:0,behavior:scrollBehavior});
  });
  goldButton.addEventListener("click",()=>{
-  document.getElementById("quickGoldPrice")?.click();
+  const scrollBehavior=typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
+  const goldSummary=document.getElementById("goldPriceSummary");
+  if(goldSummary){
+   goldSummary.scrollIntoView({behavior:scrollBehavior,block:"start"});
+   return;
+  }
+  window.scrollTo({top:0,behavior:scrollBehavior});
  });
 })();
 (function(){
