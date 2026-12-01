@@ -777,3 +777,101 @@ def test_employee_payables_reconciles_supplier_payment_csv_by_number_or_referenc
         assert not any("/upload" in path or "/reconcile" in path for _method, path in calls)
         assert not page_errors, page_errors
         browser.close()
+
+
+
+def test_employee_payables_supplier_activity_ledger_shows_bill_payment_and_reversal_read_only(static_server):
+    grants = ["supplier_payables.view", "suppliers.view", "payments.view"]
+    bill = {
+        **base_bill(paid="300.00", outstanding="1200.00", status="PARTIALLY_PAID"),
+        "bill_no": "INV-LEDGER-001",
+        "total_amount": "1500.00",
+        "paid_amount": "300.00",
+        "outstanding_amount": "1200.00",
+    }
+    payment = {
+        "id": "payment-ledger-1",
+        "company_id": COMPANY_ID,
+        "site_id": SITE_ID,
+        "supplier_id": SUPPLIER_ID,
+        "payment_no": "PAY-LEDGER-001",
+        "payment_method": "TRANSFER",
+        "total_amount": "500.00",
+        "currency_code": "TWD",
+        "reference_no": "BANK-LEDGER-001",
+        "paid_at": "2026-11-30T01:00:00+00:00",
+        "note": None,
+        "allocations": [{
+            "id": "allocation-ledger-1",
+            "payment_id": "payment-ledger-1",
+            "bill_id": BILL_ID,
+            "amount": "500.00",
+            "reversed_amount": "200.00",
+            "reversible_amount": "300.00",
+            "created_at": "2026-11-30T01:00:00+00:00",
+        }],
+        "reversals": [{
+            "id": "reversal-ledger-1",
+            "payment_id": "payment-ledger-1",
+            "reversal_no": "REV-LEDGER-001",
+            "total_amount": "200.00",
+            "payment_method": "TRANSFER",
+            "currency_code": "TWD",
+            "reversed_at": "2026-11-30T02:00:00+00:00",
+            "reason": "供應商退回部分款項",
+        }],
+        "reversed_amount": "200.00",
+        "reversible_amount": "300.00",
+        "status": "PARTIALLY_REVERSED",
+    }
+    calls = []
+
+    def handle_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        calls.append((request.method, path))
+        if path == "/auth/google/workspace" and request.method == "GET":
+            json_response(route, workspace_with(*grants))
+        elif path == f"/companies/{COMPANY_ID}/suppliers" and request.method == "GET":
+            json_response(route, [{
+                "id": SUPPLIER_ID, "company_id": COMPANY_ID,
+                "code": "SUP-01", "name": "測試供應商", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and request.method == "GET":
+            json_response(route, [bill])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/payments" and request.method == "GET":
+            json_response(route, [payment])
+        else:
+            raise AssertionError(f"Unexpected API request: {request.method} {path}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_api)
+        page.route("**/companies/**", handle_api)
+        page.goto(
+            f"{static_server}/employee_payables.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        page.get_by_role("button", name="往來明細").wait_for()
+        page.get_by_role("button", name="往來明細").click()
+        page.locator("#ledgerSupplier").select_option(SUPPLIER_ID)
+        page.locator("#ledgerList").get_by_text("INV-LEDGER-001").wait_for()
+        page.locator("#ledgerList").get_by_text("PAY-LEDGER-001").wait_for()
+        page.locator("#ledgerList").get_by_text("REV-LEDGER-001").wait_for()
+        assert page.locator(".ledger-entry").count() == 3
+        summary = page.locator("#ledgerSummary").inner_text()
+        assert "1,500" in summary, summary
+        assert "300" in summary, summary
+        assert "1,200" in summary, summary
+
+        page.locator("#ledgerKind").select_option("BILL")
+        assert page.locator(".ledger-entry").count() == 1
+        assert "INV-LEDGER-001" in page.locator("#ledgerList").inner_text()
+        assert "PAY-LEDGER-001" not in page.locator("#ledgerList").inner_text()
+        assert all(method == "GET" for method, _path in calls)
+        assert not page_errors, page_errors
+        browser.close()
