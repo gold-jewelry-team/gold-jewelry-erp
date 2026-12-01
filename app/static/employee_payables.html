@@ -28,7 +28,7 @@
     .metric{background:#faf8f2;border:1px solid #eee7d8;border-radius:12px;padding:10px;min-width:0}
     .metric small{display:block;color:#72786f;font-size:11px}
     .metric strong{display:block;font-size:17px;margin-top:4px;overflow-wrap:anywhere}
-    .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+    .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
     button,select{min-height:44px;border:1px solid #dddccf;border-radius:11px;padding:9px 11px;background:#f8f7f1;color:#344538;font:inherit;font-size:14px}
     button{font-weight:750;cursor:pointer}
     button.primary{background:#314b39;color:#fff;border-color:#314b39}
@@ -82,6 +82,16 @@
     td.num{text-align:right;font-variant-numeric:tabular-nums}
     .empty{padding:20px 8px;text-align:center;color:#6b756e;font-size:13px;line-height:1.7}
     .subtle{font-size:12px;color:#69766b;line-height:1.6}
+    .reconcile-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+    .reconcile-metric{background:#faf8f2;border:1px solid #eee7d8;border-radius:12px;padding:10px;min-width:0}
+    .reconcile-metric small{display:block;color:#72786f;font-size:11px}
+    .reconcile-metric strong{display:block;font-size:19px;margin-top:4px}
+    .reconcile-mapping{background:#fbfaf5;border:1px solid #eee7d8;border-radius:12px;padding:12px;margin-top:10px}
+    .reconcile-results table{min-width:780px}
+    .reconcile-results td{white-space:normal;vertical-align:top;min-width:105px}
+    .reconcile-results td:first-child{white-space:nowrap}
+    .match-detail{color:#6c776d;font-size:11px;line-height:1.55;margin-top:3px}
+    @media(max-width:520px){.reconcile-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.reconcile-results table{min-width:720px}}
     .hidden,[hidden]{display:none!important}
     @media(min-width:680px){main{padding-top:18px}.panel{padding:16px}.list.cards{grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}.form-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(max-width:420px){main{padding:10px}.panel{padding:12px}.summary{grid-template-columns:1fr}.metric{display:flex;align-items:center;justify-content:space-between;gap:10px}.metric strong{font-size:16px;margin:0}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.tabs button{padding:8px 5px;font-size:12px}.filters{grid-template-columns:1fr}.allocation-row{grid-template-columns:auto minmax(0,1fr) 112px}}
@@ -112,6 +122,7 @@
           <button type="button" id="billsTab" aria-pressed="true">帳單與應付</button>
           <button type="button" id="paymentsTab" aria-pressed="false" hidden>付款紀錄</button>
           <button type="button" id="agingTab" aria-pressed="false">帳齡分析</button>
+          <button type="button" id="reconcileTab" aria-pressed="false" hidden>帳單對帳</button>
         </div>
       </section>
       <section id="billsPane" class="panel">
@@ -188,6 +199,52 @@
         <div class="subtle" id="agingAsOf">正在載入帳齡資料…</div>
         <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>供應商</th><th>幣別</th><th>未付張數</th><th>逾期張數</th><th>未付總額</th><th>未到期</th><th>逾期 1–30 天</th><th>逾期 31–60 天</th><th>逾期 61–90 天</th><th>逾期 91 天以上</th></tr></thead><tbody id="agingRows"><tr><td colspan="10">正在載入…</td></tr></tbody></table></div>
       </section>
+      <section id="reconcilePane" class="panel" hidden>
+        <div class="panel-title"><h2>供應商帳單對帳</h2><span class="muted">本機 CSV 比對工具</span></div>
+        <div class="notice warning">
+          選擇供應商並匯入該供應商的帳單明細 CSV，再比對系統帳單號碼、日期、幣別與總額。
+          檔案只在目前瀏覽器中解析，不會上傳伺服器，也不會自動新增、修改、付款或沖銷任何帳務。
+          「系統有、檔案未出現」只代表這份檔案沒有列出該帳單，請先確認檔案期間與範圍。
+        </div>
+        <div class="form-grid three" style="margin-top:10px">
+          <div class="field"><label for="statementSupplier">對帳供應商</label><select id="statementSupplier"><option value="">請選擇供應商</option></select></div>
+          <div class="field"><label for="statementFile">供應商帳單 CSV</label><input id="statementFile" type="file" accept=".csv,text/csv,.txt"></div>
+          <div class="field"><label for="statementEncoding">檔案編碼</label><select id="statementEncoding"><option value="utf-8">UTF-8（含 Excel UTF-8）</option><option value="big5">Big5／繁體中文 Excel</option></select></div>
+          <div class="field"><label for="statementDefaultCurrency">未提供幣別欄時使用</label><select id="statementDefaultCurrency"><option value="TWD">TWD 新臺幣</option><option value="USD">USD 美元</option><option value="JPY">JPY 日圓</option><option value="EUR">EUR 歐元</option></select></div>
+        </div>
+        <section id="statementMapping" class="reconcile-mapping" hidden>
+          <strong>欄位對應</strong>
+          <div class="muted" id="statementFileInfo" style="margin:4px 0 9px"></div>
+          <div class="form-grid">
+            <div class="field"><label for="statementInvoiceColumn">帳單／發票號碼（必要）</label><select id="statementInvoiceColumn"></select></div>
+            <div class="field"><label for="statementDateColumn">帳單日期（選填）</label><select id="statementDateColumn"></select></div>
+            <div class="field"><label for="statementAmountColumn">帳單總額（必要）</label><select id="statementAmountColumn"></select></div>
+            <div class="field"><label for="statementCurrencyColumn">幣別欄（選填）</label><select id="statementCurrencyColumn"></select></div>
+          </div>
+          <div class="form-actions">
+            <button type="button" id="statementRunButton" class="primary">開始比對</button>
+            <button type="button" id="statementClearButton" class="secondary">清除檔案與結果</button>
+          </div>
+        </section>
+        <div id="statementStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">請先選擇供應商與 CSV 檔案。</div>
+        <div id="statementSummary" class="reconcile-summary" hidden>
+          <div class="reconcile-metric"><small>對帳檔列數</small><strong id="statementTotalRows">0</strong></div>
+          <div class="reconcile-metric"><small>完全一致</small><strong id="statementExactRows">0</strong></div>
+          <div class="reconcile-metric"><small>需人工核對</small><strong id="statementIssueRows">0</strong></div>
+          <div class="reconcile-metric"><small>系統有、檔案未列</small><strong id="statementMissingRows">0</strong></div>
+        </div>
+        <div class="panel-title" style="margin-top:12px">
+          <h2>對帳結果</h2>
+          <button type="button" id="statementExportButton" class="gold" hidden>匯出對帳結果 CSV</button>
+        </div>
+        <div id="statementCount" class="count">尚未開始比對</div>
+        <div class="table-wrap reconcile-results">
+          <table>
+            <thead><tr><th>判定</th><th>供應商單號</th><th>檔案日期／金額</th><th>系統日期／金額</th><th>說明</th></tr></thead>
+            <tbody id="statementResults"><tr><td colspan="5">匯入 CSV 並開始比對後，結果會顯示在這裡。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
     </section>
   </main>
   <script>
@@ -204,6 +261,11 @@
     let purchases=[];
     let bills=[];
     let payments=[];
+    let statementFileName="";
+    let statementHeaders=[];
+    let statementRawRows=[];
+    let statementResults=[];
+    let statementDelimiter=",";
     let canSuppliers=false;
     let canViewPayments=false;
     let canCreateBill=false;
@@ -347,6 +409,7 @@
       fillSelect($("paymentSite"),sites,"請選擇付款據點",row=>row.code+"　"+row.name);
       fillSelect($("billSupplier"),suppliers,"請選擇供應商",row=>row.code+"　"+row.name);
       fillSelect($("paymentSupplier"),suppliers,"請選擇供應商",row=>row.code+"　"+row.name);
+      fillSelect($("statementSupplier"),suppliers,"請選擇供應商",row=>row.code+"　"+row.name);
       if(sites.length===1){
         $("billSite").value=sites[0].id;
         $("paymentSite").value=sites[0].id;
@@ -917,6 +980,296 @@
         $("reversalFormNotice").className="notice "+(error.status?"error":"warning");
       }finally{$("saveReversalButton").disabled=false;}
     }
+    function normalizeStatementHeader(value){
+      return String(value||"").normalize("NFKC").toLocaleLowerCase().replace(/[\s_\-（）()]/g,"");
+    }
+    function detectStatementColumn(headers,aliases){
+      return headers.findIndex(header=>aliases.includes(normalizeStatementHeader(header)));
+    }
+    function countDelimiter(line,delimiter){
+      let quoted=false,count=0;
+      for(let i=0;i<line.length;i++){
+        const char=line[i];
+        if(char==='"'){
+          if(quoted&&line[i+1]==='"'){i++;continue;}
+          quoted=!quoted;
+        }else if(char===delimiter&&!quoted)count++;
+      }
+      return count;
+    }
+    function parseStatementCsv(text){
+      const source=String(text||"").replace(/^\uFEFF/,"");
+      const firstLine=source.split(/\r\n|\n|\r/).find(line=>line.trim())||"";
+      const candidates=[",","\t",";"];
+      statementDelimiter=candidates.sort((a,b)=>countDelimiter(firstLine,b)-countDelimiter(firstLine,a))[0];
+      const rows=[];
+      let row=[],field="",quoted=false;
+      for(let i=0;i<source.length;i++){
+        const char=source[i];
+        if(char==='"'){
+          if(quoted&&source[i+1]==='"'){field+='"';i++;}
+          else quoted=!quoted;
+        }else if(char===statementDelimiter&&!quoted){
+          row.push(field);field="";
+        }else if((char==="\n"||char==="\r")&&!quoted){
+          row.push(field);field="";
+          if(row.some(value=>String(value).trim()!==""))rows.push(row);
+          row=[];
+          if(char==="\r"&&source[i+1]==="\n")i++;
+        }else field+=char;
+      }
+      if(quoted)throw new Error("CSV 有未結束的雙引號，請從供應商重新匯出檔案。");
+      row.push(field);
+      if(row.some(value=>String(value).trim()!==""))rows.push(row);
+      if(rows.length<2)throw new Error("CSV 至少需要一列表頭與一筆帳單資料。");
+      const width=Math.max(...rows.map(item=>item.length));
+      return {
+        headers:Array.from({length:width},(_,index)=>String(rows[0][index]??"").trim()||("未命名欄位 "+(index+1))),
+        rows:rows.slice(1).map(item=>Array.from({length:width},(_,index)=>String(item[index]??"").trim()))
+      };
+    }
+    function fillStatementColumn(select,headers,selectedIndex,optional){
+      select.replaceChildren();
+      select.add(new Option(optional?"不使用此欄位":"請選擇欄位",""));
+      headers.forEach((header,index)=>select.add(new Option(header+"（第 "+(index+1)+" 欄）",String(index))));
+      if(selectedIndex>=0)select.value=String(selectedIndex);
+    }
+    function setStatementStatus(message,kind){
+      const box=$("statementStatus");
+      box.className="notice"+(kind?" "+kind:"");
+      box.textContent=message;
+    }
+    function normalizeStatementCurrency(value,fallback){
+      const text=String(value||"").normalize("NFKC").trim().toLocaleUpperCase();
+      if(!text)return fallback;
+      if(["TWD","NTD","NT$","新臺幣","新台幣","台幣"].includes(text))return "TWD";
+      if(["USD","US$","美元","美金"].includes(text))return "USD";
+      if(["JPY","JP¥","日圓","日元"].includes(text))return "JPY";
+      if(["EUR","€","歐元"].includes(text))return "EUR";
+      return null;
+    }
+    function parseStatementCents(value){
+      let text=String(value??"").normalize("NFKC").trim();
+      if(!text)return null;
+      let negative=false;
+      if(/^\(.*\)$/.test(text)){negative=true;text=text.slice(1,-1);}
+      text=text.replace(/[,\sNT$¥￥€£]/gi,"");
+      if(!/^\+?-?\d+(?:\.\d{1,2})?$/.test(text))return null;
+      const number=Number(text);
+      if(!Number.isFinite(number))return null;
+      const cents=Math.round((Math.abs(number)+Number.EPSILON)*100);
+      return (negative||number<0)?-cents:cents;
+    }
+    function parseStatementDate(value){
+      let text=String(value||"").normalize("NFKC").trim();
+      if(!text)return null;
+      text=text.replace(/[.年]/g,"/").replace(/月/g,"/").replace(/日/g,"").replace(/-/g,"/");
+      const compact=text.match(/^(\d{4})(\d{2})(\d{2})$/);
+      if(compact)text=compact[1]+"/"+compact[2]+"/"+compact[3];
+      const match=text.match(/^(\d{2,4})\/(\d{1,2})\/(\d{1,2})$/);
+      if(!match)return null;
+      let year=Number(match[1]);
+      if(year<1000)year+=1911;
+      const month=Number(match[2]),day=Number(match[3]);
+      const date=new Date(Date.UTC(year,month-1,day));
+      if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)return null;
+      return [String(year).padStart(4,"0"),String(month).padStart(2,"0"),String(day).padStart(2,"0")].join("-");
+    }
+    function statementBillKey(value){
+      return String(value||"").normalize("NFKC").trim().replace(/\s+/g,"").toLocaleUpperCase();
+    }
+    function billStatusLabelForReconcile(value){
+      return ({OPEN:"未付款",PARTIALLY_PAID:"部分付款",PAID:"已付清",VOID:"已作廢"})[value]||value||"狀態未設定";
+    }
+    function prepareStatementMapping(fileName,parsed){
+      statementFileName=fileName;
+      statementHeaders=parsed.headers;
+      statementRawRows=parsed.rows;
+      const invoiceAliases=["帳單號碼","供應商帳單號碼","發票號碼","單據號碼","invoice","invoiceno","invoicenumber","billno","billnumber","documentno","documentnumber"];
+      const dateAliases=["帳單日期","發票日期","單據日期","日期","invoicedate","billdate","documentdate","date"];
+      const amountAliases=["帳單總額","發票金額","總金額","總額","金額","amount","total","totalamount","invoiceamount","billamount"];
+      const currencyAliases=["幣別","貨幣","currency","currencycode"];
+      fillStatementColumn($("statementInvoiceColumn"),statementHeaders,detectStatementColumn(statementHeaders,invoiceAliases),false);
+      fillStatementColumn($("statementDateColumn"),statementHeaders,detectStatementColumn(statementHeaders,dateAliases),true);
+      fillStatementColumn($("statementAmountColumn"),statementHeaders,detectStatementColumn(statementHeaders,amountAliases),false);
+      fillStatementColumn($("statementCurrencyColumn"),statementHeaders,detectStatementColumn(statementHeaders,currencyAliases),true);
+      $("statementFileInfo").textContent="檔案："+fileName+"；辨識到 "+statementHeaders.length+" 個欄位、"+statementRawRows.length+" 筆資料列；分隔符號："+(statementDelimiter==="\t"?"定位字元":statementDelimiter);
+      $("statementMapping").hidden=false;
+      $("statementSummary").hidden=true;
+      $("statementExportButton").hidden=true;
+      $("statementCount").textContent="已讀取檔案，請確認欄位對應後開始比對。";
+      $("statementResults").replaceChildren();
+      const row=node("tr","");
+      const cell=node("td","","請確認帳單號碼與總額欄位，再按「開始比對」。");
+      cell.colSpan=5;row.append(cell);$("statementResults").append(row);
+      setStatementStatus("CSV 已在瀏覽器本機讀取。請確認欄位；若中文亂碼，可切換 Big5 編碼後重新選取檔案。","success");
+    }
+    async function loadStatementFile(){
+      const file=$("statementFile").files?.[0];
+      if(!file){$("statementMapping").hidden=true;setStatementStatus("請選擇供應商 CSV 檔案。","warning");return;}
+      if(file.size>10*1024*1024){$("statementMapping").hidden=true;setStatementStatus("檔案超過 10 MB，請先從供應商匯出較小的帳單明細檔。","error");return;}
+      if(!file.name.toLocaleLowerCase().endsWith(".csv")&&!file.name.toLocaleLowerCase().endsWith(".txt")){
+        $("statementMapping").hidden=true;setStatementStatus("目前只支援 CSV／文字分隔檔。","error");return;
+      }
+      try{
+        const bytes=await file.arrayBuffer();
+        const decoder=new TextDecoder($("statementEncoding").value,{fatal:false});
+        const parsed=parseStatementCsv(decoder.decode(bytes));
+        prepareStatementMapping(file.name,parsed);
+      }catch(error){
+        $("statementMapping").hidden=true;
+        setStatementStatus(error.message||"無法讀取 CSV。","error");
+      }
+    }
+    function statementStatusClass(status){
+      if(status==="一致")return "badge";
+      if(status==="系統帳單已作廢"||status==="系統找不到帳單")return "badge void";
+      if(status==="系統有、檔案未出現")return "badge partial";
+      return "badge partial";
+    }
+    function csvSafeCell(value){
+      let text=String(value??"");
+      if(/^[\s]*[=+\-@]/.test(text))text="'"+text;
+      return '"'+text.replace(/"/g,'""')+'"';
+    }
+    function exportStatementResults(){
+      if(!statementResults.length)return;
+      const headings=["判定","供應商帳單號碼","檔案日期","檔案金額","檔案幣別","系統帳單號碼","系統日期","系統總額","系統幣別","系統狀態","說明"];
+      const lines=[headings.map(csvSafeCell).join(",")];
+      statementResults.forEach(row=>lines.push([
+        row.status,row.invoiceNo,row.fileDate||"",row.fileAmount===null?"":(row.fileAmount/100).toFixed(2),row.fileCurrency||"",
+        row.bill?.bill_no||"",row.bill?.bill_date||"",row.bill?.total_amount||"",row.bill?.currency_code||"",
+        row.bill?billStatusLabelForReconcile(row.bill.status):"",row.detail||""
+      ].map(csvSafeCell).join(",")));
+      const blob=new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=url;
+      link.download="供應商帳單對帳結果-"+localDateValue()+".csv";
+      document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+    }
+    function runStatementReconciliation(){
+      const supplierId=$("statementSupplier").value;
+      if(!supplierId)throw new Error("請先選擇對帳供應商。");
+      const invoiceIndex=$("statementInvoiceColumn").value;
+      const amountIndex=$("statementAmountColumn").value;
+      if(invoiceIndex===""||amountIndex==="")throw new Error("帳單號碼與總額欄位為必要欄位，請完成欄位對應。");
+      const dateIndex=$("statementDateColumn").value;
+      const currencyIndex=$("statementCurrencyColumn").value;
+      const supplierBills=bills.filter(bill=>bill.supplier_id===supplierId);
+      const byNumber=new Map();
+      supplierBills.forEach(bill=>{
+        const key=statementBillKey(bill.bill_no);
+        if(!byNumber.has(key))byNumber.set(key,[]);
+        byNumber.get(key).push(bill);
+      });
+      const parsedRows=statementRawRows.map((values,index)=>{
+        const invoiceNo=String(values[Number(invoiceIndex)]||"").trim();
+        const key=statementBillKey(invoiceNo);
+        const amountCents=parseStatementCents(values[Number(amountIndex)]);
+        const date=dateIndex===""?null:parseStatementDate(values[Number(dateIndex)]);
+        const currency=normalizeStatementCurrency(currencyIndex===""?"":values[Number(currencyIndex)],$("statementDefaultCurrency").value);
+        return {index:index+1,invoiceNo,key,amountCents,date,currency,rawDate:dateIndex===""?"":String(values[Number(dateIndex)]||"").trim()};
+      }).filter(row=>row.invoiceNo||row.amountCents!==null);
+      const frequencies=new Map();
+      parsedRows.forEach(row=>{if(row.key)frequencies.set(row.key,(frequencies.get(row.key)||0)+1);});
+      const usedBillIds=new Set();
+      const output=[];
+      parsedRows.forEach(row=>{
+        let status="",detailText="",bill=null;
+        if(!row.invoiceNo||row.amountCents===null){
+          status="資料缺少單號／金額";
+          detailText="第 "+row.index+" 列缺少帳單號碼或有效金額，未進行配對。";
+        }else if(row.currency===null){
+          status="幣別無法辨識";
+          detailText="請檢查幣別欄值；可改用固定幣別欄或修正原始 CSV。";
+        }else if((frequencies.get(row.key)||0)>1){
+          status="對帳檔單號重複";
+          detailText="這個單號在上傳檔案中出現 "+frequencies.get(row.key)+" 次，避免重複核銷，未自動配對。";
+        }else{
+          const matches=byNumber.get(row.key)||[];
+          if(matches.length===0){
+            status="系統找不到帳單";
+            detailText="檔案有此單號，但目前公司帳單清單中找不到相同供應商與單號。";
+          }else if(matches.length>1){
+            status="系統單號重複";
+            detailText="系統內有多張相同供應商單號，需人工確認正確帳單。";
+          }else{
+            bill=matches[0];usedBillIds.add(bill.id);
+            if(bill.status==="VOID"){
+              status="系統帳單已作廢";
+              detailText="系統帳單狀態為已作廢，不能視為一致。";
+            }else{
+              const issues=[];
+              if(row.currency!==String(bill.currency_code||"TWD").toUpperCase())issues.push("幣別不同");
+              const systemCents=Math.round((Number(bill.total_amount||0)+Number.EPSILON)*100);
+              if(row.amountCents!==systemCents)issues.push("總額不同");
+              if(dateIndex!==""&&row.date&&bill.bill_date&&row.date!==String(bill.bill_date).slice(0,10))issues.push("日期不同");
+              if(dateIndex!==""&&row.rawDate&&!row.date)issues.push("檔案日期格式無法辨識");
+              if(issues.length){
+                status=issues.length===1?(issues[0]==="總額不同"?"金額不一致":issues[0]==="幣別不同"?"幣別不一致":"日期不一致"):"多項資料不一致";
+                detailText=issues.join("、")+"；請核對供應商原始單據。";
+              }else{
+                status="一致";
+                detailText="單號、總額"+(dateIndex!==""?"、日期":"")+"與幣別相符。";
+              }
+            }
+          }
+        }
+        output.push({status,invoiceNo:row.invoiceNo,fileDate:row.date||row.rawDate||"",fileAmount:row.amountCents,fileCurrency:row.currency,bill,detail:detailText});
+      });
+      supplierBills.filter(bill=>bill.status!=="VOID"&&!usedBillIds.has(bill.id)).forEach(bill=>{
+        output.push({
+          status:"系統有、檔案未出現",invoiceNo:bill.bill_no,fileDate:"",fileAmount:null,fileCurrency:"",
+          bill,detail:"系統帳單為「"+billStatusLabelForReconcile(bill.status)+"」；請確認供應商檔案的查詢期間是否涵蓋此單。"
+        });
+      });
+      statementResults=output;
+      renderStatementResults();
+    }
+    function renderStatementResults(){
+      const body=$("statementResults");body.replaceChildren();
+      let exact=0,missing=0,issues=0,fileRows=0;
+      statementResults.forEach(item=>{
+        if(item.status==="一致")exact++;
+        else if(item.status==="系統有、檔案未出現")missing++;
+        else issues++;
+        if(item.status!=="系統有、檔案未出現")fileRows++;
+        const row=node("tr","");
+        const statusCell=node("td","");
+        statusCell.append(node("span",statementStatusClass(item.status),item.status));
+        const invoiceCell=node("td","");
+        invoiceCell.append(node("strong","",item.invoiceNo||"（無單號）"));
+        const fileCell=node("td","");
+        fileCell.append(node("div","",item.fileDate||"—"));
+        fileCell.append(node("div","match-detail",item.fileAmount===null?"—":money(item.fileAmount/100,item.fileCurrency||"TWD")));
+        const systemCell=node("td","");
+        systemCell.append(node("div","",item.bill?.bill_date||"—"));
+        systemCell.append(node("div","match-detail",item.bill?money(item.bill.total_amount,item.bill.currency_code):"—"));
+        const detailCell=node("td","",item.detail||"");
+        row.append(statusCell,invoiceCell,fileCell,systemCell,detailCell);
+        body.append(row);
+      });
+      $("statementSummary").hidden=false;
+      $("statementTotalRows").textContent=String(fileRows);
+      $("statementExactRows").textContent=String(exact);
+      $("statementIssueRows").textContent=String(issues);
+      $("statementMissingRows").textContent=String(missing);
+      $("statementCount").textContent="結果共 "+statementResults.length+" 列；系統帳單清單最多載入 500 張，超出範圍的資料不會出現在本次比對。";
+      $("statementExportButton").hidden=statementResults.length===0;
+      setStatementStatus("比對完成。這是唯讀核對結果；所有差異仍須人工確認，沒有任何帳務資料被修改。","success");
+    }
+    function clearStatementImport(){
+      $("statementFile").value="";
+      $("statementMapping").hidden=true;
+      $("statementSummary").hidden=true;
+      $("statementExportButton").hidden=true;
+      statementFileName="";statementHeaders=[];statementRawRows=[];statementResults=[];
+      $("statementCount").textContent="尚未開始比對";
+      const row=node("tr","");const cell=node("td","","匯入 CSV 並開始比對後，結果會顯示在這裡。");cell.colSpan=5;row.append(cell);
+      $("statementResults").replaceChildren(row);
+      setStatementStatus("請選擇供應商 CSV 檔案。");
+    }
     async function loadAging(){
       $("agingRows").replaceChildren();
       try{
@@ -1006,6 +1359,7 @@
         $("workspace").hidden=false;
         $("openBillEditor").hidden=!canCreateBill;
         $("paymentsTab").hidden=!canViewPayments;
+        $("reconcileTab").hidden=!canSuppliers;
         if(canCreatePayment){
           $("paymentEditor").hidden=true;
           const openPayment=node("button","gold","＋ 登記付款");
@@ -1039,9 +1393,11 @@
       $("billsPane").hidden=pane!=="bills";
       $("paymentsPane").hidden=pane!=="payments";
       $("agingPane").hidden=pane!=="aging";
+      $("reconcilePane").hidden=pane!=="reconcile";
       $("billsTab").setAttribute("aria-pressed",String(pane==="bills"));
       $("paymentsTab").setAttribute("aria-pressed",String(pane==="payments"));
       $("agingTab").setAttribute("aria-pressed",String(pane==="aging"));
+      $("reconcileTab").setAttribute("aria-pressed",String(pane==="reconcile"));
       if(pane==="payments")loadPayments();
       if(pane==="aging")loadAging();
     }
@@ -1096,6 +1452,16 @@
     $("billsTab").addEventListener("click",()=>setPane("bills"));
     $("paymentsTab").addEventListener("click",()=>setPane("payments"));
     $("agingTab").addEventListener("click",()=>setPane("aging"));
+
+    $("reconcileTab").addEventListener("click",()=>setPane("reconcile"));
+    $("statementFile").addEventListener("change",loadStatementFile);
+    $("statementEncoding").addEventListener("change",()=>{if($("statementFile").files?.[0])loadStatementFile();});
+    $("statementClearButton").addEventListener("click",clearStatementImport);
+    $("statementRunButton").addEventListener("click",()=>{
+      try{runStatementReconciliation();}
+      catch(error){setStatementStatus(error.message||"對帳失敗，請檢查欄位對應。","error");}
+    });
+    $("statementExportButton").addEventListener("click",exportStatementResults);
     loadWorkspace();
   </script>
 </body>
