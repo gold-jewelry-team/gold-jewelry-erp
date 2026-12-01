@@ -118,10 +118,10 @@ test("a business day with no saved prices clearly reports both missing price typ
 
 test("gold price summary emphasizes the amounts and reduces secondary label and trend sizing", () => {
   assert.match(html, /#goldPriceSummary \.gold-summary-price\{\s*display:grid;grid-template-columns:minmax\(0,1fr\);align-content:center;gap:3px;\s*min-height:94px;padding:9px 12px;\s*\}/);
-  assert.match(html, /#goldPriceSummary \.gold-summary-price>strong\{\s*display:block;min-width:0;font-size:clamp\(30px,3\.6vw,36px\);line-height:1\.1;\s*font-weight:800;letter-spacing:-\.035em;white-space:nowrap;overflow-wrap:normal;\s*\}/);
+  assert.match(html, /#goldPriceSummary \.gold-summary-price \.gold-price-main-line>strong\{\s*display:inline;min-width:0;flex:0 1 auto;\s*font-size:clamp\(30px,3\.6vw,36px\)/);
   assert.match(html, /#goldPriceSummary \.gold-summary-price>span\{\s*font-size:10px;font-weight:700/);
   assert.match(html, /#goldPriceSummary \.gold-summary-price \.gold-price-trend\{\s*margin-left:0;padding:2px 5px;font-size:9px/);
-  assert.match(html, /@media\(max-width:520px\)\{\s*#goldPriceSummary \.gold-summary-price\{min-height:88px;padding:9px 11px;gap:3px\}\s*#goldPriceSummary \.gold-summary-price>strong\{font-size:clamp\(29px,8vw,32px\)\}/);
+  assert.match(html, /@media\(max-width:520px\)\{\s*#goldPriceSummary \.gold-summary-price\{min-height:88px;padding:9px 11px;gap:3px\}\s*#goldPriceSummary \.gold-summary-price \.gold-price-main-line>strong\{font-size:clamp\(27px,7\.5vw,32px\)\}/);
 });
 
 test("home gold price labels use distinct high-contrast buy and sell colors", () => {
@@ -135,16 +135,18 @@ test("home gold price labels use distinct high-contrast buy and sell colors", ()
 
 test("sales gold quote has a secondary price hierarchy and a narrow-phone fallback", () => {
   assert.match(html, /#saleGoldPriceValues\{\s*display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:8px;min-width:0;\s*\}/);
-  assert.match(html, /#saleGoldPriceValues \.gold-summary-price>strong\{\s*display:block;min-width:0;font-size:clamp\(22px,2\.4vw,26px\);line-height:1\.12;\s*font-weight:800;letter-spacing:-\.025em;white-space:nowrap;overflow-wrap:normal;/);
-  assert.match(html, /@media\(max-width:520px\)\{\s*#saleGoldPriceValues \.gold-summary-price\{min-height:68px;padding:8px\}\s*#saleGoldPriceValues \.gold-summary-price>strong\{font-size:clamp\(20px,6vw,23px\)\}/);
+  assert.match(html, /#saleGoldPriceValues \.gold-summary-price \.gold-price-main-line>strong\{\s*display:inline;min-width:0;flex:0 1 auto;font-size:clamp\(22px,2\.4vw,26px\)/);
+  assert.match(html, /@media\(max-width:520px\)\{\s*#saleGoldPriceValues \.gold-summary-price\{min-height:68px;padding:8px\}\s*#saleGoldPriceValues \.gold-summary-price \.gold-price-main-line>strong\{font-size:clamp\(20px,6vw,23px\)\}/);
   assert.match(html, /@media\(max-width:360px\)\{\s*#saleGoldPriceValues\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(html, /id="saleGoldPriceValues" class="sale-gold-quote-values"/);
 });
 
-test("gold summary keeps the currency unit phrase together while allowing the trend hint to wrap", () => {
-  assert.ok(html.includes(`<span class="gold-price-unit">／每'+unitName+'</span>`));
-  assert.match(html, /#goldPriceSummary \.gold-price-unit\{white-space:nowrap;display:inline-block;flex:0 0 100%\}/, "unit phrase must occupy its own full-width row below the amount");
-  assert.ok(html.includes(`class="gold-price-unit">／每'+unitName+'</span>'+trendHtml`));
+test("gold price amount and unit stay on the same line while the daily trend is below", () => {
+  assert.ok(html.includes(`<div class="gold-price-main-line"><strong>NT$ '+escapeHtml(formatGoldMoney(converted))+'</strong><span class="gold-price-unit">／每'+unitName+'</span></div><small>'+trendHtml+'</small>`));
+  assert.match(html, /#goldPriceSummary \.gold-summary-price \.gold-price-main-line\{\s*display:flex;align-items:baseline;flex-wrap:nowrap;gap:5px;/);
+  assert.match(html, /#goldPriceSummary \.gold-summary-price \.gold-price-main-line \.gold-price-unit\{\s*display:inline-flex;align-items:baseline;flex:0 0 auto;\s*white-space:nowrap/);
+  assert.doesNotMatch(html, /#goldPriceSummary \.gold-summary-price \.gold-price-unit\{white-space:nowrap;display:inline-block;flex:0 0 100%\}/);
+  assert.ok(html.includes(`<small>'+trendHtml+'</small></div>'`));
 });
 
 test("gold summary renders daily movement hints only beside the home buy and sell prices", () => {
@@ -296,5 +298,12 @@ test("home gold price cards use a soft Q-style jade and champagne visual treatme
   assert.ok(html.includes('background:linear-gradient(145deg,#fffdf7 0%,#f7edd9 100%)'));
   assert.ok(html.includes('content:"🪙";position:absolute'));
   assert.ok(html.includes('border-radius:999px;padding:5px 11px;min-height:27px'));
-  assert.ok(html.includes('flex:0 0 100%'));
+  assert.ok(html.includes('display:inline-flex;align-items:baseline;flex:0 0 auto;'));
 });
+
+test("home and sales price renderers place the unit beside the numeric amount, not below it", () => {
+  assert.match(html, /<div class="gold-price-main-line"><strong>NT\$ '\+escapeHtml\(formatGoldMoney\(converted\)\)<\/strong><span class="gold-price-unit">／每'\+unitName\+.*?<\/span><\/div><small>'\+trendHtml/);
+  assert.match(html, /#saleGoldPriceValues \.gold-summary-price \.gold-price-main-line>strong/);
+  assert.match(html, /#saleGoldPriceValues \.gold-summary-price \.gold-price-main-line \.gold-price-unit/);
+});
+
