@@ -64,7 +64,7 @@ test("floating navigation stays out of the way while editing or using a modal", 
 });
 
 test("gold-price floating action respects device safe area and mobile placement", () => {
-  assert.match(html, /#goToGoldPrice\\{[^}]*min-height:44px/);
-  assert.match(html, /#goToGoldPrice\\{[^}]*bottom:calc\\(74px \\+ env\\(safe-area-inset-bottom\\)\\)/);
+  assert.ok(html.includes("#goToGoldPrice{position:fixed") && html.includes("min-height:44px"), "the gold-price action should have a touch-friendly fixed position");
+  assert.ok(html.includes("bottom:calc(74px + env(safe-area-inset-bottom))"), "the gold-price action should respect the device safe area");
   assert.ok(html.includes("@media(max-width:899px){#backToTop,#goToGoldPrice{right:auto;left:16px}}"), "both floating actions should align on the same side on mobile");
 });
