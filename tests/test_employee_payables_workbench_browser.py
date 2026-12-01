@@ -960,6 +960,13 @@ def test_employee_payables_supplier_activity_ledger_loads_all_pages_and_filters_
         assert page.locator(".ledger-entry").count() == 100
         assert page.locator("#ledgerLoadMoreButton").is_visible()
 
+        # The navigation remains reachable after scrolling through a long ledger.
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        tab_bar = page.locator("#workspaceTabBar")
+        assert tab_bar.evaluate("(el) => getComputedStyle(el).position") == "sticky"
+        tab_top = tab_bar.evaluate("(el) => el.getBoundingClientRect().top")
+        assert 0 <= tab_top <= 4, tab_top
+
         page.locator("#ledgerLoadMoreButton").click()
         page.locator("#ledgerList").get_by_role("heading", name="帳單 INV-PAGE-101").wait_for()
         assert page.locator(".ledger-entry").count() == 101
