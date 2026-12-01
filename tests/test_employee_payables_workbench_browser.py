@@ -859,7 +859,7 @@ def test_employee_payables_supplier_activity_ledger_shows_bill_payment_and_rever
         page.get_by_role("button", name="往來明細").wait_for()
         page.get_by_role("button", name="往來明細").click()
         page.locator("#ledgerSupplier").select_option(SUPPLIER_ID)
-        page.locator("#ledgerList").get_by_text("INV-LEDGER-001").wait_for()
+        page.locator("#ledgerList").get_by_role("heading", name="帳單 INV-LEDGER-001").wait_for()
         page.locator("#ledgerList").get_by_text("PAY-LEDGER-001").wait_for()
         page.locator("#ledgerList").get_by_text("REV-LEDGER-001").wait_for()
         assert page.locator(".ledger-entry").count() == 3
