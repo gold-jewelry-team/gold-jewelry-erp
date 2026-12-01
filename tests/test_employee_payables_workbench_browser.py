@@ -588,7 +588,8 @@ def test_employee_payables_reconciles_supplier_statement_csv_in_browser_only(sta
         template_download = template_download_info.value
         assert template_download.suggested_filename == "供應商帳單對帳範本.csv"
         template_path = template_download.path()
-        assert Path(template_path).read_text(encoding="utf-8-sig") == "發票號碼,發票日期,總金額,幣別\r\n"
+        template_bytes = Path(template_path).read_bytes()
+        assert template_bytes == b"\\xef\\xbb\\xbf" + "發票號碼,發票日期,總金額,幣別".encode("utf-8") + b"\\r\\n"
         page.locator("#statementSupplier").select_option(SUPPLIER_ID)
         page.locator("#statementFile").set_input_files({
             "name": "supplier-statement.csv",
