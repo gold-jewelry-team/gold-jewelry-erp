@@ -20,8 +20,8 @@ test("mobile scroll targets use a compact offset when the header is not sticky",
   );
 });
 
-test("back-to-top remains reachable above the device safe area", () => {
+test("current-feature back-to-top remains reachable above the device safe area", () => {
   assert.match(html, /#backToTop\{[^}]*min-height:44px/);
   assert.match(html, /#backToTop\{[^}]*bottom:calc\(18px \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(html, /id="backToTop"[^>]*aria-label="回到頁面頂端"/);
+  assert.match(html, /id="backToTop"[^>]*aria-label="回到目前功能頂端"/);
 });
