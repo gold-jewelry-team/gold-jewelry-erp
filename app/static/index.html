@@ -5947,8 +5947,13 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   labelCaption.textContent=category==="inventory"?"庫存管理｜選擇要操作的工作區":"本分類快速功能（點選直接定位）";
   status.textContent=category==="settings"?"可搜尋設定名稱，點選項目後才展開內容":category==="inventory"?"選擇一個庫存工作區；切換時會保留已填寫的內容":"可展開或收合本分類功能區";
   shortcuts.classList.toggle("inventory-workspace-tabs",category==="inventory");
-  if(category==="inventory")shortcuts.setAttribute("role","group");
-  else shortcuts.removeAttribute("role");
+  if(category==="inventory"){
+   shortcuts.setAttribute("role","group");
+   shortcuts.setAttribute("aria-label","庫存管理工作區切換");
+  }else{
+   shortcuts.removeAttribute("role");
+   shortcuts.setAttribute("aria-label","本分類快速功能");
+  }
   const categoryPanels=panels.filter(p=>p.dataset.category===category);
   const expandAll=document.createElement("button");
   expandAll.type="button";
