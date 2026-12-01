@@ -58,7 +58,7 @@ test("a separate floating action always offers a direct jump to today's gold pri
 
 test("floating navigation stays out of the way while editing or using a modal", () => {
   assert.ok(topController.includes('document.activeElement?.matches?.("input,select,textarea,[contenteditable=\'true\']")'), "floating buttons should hide when an editable field has focus");
-  assert.ok(topController.includes('document.querySelector(\'dialog[open],[aria-modal="true"]\')'), "floating buttons should hide while a modal is open");
+  assert.ok(topController.includes('Array.from(document.querySelectorAll(\'dialog[open],[aria-modal="true"]\')).some(modal=>modal.getClientRects().length>0)'), "floating buttons should hide only while a modal is actually visible");
   assert.ok(topController.includes('document.addEventListener("focusin",updateTopButton)'), "focus changes should refresh floating button visibility");
   assert.ok(topController.includes('document.addEventListener("focusout",()=>window.requestAnimationFrame(updateTopButton))'), "buttons should reappear after editing focus leaves");
 });
@@ -67,4 +67,10 @@ test("gold-price floating action respects device safe area and mobile placement"
   assert.ok(html.includes("#goToGoldPrice{position:fixed") && html.includes("min-height:44px"), "the gold-price action should have a touch-friendly fixed position");
   assert.ok(html.includes("bottom:calc(74px + env(safe-area-inset-bottom))"), "the gold-price action should respect the device safe area");
   assert.ok(html.includes("@media(max-width:899px){#backToTop,#goToGoldPrice{right:auto;left:16px}}"), "both floating actions should align on the same side on mobile");
+});
+
+test("hidden modal placeholders do not suppress floating navigation", () => {
+  assert.ok(topController.includes("modal.getClientRects().length>0"), "only dialogs with a visible rendered box should count as open");
+  assert.ok(html.includes('id="labelLotModal" class="label-lot-modal hidden" role="dialog" aria-modal="true"'), "fixture: hidden label-lot modal retains aria-modal");
+  assert.ok(html.includes('id="scanModal" class="scan-modal hidden" role="dialog" aria-modal="true"'), "fixture: hidden scan modal retains aria-modal");
 });
