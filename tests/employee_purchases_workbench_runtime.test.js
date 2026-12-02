@@ -28,6 +28,32 @@ test("purchase draft stays separate from submit and receipt inventory posting",(
   assert.match(html,/採購單已送出，目前狀態/);
 });
 
+test("purchase drafts keep common header fields visible and fold infrequent settings",()=>{
+  const formStart=html.indexOf('<section class="panel-inset" id="purchaseFormPanel"');
+  const formEnd=html.indexOf('<div id="count"',formStart);
+  assert.notEqual(formStart,-1);
+  assert.notEqual(formEnd,-1);
+  const form=html.slice(formStart,formEnd);
+  const site=form.indexOf('id="purchaseSite"');
+  const supplier=form.indexOf('id="purchaseSupplier"');
+  const orderDate=form.indexOf('id="purchaseOrderDate"');
+  const advanced=form.indexOf('<details id="purchaseExtraDetails"');
+  assert.ok(site>=0&&supplier>site&&orderDate>supplier&&advanced>orderDate);
+  const details=form.slice(advanced,form.indexOf("</details>",advanced));
+  assert.match(details,/id="purchaseNo"/);
+  assert.match(details,/id="purchaseExpectedDate"/);
+  assert.match(details,/id="purchaseCurrency"/);
+  assert.match(details,/id="purchaseNote"/);
+  assert.match(html,/\$\("purchaseExtraDetails"\)\.open=Boolean\(purchase\)/);
+});
+
+test("purchase line notes are collapsed by default but remain in the saved payload",()=>{
+  assert.match(html,/noteDetails\.open=Boolean\(seed\.note\)/);
+  assert.match(html,/row\.append\(fields,noteDetails\)/);
+  assert.match(html,/const note=controls\[6\]\.value\.trim\(\)/);
+  assert.match(html,/note:note\|\|null/);
+});
+
 test("purchase creation recovers a lost response only when exact purchase payload matches",()=>{
   assert.match(html,/findPurchaseByNo\(payload\.purchase_no,payload\.site_id\)/);
   assert.match(html,/purchasePayloadMatches\(recovered,payload\)/);
