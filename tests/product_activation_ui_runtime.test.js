@@ -17,3 +17,32 @@ test("inactive products cannot be printed from the ordinary product list", () =>
   assert.match(html, /x\.is_active\?'<button class="secondary" type="button" data-print-product-label=/);
   assert.match(html, /停用商品不會刪除庫存或歷史交易/);
 });
+
+
+test("product search and barcode scanning use a compact responsive toolbar", () => {
+  const start = html.indexOf('<section class="panel products">');
+  const end = html.indexOf("</section>", start);
+  const panel = html.slice(start, end);
+  assert.ok(panel.includes('class="toolbar product-search-toolbar"'), "product search should use the dedicated toolbar layout");
+  assert.ok(panel.includes('id="searchButton" type="button">搜尋商品'), "the primary search action should remain");
+  assert.ok(panel.includes('id="scanProductButton" class="secondary" type="button">掃描條碼'), "barcode scanning should remain directly available");
+  assert.ok(panel.includes('class="muted product-inactive-filter"'), "inactive product filtering should be visually separated");
+  for (const id of ["search", "searchButton", "scanProductButton", "productIncludeInactive"]) {
+    assert.equal([...html.matchAll(new RegExp('id="' + id + '"', "g"))].length, 1, `expected exactly one #${id}`);
+  }
+});
+
+test("product cards distinguish editing, label printing, and activation actions", () => {
+  assert.ok(html.includes('#productList .product-item-actions [data-edit-product]{'), "editing should be the prominent primary action");
+  assert.ok(html.includes('#productList .product-item-actions [data-print-product-label]{'), "label printing should have a distinct secondary gold treatment");
+  assert.ok(html.includes('#productList .product-item-actions [data-toggle-product][data-active="false"]{'), "inactive-product reactivation should remain easy to reach");
+  assert.ok(html.includes('data-edit-product="'), "the existing edit action binding must be preserved");
+  assert.ok(html.includes('data-toggle-product="'), "the existing activation action binding must be preserved");
+  assert.ok(html.includes('data-print-product-label="'), "the existing label printing action binding must be preserved");
+});
+
+test("product action styling adapts to small phones without horizontal overflow", () => {
+  assert.ok(html.includes("@media(max-width:520px){\n #productList .product-search-toolbar{"), "phone layout should stack search above two touch-friendly actions");
+  assert.ok(html.includes("@media(max-width:380px){\n #productList .product-search-toolbar button{"), "very narrow phone styling should preserve readable buttons");
+  assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"), "product actions should use a compact two-column card layout");
+});
