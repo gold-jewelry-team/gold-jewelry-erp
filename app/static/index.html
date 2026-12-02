@@ -5931,6 +5931,8 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   });
  };
  window.addEventListener("scroll",scheduleCurrentShortcut,{passive:true});
+ // Desktop uses <main> as its own scroll container, so keep the active shortcut in sync there too.
+ main.addEventListener("scroll",scheduleCurrentShortcut,{passive:true});
  window.addEventListener("resize",scheduleCurrentShortcut);
  const status=document.createElement("span");
  status.className="category-shortcuts-status";

@@ -112,6 +112,8 @@ jobs:
         run: node --test tests/desktop_viewport_visibility_runtime.test.js
       - name: Run fixed desktop workbench runtime tests
         run: node --test tests/fixed_desktop_workbench_runtime.test.js
+      - name: Run desktop workspace scroll spy runtime tests
+        run: node --test tests/desktop_workspace_scroll_spy_runtime.test.js
       - name: Run quick navigation category shortcut runtime tests
         run: node --test tests/quick_nav_category_shortcuts_runtime.test.js
       - name: Run quick navigation empty search runtime tests
