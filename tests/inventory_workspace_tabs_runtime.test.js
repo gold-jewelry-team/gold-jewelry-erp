@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 
 const html = fs.readFileSync("app/static/index.html", "utf8");
 const start = html.indexOf("const selectWorkspacePanel=");
@@ -124,6 +125,42 @@ test("external barcode scanners submit exact product codes through the same inve
   assert.match(handler,/if\(hasSearchMatches\)return/);
   assert.match(handler,/error\.status===404/);
   assert.match(handler,/找不到符合的商品資料或庫存項目/);
+});
+
+test("inventory stock cards group multiple storage locations under one product",()=>{
+  assert.match(html,/function groupInventoryStockRows\(rows\)/);
+  assert.match(html,/const grouped=groupInventoryStockRows\(filtered\)/);
+  assert.match(html,/summary\.textContent="符合 "\+grouped\.length\+" 項商品 · "\+filtered\.length\+" 個儲存位置/);
+  assert.match(html,/group\.rows\.map|group\.rows\.forEach/);
+  assert.match(html,/stock-location-list/);
+  assert.match(html,/stock-location-row/);
+  assert.match(html,/stock-item-location-count/);
+  assert.match(html,/zeroClass=quantity===0\?\x27 is-zero\x27/);
+  assert.match(html,/maximumFractionDigits:3/);
+  assert.match(html,/\.stock-location-row\{/);
+});
+
+test("inventory stock grouping preserves quantity precision and shows zero-balance locations",()=>{
+  const start=html.indexOf("function groupInventoryStockRows(rows){");
+  const end=html.indexOf("function renderInventoryStock(){",start);
+  assert.ok(start>=0&&end>start,"the pure stock grouping helper must exist");
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(html.slice(start,end)+";globalThis.groupInventoryStockRows=groupInventoryStockRows;globalThis.formatStockQuantity=formatStockQuantity;",context);
+  const grouped=JSON.parse(JSON.stringify(context.groupInventoryStockRows([
+    {product_id:"p1",product_code:"G001",product_name:"小金戒",barcode:"111",location_name:"倉庫",location_code:"WH",quantity:"0.000"},
+    {product_id:"p1",product_code:"G001",product_name:"小金戒",barcode:"111",location_name:"展示櫃",location_code:"SH",quantity:"1.250"},
+    {product_id:"p2",product_code:"G002",product_name:"金項鍊",barcode:"222",location_name:"倉庫",location_code:"WH",quantity:"2.000"},
+    {product_id:"p1",product_code:"G001",product_name:"小金戒",barcode:"111",location_name:"維修區",location_code:"RP",quantity:"0.125"},
+  ])));
+  assert.equal(grouped.length,2);
+  assert.equal(grouped[0].product_id,"p1");
+  assert.equal(grouped[0].totalQuantity,1.375);
+  assert.equal(grouped[0].rows.length,3);
+  assert.deepEqual(grouped[0].rows.map(row=>row.location_code),["WH","SH","RP"]);
+  assert.equal(grouped[1].product_id,"p2");
+  assert.equal(grouped[1].totalQuantity,2);
+  assert.equal(context.formatStockQuantity(1.375),"1.375");
 });
 
 test("inventory stock lookup styling emphasizes search and primary query without hiding mobile controls", () => {
