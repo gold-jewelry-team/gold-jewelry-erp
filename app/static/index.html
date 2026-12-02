@@ -500,6 +500,21 @@ button.secondary{background:#edf2ed;color:#315b46;border-color:#dce6dc}
 .product-form-section .grid{margin:0}
 .product-form-actions{margin-top:4px}
 .product-form-actions button{min-height:44px}
+.product-sequence-settings{margin:0 0 12px;padding:10px 12px;border:1px solid #e5dcc4;border-radius:12px;background:#fbf8ef}
+.product-sequence-settings>summary{display:flex;align-items:center;gap:9px;min-height:38px;cursor:pointer;list-style:none;color:#5f4b25}
+.product-sequence-settings>summary::-webkit-details-marker{display:none}
+.product-sequence-settings>summary::before{content:"＋";display:grid;place-items:center;flex:0 0 24px;width:24px;height:24px;border-radius:8px;background:#efe4c8;color:#775b22;font-weight:900}
+.product-sequence-settings[open]>summary::before{content:"－"}
+.product-sequence-settings>summary span{font-size:13px;font-weight:850}
+.product-sequence-settings>summary small{margin-left:auto;color:#7c7566;font-size:11px;line-height:1.45;text-align:right}
+.product-sequence-settings[open]>.grid{margin-top:10px}
+.product-sequence-settings .status{margin-top:8px}
+@media(max-width:520px){
+ .product-sequence-settings{padding:9px 10px}
+ .product-sequence-settings>summary{align-items:flex-start;flex-wrap:wrap}
+ .product-sequence-settings>summary small{width:100%;margin:0 0 0 33px;text-align:left}
+}
+
 @media(max-width:760px){
  .product-form-section{padding:12px;border-radius:13px}
  .product-form-actions button{width:100%}
@@ -1895,9 +1910,13 @@ button.secondary:disabled{opacity:.42}
 </section>
 <section class="panel span2">
 <h2>新增單件商品</h2>
-<p class="sub">每筆資料代表一件獨立商品；商品編號可先手動輸入。此處設定的是預設銷售工錢；採購時另填進貨成本工錢，兩者分開記錄。</p><div class="grid"><div class="field wide"><label for="nextNumber">下一個流水號（可設定從 00001 或舊商品最後號碼之後開始）</label><input id="nextNumber" type="number" min="1" step="1" value="1"></div>
+<p class="sub">每筆資料代表一件獨立商品；商品編號可先手動輸入。此處設定的是預設銷售工錢；採購時另填進貨成本工錢，兩者分開記錄。</p><details class="product-sequence-settings">
+ <summary><span>商品編號進階設定</span><small>一般建檔不需調整；沿用目前公司的流水號設定</small></summary>
+ <div class="grid"><div class="field wide"><label for="nextNumber">下一個流水號（可設定從 00001 或舊商品最後號碼之後開始）</label><input id="nextNumber" type="number" min="1" step="1" value="1"></div>
 <div class="field"><label for="numberWidth">流水號位數（1～12 位）</label><input id="numberWidth" type="number" min="1" max="12" step="1" value="5"></div>
 <div class="field"><label>&nbsp;</label><button class="secondary" id="saveSequence" type="button">儲存編號設定</button></div></div><div id="sequenceStatus" class="status" role="status"></div>
+
+</details>
 <form id="productForm" class="product-editor-form">
 <div class="product-form-section">
  <div class="product-form-section-heading"><span>1</span><div><strong>商品識別</strong><small>商品編號、條碼及名稱，用來快速辨識每一件商品</small></div></div>
