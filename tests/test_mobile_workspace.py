@@ -551,3 +551,15 @@ def test_banking_workspace_exposes_pending_transfer_link_controls():
     assert "/bank-accounts/pending-transfers" in html
     assert "/transfer-links" in html
     assert "opening_balance_at" in html or "期初餘額日期" in html
+
+
+
+def test_mobile_workspace_local_tabs_stick_near_top_after_header_scrolls_away():
+    response = TestClient(app).get("/app")
+    assert response.status_code == 200
+    html = response.text
+    # The mobile header is not sticky, so nested tabs should not reserve its old height.
+    assert "header{position:static;top:auto}" in html
+    assert "@media(max-width:899px){\n .workspace-local-tabs{top:8px}\n}" in html
+    # Desktop has its own fixed workbench layering and keeps its existing offset.
+    assert ".workspace-local-tabs{position:sticky;top:72px}" in html
