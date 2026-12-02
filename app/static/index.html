@@ -1380,7 +1380,7 @@ button.secondary:disabled{opacity:.42}
 <h2>商品庫存查詢</h2>
 <p class="sub">依目前選取的據點查詢各商品在不同儲存位置的數量，可搜尋商品編號、條碼、名稱或櫃位。</p>
 <div class="grid inventory-search-grid">
-<div class="field wide inventory-search-field"><label for="inventorySearch">商品／條碼／櫃位搜尋</label><div class="toolbar inventory-search-toolbar"><input id="inventorySearch" type="search" maxlength="100" enterkeyhint="search" placeholder="掃描或輸入商品編號／條碼／名稱／櫃位"><button id="scanInventoryButton" class="secondary" type="button">相機掃描</button></div><p class="inventory-search-hint">可用條碼掃描器直接輸入，或輸入商品名稱、編號與櫃位後查詢。</p></div>
+<div class="field wide inventory-search-field"><label for="inventorySearch">商品／條碼／櫃位搜尋</label><div class="toolbar inventory-search-toolbar"><input id="inventorySearch" type="search" maxlength="100" enterkeyhint="search" placeholder="掃描或輸入商品編號／條碼／名稱／櫃位"><button id="scanInventoryButton" class="secondary" type="button">相機掃描</button></div><p class="inventory-search-hint">外接條碼槍掃描後按 Enter；也可手動輸入商品名稱、編號或櫃位。掃描查詢遇到零庫存商品時會自動顯示。</p></div>
 <div class="field inventory-location-filter"><label for="stockLocationFilter">儲存位置</label><select id="stockLocationFilter"><option value="">全部位置</option></select></div>
 <div class="field inventory-zero-filter"><label><input id="includeZeroStock" type="checkbox" style="width:auto;min-height:0;margin-right:6px">顯示零庫存項目</label></div>
 </div>
