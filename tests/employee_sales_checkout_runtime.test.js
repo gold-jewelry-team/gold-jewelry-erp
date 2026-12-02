@@ -16,6 +16,26 @@ test("employee checkout requires the full company-wide operational permission se
   assert.match(html, /membership\.status!=="ACTIVE"/);
 });
 
+test("sales selection keeps the work site visible and folds optional sale number and note",()=>{
+  const start=html.indexOf('<section id="selectionPane">');
+  const end=html.indexOf('<section id="draftPane"',start);
+  assert.notEqual(start,-1);
+  assert.notEqual(end,-1);
+  const selection=html.slice(start,end);
+  const site=selection.indexOf('id="site"');
+  const details=selection.indexOf('<details id="saleExtraDetails" class="sale-extra-details">');
+  const price=selection.indexOf('id="priceInfo"');
+  assert.ok(site>=0&&details>site&&price>details);
+  const extras=selection.slice(details,selection.indexOf("</details>",details));
+  assert.match(extras,/id="saleNo"/);
+  assert.match(extras,/id="saleNote"/);
+  assert.match(selection,/id="paymentMethod"/);
+  assert.match(html,/sale_no:\$\("saleNo"\)\.value\.trim\(\)/);
+  assert.match(html,/note:\$\("saleNote"\)\.value\.trim\(\)\|\|null/);
+  assert.match(html,/saleExtraDetails"\)\.open=false/);
+  assert.match(html,/saleExtraDetails"\)\.open=true/);
+});
+
 test("server owns gold pricing and draft totals; browser submits item IDs and snapshots only", () => {
   assert.match(html, /\/gold-prices\/effective\?site_id=/);
   assert.match(html, /\/inventory\/stock\?site_id=/);
