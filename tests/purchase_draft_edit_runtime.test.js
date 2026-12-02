@@ -21,3 +21,12 @@ test("purchase drafts with valid supplier bills are protected and only drafts ca
   assert.match(service, /status != "VOID"/);
   assert.match(service, /不可新增停用中的商品至採購草稿/);
 });
+
+
+test("purchase cards visually prioritize submitting drafts and receiving ordered stock", () => {
+  assert.match(html, /\.purchase-order-item \.transaction-item-actions \[data-submit-purchase\]\{[\s\S]*?background:linear-gradient\(180deg,#3c6b52,#2b503d\)/);
+  assert.match(html, /\.purchase-order-item \.transaction-item-actions \[data-open-receive\]\{[\s\S]*?background:linear-gradient\(180deg,#fff8e8,#f0e2c2\)/);
+  assert.match(html, /data-submit-purchase=/);
+  assert.match(html, /data-open-receive=/);
+  assert.match(html, /data-cancel-purchase=/);
+});

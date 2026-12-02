@@ -1033,6 +1033,21 @@ button.secondary:disabled{opacity:.42}
  main.category-workspace-active>section.panel[id] h3{scroll-margin-top:122px}
 }
 
+
+/* Purchasing workbench: visually prioritize the next valid operational action. */
+.purchase-order-item .transaction-item-actions [data-submit-purchase]{
+ background:linear-gradient(180deg,#3c6b52,#2b503d);
+ color:#fff;
+ border:1px solid #2b503d;
+ box-shadow:0 2px 7px rgba(35,75,58,.16);
+}
+.purchase-order-item .transaction-item-actions [data-open-receive]{
+ background:linear-gradient(180deg,#fff8e8,#f0e2c2);
+ color:#6e501d;
+ border:1px solid #d8bd83;
+ box-shadow:0 2px 7px rgba(147,106,37,.12);
+ font-weight:800;
+}
 </style>
 </head>
 <body>
