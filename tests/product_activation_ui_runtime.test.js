@@ -57,10 +57,14 @@ test("product numbering settings stay collapsed until advanced adjustment is nee
   assert.doesNotMatch(settings, /<details class="product-sequence-settings"[^>]*\bopen\b/);
   for (const id of ["nextNumber", "numberWidth", "saveSequence", "sequenceStatus"]) {
     assert.equal([...html.matchAll(new RegExp('id="' + id + '"', "g"))].length, 1, "expected exactly one #" + id);
+  }
+  for (const id of ["nextNumber", "numberWidth", "saveSequence"]) {
     assert.ok(settings.includes('id="' + id + '"'), "the #" + id + " control must remain inside the advanced settings");
   }
+  assert.match(settings, /<\/details>\s*<div id="sequenceStatus" class="status" role="status"><\/div>/);
   assert.ok(html.includes('$("generateCode").addEventListener("click"'), "automatic number generation must remain wired");
   assert.ok(html.includes('$("saveSequence").addEventListener("click"'), "sequence settings must keep their existing save handler");
   assert.ok(html.includes(".product-sequence-settings>summary"), "advanced settings should have a dedicated visible summary style");
+  assert.ok(html.includes("#sequenceStatus{margin:8px 0}"), "sequence operation feedback should remain visible when settings are collapsed");
   assert.ok(html.includes("@media(max-width:520px){\n .product-sequence-settings{"), "the summary should adapt to narrow phones");
 });
