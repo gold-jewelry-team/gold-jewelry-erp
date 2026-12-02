@@ -508,7 +508,7 @@ button.secondary{background:#edf2ed;color:#315b46;border-color:#dce6dc}
 .product-sequence-settings>summary span{font-size:13px;font-weight:850}
 .product-sequence-settings>summary small{margin-left:auto;color:#7c7566;font-size:11px;line-height:1.45;text-align:right}
 .product-sequence-settings[open]>.grid{margin-top:10px}
-.product-sequence-settings .status{margin-top:8px}
+#sequenceStatus{margin:8px 0}
 @media(max-width:520px){
  .product-sequence-settings{padding:9px 10px}
  .product-sequence-settings>summary{align-items:flex-start;flex-wrap:wrap}
@@ -1914,9 +1914,8 @@ button.secondary:disabled{opacity:.42}
  <summary><span>商品編號進階設定</span><small>一般建檔不需調整；沿用目前公司的流水號設定</small></summary>
  <div class="grid"><div class="field wide"><label for="nextNumber">下一個流水號（可設定從 00001 或舊商品最後號碼之後開始）</label><input id="nextNumber" type="number" min="1" step="1" value="1"></div>
 <div class="field"><label for="numberWidth">流水號位數（1～12 位）</label><input id="numberWidth" type="number" min="1" max="12" step="1" value="5"></div>
-<div class="field"><label>&nbsp;</label><button class="secondary" id="saveSequence" type="button">儲存編號設定</button></div></div><div id="sequenceStatus" class="status" role="status"></div>
-
-</details>
+<div class="field"><label>&nbsp;</label><button class="secondary" id="saveSequence" type="button">儲存編號設定</button></div></div></details>
+<div id="sequenceStatus" class="status" role="status"></div>
 <form id="productForm" class="product-editor-form">
 <div class="product-form-section">
  <div class="product-form-section-heading"><span>1</span><div><strong>商品識別</strong><small>商品編號、條碼及名稱，用來快速辨識每一件商品</small></div></div>
