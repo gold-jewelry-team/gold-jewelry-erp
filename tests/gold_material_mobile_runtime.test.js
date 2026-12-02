@@ -7,9 +7,9 @@ const html = fs.readFileSync("app/static/gold_material.html", "utf8");
 
 function extract(startMarker, endMarker) {
   const start = html.indexOf(startMarker);
-  assert.notEqual(start, -1, `Missing function marker: ${startMarker}`);
+  assert.notEqual(start, -1, "Missing function marker: " + startMarker);
   const end = html.indexOf(endMarker, start);
-  assert.notEqual(end, -1, `Missing end marker: ${endMarker}`);
+  assert.notEqual(end, -1, "Missing end marker: " + endMarker);
   return html.slice(start, end).trim();
 }
 
@@ -28,20 +28,19 @@ function element(value = "") {
 }
 
 test("金料補充欄位預設收合，仍保留供應商、採購、來源與備註欄位", () => {
-  const match = html.match(/<details class="extra-fields" id="movementExtraDetails">([\\s\\S]*?)<\\/details>/);
-  assert.ok(match, "missing collapsible extra fields");
-  assert.match(match[1], /id="supplierSelect"/);
-  assert.match(match[1], /id="purchaseSelect"/);
-  assert.match(match[1], /id="sourceType"/);
-  assert.match(match[1], /id="movementNote"/);
-  assert.doesNotMatch(match[0].split(">")[0], /open/);
+  const start = html.indexOf('<details class="extra-fields" id="movementExtraDetails">');
+  const end = html.indexOf("</details>", start);
+  assert.notEqual(start, -1, "missing collapsible extra fields");
+  assert.notEqual(end, -1, "missing end of collapsible extra fields");
+  const details = html.slice(start, end);
+  assert.match(details, /id="supplierSelect"/);
+  assert.match(details, /id="purchaseSelect"/);
+  assert.match(details, /id="sourceType"/);
+  assert.match(details, /id="movementNote"/);
+  assert.doesNotMatch(details.slice(0, details.indexOf(">")), /open/);
 });
 
 test("供應商折抵會自動展開補充欄位並要求選擇供應商", () => {
-  const context = {
-    $: (id) => elements[id],
-    state: { bills: [] },
-  };
   const elements = {
     movementType: element("SUPPLIER_DELIVERY"),
     allocationPanel: element(),
@@ -53,8 +52,15 @@ test("供應商折抵會自動展開補充欄位並要求選擇供應商", () =>
     allocationRows: element(),
     allocationTotal: element(),
   };
+  const context = {
+    $: (id) => elements[id],
+    state: { bills: [] },
+  };
   vm.createContext(context);
-  vm.runInContext(extract("function toggleDeliveryFields(){", "\\nasync function refreshAll(){"), context);
+  vm.runInContext(
+    extract("function toggleDeliveryFields(){", "\nasync function refreshAll(){"),
+    context,
+  );
 
   context.toggleDeliveryFields();
 
@@ -64,7 +70,7 @@ test("供應商折抵會自動展開補充欄位並要求選擇供應商", () =>
   assert.equal(elements.allocationPanel.classList.hidden, false);
 });
 
-test("一般金料異動在補充資料全空時維持收合，並保留既有選填資料", () => {
+test("一般金料異動在補充資料全空時收合，並保留既有選填資料", () => {
   const elements = {
     movementType: element("RECEIPT"),
     allocationPanel: element(),
@@ -78,7 +84,10 @@ test("一般金料異動在補充資料全空時維持收合，並保留既有�
   };
   const context = { $: (id) => elements[id], state: { bills: [] } };
   vm.createContext(context);
-  vm.runInContext(extract("function toggleDeliveryFields(){", "\\nasync function refreshAll(){"), context);
+  vm.runInContext(
+    extract("function toggleDeliveryFields(){", "\nasync function refreshAll(){"),
+    context,
+  );
 
   elements.movementExtraDetails.open = true;
   context.toggleDeliveryFields();
@@ -92,9 +101,9 @@ test("一般金料異動在補充資料全空時維持收合，並保留既有�
 });
 
 test("金料異動清單同時提供桌面表格與手機卡片，不在手機使用橫向捲動", () => {
-  assert.match(html, /class="movement-cards"/);
-  assert.match(html, /\.table-wrap\\{display:none\\}\.movement-cards\\{display:grid/);
-  assert.match(html, /class="movement-card-metrics"/);
+  assert.ok(html.includes('class="movement-cards"'));
+  assert.ok(html.includes(".table-wrap{display:none}.movement-cards{display:grid"));
+  assert.ok(html.includes('class="movement-card-metrics"'));
 
   const elements = { movementList: element() };
   const context = {
@@ -126,7 +135,10 @@ test("金料異動清單同時提供桌面表格與手機卡片，不在手機�
     typeLabels: { RECEIPT: "收受金料" },
   };
   vm.createContext(context);
-  vm.runInContext(extract("function renderMovementList(){", "\\nasync function loadCompanies(){"), context);
+  vm.runInContext(
+    extract("function renderMovementList(){", "\nasync function loadCompanies(){"),
+    context,
+  );
 
   context.renderMovementList();
 
