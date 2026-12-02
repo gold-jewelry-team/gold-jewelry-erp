@@ -5736,15 +5736,21 @@ $("inventorySearch").addEventListener("keydown",async e=>{
  const code=$("inventorySearch").value.trim();
  renderInventoryStock();
  if(!code||!companyId)return;
- const exactVisible=inventoryStockRows.some(row=>
-  [row.product_code,row.barcode].some(value=>String(value||"").trim().toLocaleLowerCase()===code.toLocaleLowerCase())
+ const query=code.toLocaleLowerCase();
+ const hasSearchMatches=inventoryStockRows.some(row=>
+  [row.product_code,row.product_name,row.barcode,row.location_name,row.location_code]
+   .some(value=>String(value||"").toLocaleLowerCase().includes(query))
  );
- if(exactVisible)return;
+ if(hasSearchMatches)return;
  try{
   const product=await api("/companies/"+companyId+"/products/lookup?code="+encodeURIComponent(code));
   await showScannedInventoryProduct(product,code);
  }catch(error){
-  if(error.status!==404)message("globalStatus","條碼查詢失敗："+(error.message||"請稍後再試。"),true);
+  if(error.status===404){
+   message("globalStatus","找不到符合的商品資料或庫存項目，請確認條碼／商品編號，或清除關鍵字查看全部庫存。",true);
+  }else{
+   message("globalStatus","條碼查詢失敗："+(error.message||"請稍後再試。"),true);
+  }
  }
 });
 $("stockLocationFilter").addEventListener("change",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
