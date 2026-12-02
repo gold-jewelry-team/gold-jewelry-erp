@@ -100,6 +100,8 @@ test("camera inventory scans reveal zero-balance stock rows for a registered pro
   assert.ok(start>=0&&end>start,"the shared inventory scan result handler must exist");
   const handler=html.slice(start,end);
   assert.match(handler,/\$\("inventorySearch"\)\.value=product\.barcode\|\|code/);
+  assert.match(handler,/if\(!selectedSiteId\)/);
+  assert.match(handler,/請先選擇營業據點再查詢庫存/);
   assert.match(handler,/await loadInventoryStock\(\)/);
   assert.match(handler,/row=>row\.product_id===product\.id/);
   assert.match(handler,/Number\(row\.quantity\)>0/);
