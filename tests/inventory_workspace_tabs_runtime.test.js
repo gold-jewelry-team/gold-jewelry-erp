@@ -91,6 +91,7 @@ test("inventory lookup keeps existing search, filter, and scan controls unique",
     assert.equal(count, 1, `expected exactly one #${id}`);
   }
   assert.ok(html.includes('placeholder="掃描或輸入商品編號／條碼／名稱／櫃位"'), "existing scanner keyboard-entry placeholder should be preserved");
+  assert.ok(html.includes("外接條碼槍掃描後按 Enter"), "the keyboard scanner hint should explain its submit key");
 });
 
 test("camera inventory scans reveal zero-balance stock rows for a registered product",()=>{
