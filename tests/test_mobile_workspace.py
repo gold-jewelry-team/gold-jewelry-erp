@@ -243,24 +243,28 @@ def test_compact_phone_layout_stacks_form_fields_without_narrowing_specialized_c
     assert ".scan-settings{display:grid;grid-template-columns:1fr 1fr" in response.text
 
 
-def test_inventory_stock_cards_separate_quantity_and_product_trace_details():
+def test_inventory_stock_cards_group_locations_and_separate_product_trace_details():
     response = TestClient(app).get("/app")
     assert response.status_code == 200
     assert 'class="item stock-item"' in response.text
     assert 'class="stock-item-head"' in response.text
     assert 'class="stock-item-quantity"' in response.text
     assert 'class="stock-item-meta"' in response.text
-    assert '<small>目前庫存</small>' not in response.text
-    assert '<span>目前庫存</span>' in response.text
-    assert '<small>儲存位置</small>' in response.text
-    assert '<small>條碼</small>' in response.text
+    assert 'class="stock-location-list"' in response.text
+    assert 'class="stock-location-row"' in response.text
+    assert 'class="stock-location-name"' in response.text
+    assert 'class="stock-location-quantity' in response.text
+    assert '<span>合計庫存</span>' in response.text
     assert 'max-width:380px' in response.text
     assert 'grid-template-columns:minmax(0,1fr)' in response.text
-    # The stock-card renderer escapes all dynamic product and stock values.
-    assert 'escapeHtml(x.product_name)' in response.text
-    assert 'escapeHtml(x.product_code)' in response.text
-    assert 'escapeHtml(x.quantity)' in response.text
-    assert 'escapeHtml(x.barcode||"未設定")' in response.text
+    # The grouped stock-card renderer escapes all dynamic product and location values.
+    assert 'escapeHtml(group.product_name)' in response.text
+    assert 'escapeHtml(group.product_code)' in response.text
+    assert 'escapeHtml(formatStockQuantity(group.totalQuantity))' in response.text
+    assert 'escapeHtml(row.location_name||"未命名位置")' in response.text
+    assert 'escapeHtml(row.location_code||"—")' in response.text
+    assert 'escapeHtml(formatStockQuantity(quantity))' in response.text
+    assert 'escapeHtml(group.barcode||"未設定")' in response.text
 
 
 def test_category_shortcuts_remove_expand_state_and_normalize_subnavigation_labels():
