@@ -23,3 +23,22 @@ test("iPad portrait dashboard and work panels use the available tablet width", (
   const tabletRule = html.match(/@media\(min-width:640px\) and \(max-width:899px\)\{\s*main\{width:100%;max-width:none;padding:16px 20px\}\s*#homeDashboard\{width:100%;grid-column:1\/-1\}\s*\}/);
   assert.ok(tabletRule, "tablet layout should remove the narrow 760px main width cap");
 });
+
+
+test("sales checkout keeps draft confirmation, payment and return work before historical search", () => {
+  const ids = [
+    'id="saleDraftResult"',
+    'id="saleDraftActions"',
+    'id="salePaymentPanel"',
+    'id="saleReturnPanel"',
+    'id="newSaleActions"',
+    'id="salesHistoryPanel"',
+  ];
+  const positions = ids.map((id) => html.indexOf(id));
+  for (const [index, position] of positions.entries()) {
+    assert.ok(position >= 0, `missing sales workflow section: ${ids[index]}`);
+    if (index > 0) {
+      assert.ok(position > positions[index - 1], `${ids[index]} must appear after ${ids[index - 1]}`);
+    }
+  }
+});
