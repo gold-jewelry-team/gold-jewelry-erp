@@ -5906,7 +5906,9 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    currentPosition.textContent="目前位置：—";
    return;
   }
-  const anchorY=window.matchMedia("(min-width: 900px)").matches?260:24;
+  const desktopLayout=window.matchMedia("(min-width: 900px)").matches;
+  const workspaceRect=desktopLayout?main.getBoundingClientRect():null;
+  const anchorY=desktopLayout?Math.min(workspaceRect.bottom-24,workspaceRect.top+112):24;
   let currentPanel=visiblePanels.find(panel=>{
    const rect=panel.getBoundingClientRect();
    return rect.top<=anchorY&&rect.bottom>anchorY;
