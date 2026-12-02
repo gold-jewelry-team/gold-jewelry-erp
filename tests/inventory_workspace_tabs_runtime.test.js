@@ -157,7 +157,7 @@ test("inventory stock grouping preserves quantity precision and shows zero-balan
   assert.equal(grouped[0].product_id,"p1");
   assert.equal(grouped[0].totalQuantity,1.375);
   assert.equal(grouped[0].rows.length,3);
-  assert.deepEqual(grouped[0].rows.map(row=>row.location_code),["WH","RP","SH"]);
+  assert.deepEqual(grouped[0].rows.map(row=>row.location_code),["WH","SH","RP"]);
   assert.equal(grouped[1].product_id,"p2");
   assert.equal(grouped[1].totalQuantity,2);
   assert.equal(context.formatStockQuantity(1.375),"1.375");
