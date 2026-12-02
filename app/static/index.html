@@ -734,6 +734,11 @@ button.secondary:disabled{opacity:.42}
 /* Keep long task areas compact inside each selected workspace. */
 .workspace-local-tabs{position:sticky;top:68px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin:0 0 14px;background:#fbfaf5;border:1px solid #e8e0d0;border-radius:13px;box-shadow:0 3px 12px rgba(68,54,29,.06)}
 .workspace-local-tabs-caption{flex:0 0 100%;color:#536257;font-size:.88rem;font-weight:700}
+
+/* PR #380：工作區按鈕已直接說明可執行的功能，移除重複提示列以縮短畫面。 */
+.category-shortcuts.category-workspace-tabs .category-shortcuts-label,
+.category-shortcuts.category-workspace-tabs .category-shortcuts-status{display:none!important}
+.workspace-local-tabs-caption{display:none!important}
 .workspace-local-tabs button{flex:0 0 auto;min-height:40px;padding:8px 13px;border:1px solid #d8d0bf;border-radius:10px;background:#fff;color:#554b3b}
 .workspace-local-tabs button[aria-pressed="true"]{background:#e7f2e9;color:#24583d;border-color:#a9c8b0;box-shadow:inset 0 0 0 1px #bfd4c3;font-weight:800}
 .workspace-local-stage-hidden{display:none!important}
