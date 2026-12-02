@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 
 const html = fs.readFileSync("app/static/index.html", "utf8");
 const start = html.indexOf("const selectWorkspacePanel=");
@@ -134,7 +135,7 @@ test("inventory stock cards group multiple storage locations under one product",
   assert.match(html,/stock-location-list/);
   assert.match(html,/stock-location-row/);
   assert.match(html,/stock-item-location-count/);
-  assert.match(html,/stock-location-quantity is-zero/);
+  assert.match(html,/zeroClass=quantity===0\?\x27 is-zero\x27/);
   assert.match(html,/maximumFractionDigits:3/);
   assert.match(html,/\.stock-location-row\{/);
 });
