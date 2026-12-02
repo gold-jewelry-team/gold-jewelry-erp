@@ -152,7 +152,9 @@ def test_inventory_search_filters_cached_stock_as_the_user_types():
     render_end = html.index("async function loadInventoryStock(){", render_start)
     render_function = html[render_start:render_end]
     assert "inventoryStockRows.filter" in render_function
-    assert "quantityTotal" in render_function
+    assert "groupInventoryStockRows(filtered)" in render_function
+    assert "quantityMilli" in render_function
+    assert "formatStockQuantity(quantityMilli/1000)" in render_function
     assert "api(" not in render_function, "typing a search must filter the already loaded stock locally"
 
     load_start = render_end
