@@ -71,3 +71,31 @@ test("top quick navigation selects the requested workspace category", () => {
   const navHandler = html.slice(navStart, navEnd);
   assert.ok(navHandler.includes("window.selectCategoryWorkspacePanel(target,{scroll:false})"), "quick navigation must unhide the requested workspace panel");
 });
+
+
+test("inventory stock lookup places barcode scanning beside the primary search field", () => {
+  const start = html.indexOf('id="inventoryStockPanel"');
+  const end = html.indexOf("</section>", start);
+  const panel = html.slice(start, end);
+  assert.ok(panel.includes('class="grid inventory-search-grid"'), "inventory query controls should use the dedicated responsive layout");
+  assert.ok(panel.includes('class="field wide inventory-search-field"'), "the product search field should span the full row");
+  assert.ok(panel.includes('class="toolbar inventory-search-toolbar"'), "camera scanning should sit beside the text search");
+  assert.ok(panel.indexOf('id="scanInventoryButton"') < panel.indexOf('id="stockLocationFilter"'), "the scanner should be directly available with the search field");
+  assert.ok(panel.includes('class="actions inventory-search-actions"'), "the main query action should be visually separated from filters");
+  assert.ok(panel.includes('id="refreshStock" type="button">查詢庫存'), "the original stock query action must remain available");
+});
+
+test("inventory lookup keeps existing search, filter, and scan controls unique", () => {
+  for (const id of ["inventorySearch", "stockLocationFilter", "includeZeroStock", "scanInventoryButton", "refreshStock"]) {
+    const count = [...html.matchAll(new RegExp('id="' + id + '"', "g"))].length;
+    assert.equal(count, 1, `expected exactly one #${id}`);
+  }
+  assert.ok(html.includes('placeholder="掃描或輸入商品編號／條碼／名稱／櫃位"'), "existing scanner keyboard-entry placeholder should be preserved");
+});
+
+test("inventory stock lookup styling emphasizes search and primary query without hiding mobile controls", () => {
+  assert.ok(html.includes("#inventoryStockPanel .inventory-search-field{"), "the primary search card should have its own visual treatment");
+  assert.ok(html.includes("#inventoryStockPanel #scanInventoryButton{"), "the camera scan control should remain separately visible");
+  assert.ok(html.includes("#inventoryStockPanel #refreshStock{"), "the query action should be emphasized");
+  assert.ok(html.includes("@media(max-width:520px){\n #inventoryStockPanel #scanInventoryButton{"), "mobile sizing rules should keep the scanner and query action usable");
+});
