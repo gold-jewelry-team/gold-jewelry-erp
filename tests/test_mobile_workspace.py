@@ -554,14 +554,17 @@ def test_banking_workspace_exposes_pending_transfer_link_controls():
 
 
 
-def test_mobile_workspace_local_tabs_stick_near_top_after_header_scrolls_away():
+def test_mobile_navigation_stays_visible_in_stacked_rows_after_header_scrolls_away():
     response = TestClient(app).get("/app")
     assert response.status_code == 200
     html = response.text
-    # The mobile header is not sticky, so nested tabs should not reserve its old height.
+    # Keep the phone/tablet header out of sticky space, but pin the navigation rows.
     assert "header{position:static;top:auto}" in html
-    assert "@media(max-width:899px){\n .workspace-local-tabs{top:8px}\n}" in html
-    # Desktop has its own fixed workbench layering and keeps its existing offset.
+    assert ".category-nav{\n  position:sticky;top:0;z-index:30" in html
+    assert ".category-shortcuts.category-workspace-tabs{\n  position:sticky;top:52px;z-index:29" in html
+    assert ".workspace-local-tabs{top:110px}" in html
+    assert "main.category-workspace-active>section.panel[id] h3{scroll-margin-top:122px}" in html
+    # Desktop keeps its existing workbench layering and offset.
     assert ".workspace-local-tabs{position:sticky;top:72px}" in html
 
 
