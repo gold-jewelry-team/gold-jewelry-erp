@@ -93,6 +93,33 @@ test("inventory lookup keeps existing search, filter, and scan controls unique",
   assert.ok(html.includes('placeholder="掃描或輸入商品編號／條碼／名稱／櫃位"'), "existing scanner keyboard-entry placeholder should be preserved");
 });
 
+test("camera inventory scans reveal zero-balance stock rows for a registered product",()=>{
+  assert.match(html,/else if\(target==="inventory"\)\{\s*await showScannedInventoryProduct\(product,code\);/);
+  const start=html.indexOf("async function showScannedInventoryProduct(product,code){");
+  const end=html.indexOf("async function loadInventoryMovements",start);
+  assert.ok(start>=0&&end>start,"the shared inventory scan result handler must exist");
+  const handler=html.slice(start,end);
+  assert.match(handler,/\$\("inventorySearch"\)\.value=product\.barcode\|\|code/);
+  assert.match(handler,/await loadInventoryStock\(\)/);
+  assert.match(handler,/row=>row\.product_id===product\.id/);
+  assert.match(handler,/Number\(row\.quantity\)>0/);
+  assert.match(handler,/\$\("includeZeroStock"\)\.checked=true/);
+  assert.match(handler,/已自動開啟「顯示零庫存項目」/);
+  assert.match(handler,/沒有庫存異動紀錄/);
+  assert.doesNotMatch(handler,/method:"(POST|PATCH|DELETE)"|\/adjustments|\/transfers/);
+});
+
+test("external barcode scanners submit exact product codes through the same inventory lookup",()=>{
+  const start=html.indexOf('$("inventorySearch").addEventListener("keydown",async e=>{');
+  const end=html.indexOf('});',start);
+  assert.ok(start>=0&&end>start,"inventory search should handle scanner Enter input");
+  const handler=html.slice(start,end);
+  assert.match(handler,/e\.key!=="Enter"/);
+  assert.match(handler,/products\/lookup\?code=/);
+  assert.match(handler,/await showScannedInventoryProduct\(product,code\)/);
+  assert.match(handler,/if\(error\.status!==404\)/);
+});
+
 test("inventory stock lookup styling emphasizes search and primary query without hiding mobile controls", () => {
   assert.ok(html.includes("#inventoryStockPanel .inventory-search-field{"), "the primary search card should have its own visual treatment");
   assert.ok(html.includes("#inventoryStockPanel #scanInventoryButton{"), "the camera scan control should remain separately visible");
