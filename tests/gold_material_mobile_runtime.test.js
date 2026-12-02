@@ -150,3 +150,19 @@ test("金料異動清單同時提供桌面表格與手機卡片，不在手機�
   assert.match(elements.movementList.innerHTML, /NT\$ 29850\.00/);
   assert.match(elements.movementList.innerHTML, /櫃台收受/);
 });
+
+
+test("手機版金料餘額以三欄緊湊顯示，減少主要表單上方的垂直空間", () => {
+  const mobileStart = html.indexOf("@media(max-width:700px){");
+  const mobileCss = html.slice(mobileStart, html.indexOf("</style>", mobileStart));
+  assert.ok(mobileStart >= 0, "missing mobile media query");
+  assert.ok(
+    mobileCss.includes(".summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))"),
+    "mobile summary should use three compact columns",
+  );
+  assert.ok(mobileCss.includes(".summary{padding:8px 6px}"));
+  assert.ok(mobileCss.includes(".summary strong{font-size:13px;line-height:1.2;overflow-wrap:anywhere}"));
+  assert.ok(html.includes("<span>足金餘額（公克）</span>"));
+  assert.ok(html.includes("<span>換算（錢）</span>"));
+  assert.ok(html.includes("<span>換算（兩）</span>"));
+});
