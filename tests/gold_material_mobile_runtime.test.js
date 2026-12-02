@@ -162,7 +162,7 @@ test("手機版金料餘額以三欄緊湊顯示，減少主要表單上方的�
   );
   assert.ok(mobileCss.includes(".summary{padding:8px 6px}"));
   assert.ok(mobileCss.includes(".summary strong{font-size:13px;line-height:1.2;overflow-wrap:anywhere}"));
-  assert.match(html, /<span>足金餘額（公克）<\\/span>/);
-  assert.match(html, /<span>換算（錢）<\\/span>/);
-  assert.match(html, /<span>換算（兩）<\\/span>/);
+  assert.ok(html.includes("<span>足金餘額（公克）</span>"));
+  assert.ok(html.includes("<span>換算（錢）</span>"));
+  assert.ok(html.includes("<span>換算（兩）</span>"));
 });
