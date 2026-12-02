@@ -2862,6 +2862,11 @@ async function loadInventoryStock(){
 }
 async function showScannedInventoryProduct(product,code){
  $("inventorySearch").value=product.barcode||code;
+ if(!selectedSiteId){
+  renderInventoryStock();
+  message("globalStatus","已找到商品："+(product.product_code||"商品")+" · "+(product.name||"")+"；請先選擇營業據點再查詢庫存。",true);
+  return;
+ }
  await loadInventoryStock();
  let matches=inventoryStockRows.filter(row=>row.product_id===product.id);
  if(!matches.some(row=>Number(row.quantity)>0)&&!$("includeZeroStock").checked){
