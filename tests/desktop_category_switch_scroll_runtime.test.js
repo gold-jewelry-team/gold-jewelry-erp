@@ -12,7 +12,7 @@ test("manual category changes bring the first visible workspace below sticky nav
   assert.ok(handler.includes("const changedCategory=activeShortcutCategory!==category"));
   assert.ok(handler.includes('main.classList.toggle("category-workspace-active",isWorkspaceCategory)'));
   assert.ok(handler.includes("if(changedCategory&&event&&event.isTrusted)"), "only a real category selection should scroll");
-  assert.ok(handler.includes("firstVisiblePanel.scrollIntoView"), "the first visible task panel should be brought into view");
+  assert.ok(handler.includes("firstPanel.scrollIntoView"), "the first visible task panel should be brought into view");
   assert.ok(handler.includes('block:"start"'), "the selected panel should align to the reading start");
   assert.ok(handler.includes('window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"'));
 });
