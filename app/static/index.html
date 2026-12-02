@@ -1337,19 +1337,7 @@ button.secondary:disabled{opacity:.42}
 <div id="saleCartList" aria-live="polite"><div class="empty">尚未加入商品</div></div>
 <div class="actions"><button id="createSaleDraft" type="button">建立銷售草稿</button><button id="cancelSaleEdit" class="secondary hidden" type="button">取消編輯</button></div>
 <div id="saleStatus" class="status" role="status"></div>
-<section id="salesHistoryPanel" class="panel span2">
-<h3>歷史銷售查詢</h3>
-<p class="sub">可用銷售單號、商品編號、條碼或商品名稱查詢；選取紀錄可繼續查看收付款與退貨，已完成銷售可辦理退貨。</p>
-<div class="grid">
-<div class="field"><label for="salesHistoryQuery">銷售單號／商品編號／條碼／名稱</label><input id="salesHistoryQuery" placeholder="輸入關鍵字"></div>
-<div class="field"><label for="salesHistoryState">銷售狀態</label><select id="salesHistoryState"><option value="">全部狀態</option><option value="COMPLETED">已完成</option><option value="DRAFT">草稿</option><option value="VOID">已作廢</option></select></div>
-<div class="field"><label for="salesHistoryFrom">起始日期</label><input id="salesHistoryFrom" type="date"></div>
-<div class="field"><label for="salesHistoryTo">結束日期</label><input id="salesHistoryTo" type="date"></div>
-</div>
-<div class="actions"><button id="searchSalesHistory" type="button">查詢歷史銷售</button></div>
-<div id="salesHistoryStatus" class="status" role="status"></div>
-<div id="salesHistoryList" aria-live="polite"><div class="empty">請先選擇公司與據點</div></div>
-</section>
+
 <div id="saleDraftResult"></div>
 <div class="actions hidden" id="saleDraftActions"><button id="completeSale" type="button">完成銷售並扣庫存</button><button class="secondary" id="voidSale" type="button">作廢草稿</button></div><section id="salePaymentPanel" class="panel hidden">
 <h3 id="salePaymentHeading">收付款登錄</h3>
@@ -1400,6 +1388,19 @@ button.secondary:disabled{opacity:.42}
 </section>
 </section>
 <div class="actions hidden" id="newSaleActions"><button id="newSale" type="button">開始下一筆銷售</button></div>
+<section id="salesHistoryPanel" class="panel span2">
+<h3>歷史銷售查詢</h3>
+<p class="sub">可用銷售單號、商品編號、條碼或商品名稱查詢；選取紀錄可繼續查看收付款與退貨，已完成銷售可辦理退貨。</p>
+<div class="grid">
+<div class="field"><label for="salesHistoryQuery">銷售單號／商品編號／條碼／名稱</label><input id="salesHistoryQuery" placeholder="輸入關鍵字"></div>
+<div class="field"><label for="salesHistoryState">銷售狀態</label><select id="salesHistoryState"><option value="">全部狀態</option><option value="COMPLETED">已完成</option><option value="DRAFT">草稿</option><option value="VOID">已作廢</option></select></div>
+<div class="field"><label for="salesHistoryFrom">起始日期</label><input id="salesHistoryFrom" type="date"></div>
+<div class="field"><label for="salesHistoryTo">結束日期</label><input id="salesHistoryTo" type="date"></div>
+</div>
+<div class="actions"><button id="searchSalesHistory" type="button">查詢歷史銷售</button></div>
+<div id="salesHistoryStatus" class="status" role="status"></div>
+<div id="salesHistoryList" aria-live="polite"><div class="empty">請先選擇公司與據點</div></div>
+</section>
 </section>
 <section class="panel span2" id="supplierPayablesPanel">
 <h2>供應商與應付帳款</h2>
