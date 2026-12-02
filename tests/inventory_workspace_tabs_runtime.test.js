@@ -120,7 +120,10 @@ test("external barcode scanners submit exact product codes through the same inve
   assert.match(handler,/e\.key!=="Enter"/);
   assert.match(handler,/products\/lookup\?code=/);
   assert.match(handler,/await showScannedInventoryProduct\(product,code\)/);
-  assert.match(handler,/if\(error\.status!==404\)/);
+  assert.match(handler,/const hasSearchMatches=inventoryStockRows\.some/);
+  assert.match(handler,/if\(hasSearchMatches\)return/);
+  assert.match(handler,/error\.status===404/);
+  assert.match(handler,/找不到符合的商品資料或庫存項目/);
 });
 
 test("inventory stock lookup styling emphasizes search and primary query without hiding mobile controls", () => {
