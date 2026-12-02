@@ -36,7 +36,7 @@ test("category button changes refresh the category shortcut list", () => {
     "missing category shortcut button listener"
   );
   assert.ok(
-    html.includes('button.addEventListener("click",()=>renderShortcuts(button.dataset.category));'),
+    html.includes('button.addEventListener("click",event=>renderShortcuts(button.dataset.category,event));'),
     "category shortcut list must refresh when its category changes"
   );
 });
