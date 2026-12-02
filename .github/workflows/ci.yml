@@ -92,6 +92,8 @@ jobs:
         run: node --test tests/transaction_history_shortcut_ipad_layout_runtime.test.js
       - name: Run responsive gold price summary runtime tests
         run: node --test tests/responsive_gold_price_summary_runtime.test.js
+      - name: Run gold material responsive layout runtime tests
+        run: node --test tests/gold_material_mobile_runtime.test.js
       - name: Run category panel bulk status runtime tests
         run: node --test tests/category_panel_bulk_status_runtime.test.js
       - name: Run inventory workspace tabs runtime tests
