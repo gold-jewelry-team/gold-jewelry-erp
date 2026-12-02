@@ -55,6 +55,14 @@
     .gold-button{background:#f7f0df;border-color:#dfd0a9;color:#735a29}
     .danger-button{background:#fff2ef;border-color:#efcfc7;color:#9a4438}
     .panel-inset{border:1px solid #dfe7dc;border-radius:13px;background:#fbfcf8;padding:12px;margin:12px 0}
+    .purchase-extra-details,.purchase-line-note{border:1px solid #e2e9df;border-radius:11px;background:#f7faf6;padding:9px 11px;margin:10px 0}
+    .purchase-extra-details>summary,.purchase-line-note>summary{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer;list-style:none;font-size:13px;font-weight:800;color:#48604b}
+    .purchase-extra-details>summary::-webkit-details-marker,.purchase-line-note>summary::-webkit-details-marker{display:none}
+    .purchase-extra-details>summary::before,.purchase-line-note>summary::before{content:"＋";display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#e8f0e7;color:#47674c;font-size:14px;flex:none}
+    .purchase-extra-details[open]>summary::before,.purchase-line-note[open]>summary::before{content:"−"}
+    .purchase-extra-hint{margin:2px 0 10px;font-size:11px;color:#778176;line-height:1.55}
+    .purchase-line-note{margin:8px 0 0;background:#fbfcfa;padding:7px 10px}
+    .purchase-line-note .form-field{margin-top:6px}
     .panel-inset h2{font-size:16px;margin:0 0 10px;color:#405c46}
     .form-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
     .form-field{min-width:0}
@@ -151,14 +159,20 @@
         <div class="form-grid two">
           <div class="form-field"><label for="purchaseSite">收貨營業據點</label><select id="purchaseSite"><option value="">請選擇據點</option></select></div>
           <div class="form-field"><label for="purchaseSupplier">供應商</label><select id="purchaseSupplier"><option value="">請選擇供應商</option></select></div>
-          <div class="form-field"><label for="purchaseNo">採購單號</label><input id="purchaseNo" maxlength="50" autocomplete="off"></div>
           <div class="form-field"><label for="purchaseOrderDate">採購日期</label><input id="purchaseOrderDate" type="date"></div>
-          <div class="form-field"><label for="purchaseExpectedDate">預計到貨日期（選填）</label><input id="purchaseExpectedDate" type="date"></div>
-          <div class="form-field"><label for="purchaseCurrency">幣別</label><select id="purchaseCurrency"><option value="TWD">新臺幣 TWD</option><option value="USD">美元 USD</option><option value="JPY">日圓 JPY</option><option value="EUR">歐元 EUR</option></select></div>
         </div>
+        <details id="purchaseExtraDetails" class="purchase-extra-details">
+          <summary>進階設定與備註（選填）</summary>
+          <div class="purchase-extra-hint">採購單號會自動產生；有指定交期、外幣或特殊約定時，再展開調整。</div>
+          <div class="form-grid two">
+            <div class="form-field"><label for="purchaseNo">採購單號</label><input id="purchaseNo" maxlength="50" autocomplete="off"></div>
+            <div class="form-field"><label for="purchaseExpectedDate">預計到貨日期（選填）</label><input id="purchaseExpectedDate" type="date"></div>
+            <div class="form-field"><label for="purchaseCurrency">幣別</label><select id="purchaseCurrency"><option value="TWD">新臺幣 TWD</option><option value="USD">美元 USD</option><option value="JPY">日圓 JPY</option><option value="EUR">歐元 EUR</option></select></div>
+          </div>
+          <div class="form-field"><label for="purchaseNote">採購備註（選填）</label><textarea id="purchaseNote" maxlength="500" placeholder="例如：供應商交期、包裝或特殊約定"></textarea></div>
+        </details>
         <div class="record-head" style="margin-top:14px"><strong>商品明細</strong><button type="button" id="addPurchaseLineButton" class="gold-button">＋ 新增商品</button></div>
         <div id="purchaseLines" class="purchase-lines"></div>
-        <div class="form-field"><label for="purchaseNote">採購備註（選填）</label><textarea id="purchaseNote" maxlength="500" placeholder="例如：供應商交期、包裝或特殊約定"></textarea></div>
         <div class="permission-note" id="purchaseSubmitPermissionHint" hidden>草稿可以先儲存；送出採購單需要管理者另授予「採購－修改（全公司資料）」權限。</div>
         <div class="check-line"><input id="confirmPurchaseSave" type="checkbox"><label for="confirmPurchaseSave">我已核對據點、供應商、商品、數量、重量與進貨成本，確認儲存這張採購草稿。</label></div>
         <div class="form-actions"><button type="button" id="savePurchaseButton" class="primary">儲存採購草稿</button><button type="button" id="cancelPurchaseFormButton">取消</button></div>
@@ -341,17 +355,19 @@
       labor.type="number";labor.min="0";labor.step="0.01";labor.value=seed.cost_labor_fee??"0";
       labor.inputMode="decimal";labor.setAttribute("aria-label","每件工費");
       const note=node("input","");
-      note.type="text";note.maxLength=500;note.value=seed.note||"";note.placeholder="明細備註（選填）";
+      note.type="text";note.maxLength=500;note.value=seed.note||"";note.placeholder="例如：指定款式或包裝方式";
+      const noteDetails=node("details","purchase-line-note");
+      noteDetails.open=Boolean(seed.note);
+      noteDetails.append(node("summary","","明細備註（選填）"),makeField("備註內容",note,true));
       fields.append(
         makeField("商品",product,true),
         makeField("數量",quantity),
         makeField("本批總重量（選填）",weight),
         makeField("重量單位",unit),
         makeField("每件進貨成本",unitCost),
-        makeField("每件工費",labor),
-        makeField("明細備註",note,true)
+        makeField("每件工費",labor)
       );
-      row.append(fields);
+      row.append(fields,noteDetails);
       $("purchaseLines").append(row);
       return row;
     }
@@ -365,6 +381,7 @@
       $("purchaseExpectedDate").value=purchase?.expected_date||"";
       $("purchaseCurrency").value=purchase?.currency_code||"TWD";
       $("purchaseNote").value=purchase?.note||"";
+      $("purchaseExtraDetails").open=Boolean(purchase);
       $("purchaseSite").value=purchase?.site_id||"";
       $("purchaseSupplier").value=purchase?.supplier_id||"";
       $("purchaseLines").replaceChildren();
