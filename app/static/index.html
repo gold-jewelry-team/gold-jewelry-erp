@@ -121,7 +121,7 @@ main>section.panel[data-category]{min-width:0}
 @media(max-width:520px){.gold-summary-foot{align-items:flex-start;flex-direction:column}.gold-summary-price{flex:1 1 100%;justify-content:space-between}.sale-gold-quote-head strong{flex-basis:100%}}
 
 /* 手機版：頁首與分類捷徑不固定，避免佔住可閱讀畫面 */
-@media(max-width:899px){header{position:static;top:auto}.category-shortcuts{position:static;top:auto;max-height:none;overflow:visible;z-index:auto}main>section.panel[id],main>section.panel[id] h3{scroll-margin-top:24px}}
+@media(max-width:899px){header{position:static;top:auto}.category-shortcuts{position:static;top:auto;max-height:none;overflow:visible;z-index:auto}main>section.panel[id],main>section.panel[id] h3{scroll-margin-top:68px}}
 
 
 
@@ -1011,9 +1011,26 @@ button.secondary:disabled{opacity:.42}
  main.workbench-home .category-shortcuts{display:none}
 }
 
-/* Mobile header scrolls away; keep nested workflow tabs close to the viewport top. */
+/* Mobile/tablet: keep category, workspace and inner-workspace navigation stacked in view. */
 @media(max-width:899px){
- .workspace-local-tabs{top:8px}
+ .category-nav{
+  position:sticky;top:0;z-index:30;box-sizing:border-box;
+  height:52px;min-height:52px;max-height:52px;padding:4px 0;margin:0;
+  align-items:center;overflow-x:auto;overflow-y:hidden;
+  background:var(--app-bg);border-bottom:1px solid var(--app-line);
+  box-shadow:0 3px 10px rgba(36,48,39,.08);
+ }
+ .category-nav button{min-height:42px}
+ .category-shortcuts.category-workspace-tabs{
+  position:sticky;top:52px;z-index:29;box-sizing:border-box;
+  min-height:58px;max-height:58px;padding:7px 10px;margin:0;
+  overflow-x:auto;overflow-y:hidden;background:var(--app-bg);
+  box-shadow:0 3px 10px rgba(36,48,39,.08);
+ }
+ .category-shortcuts.category-workspace-tabs button:not(.shortcut-action){min-height:42px}
+ .workspace-local-tabs{top:110px}
+ main.category-workspace-active>section.panel[id],
+ main.category-workspace-active>section.panel[id] h3{scroll-margin-top:122px}
 }
 
 </style>
@@ -5839,19 +5856,9 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   });
   buttons.forEach((button,id)=>button.setAttribute("aria-pressed",String(id===activeCategory)));
  };
- buttons.forEach((button,id)=>button.addEventListener("click",event=>{
-  const changed=id!==activeCategory;
+ buttons.forEach((button,id)=>button.addEventListener("click",()=>{
   activate(id);
-  // On desktop the category rail remains sticky. Move the newly selected
-  // category to the reading position only for a real user click; synthetic
-  // clicks from quick links keep control of their own target scrolling.
-  if(changed&&event.isTrusted&&window.matchMedia("(min-width: 900px)").matches){
-   const firstPanel=panels.find(panel=>panel.dataset.category===id&&!panel.classList.contains("category-workspace-hidden"));
-   if(firstPanel){firstPanel.scrollTop=0;firstPanel.scrollIntoView({
-    behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",
-    block:"start"
-   });}
-  }
+
  }));
  document.querySelectorAll("#quickNav a").forEach(link=>{
   link.addEventListener("click",()=>{
@@ -6054,9 +6061,11 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    toggle.setAttribute("aria-expanded","false");
   }
  });
- const renderShortcuts=category=>{
+ const renderShortcuts=(category,event=null)=>{
+  const changedCategory=activeShortcutCategory!==category;
   activeShortcutCategory=category;
   const isWorkspaceCategory=workspaceCategories.has(category);
+  main.classList.toggle("category-workspace-active",isWorkspaceCategory);
   shortcuts.querySelectorAll("button").forEach(b=>b.remove());
   settingsButtons.clear();
   shortcuts.classList.toggle("settings-mode",category==="settings");
@@ -6142,6 +6151,18 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    if(!categoryPanels.includes(selectedPanel))selectedPanel=categoryPanels[0]||null;
    if(selectedPanel)selectWorkspacePanel(selectedPanel,false);
   }
+  // A real category change returns to the first visible task; scripted quick links keep their own target.
+  if(changedCategory&&event&&event.isTrusted){
+   const firstPanel=categoryPanels.find(panel=>
+    !panel.classList.contains("category-workspace-hidden")&&
+    !panel.classList.contains("category-hidden")&&
+    panel.style.display!=="none"
+   );
+   if(firstPanel){firstPanel.scrollTop=0;firstPanel.scrollIntoView({
+    behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",
+    block:"start"
+   });}
+  }
   shortcuts.hidden=!panels.some(p=>p.dataset.category===category);
   if(category==="settings")applySettingsFilter("");
   scheduleCurrentShortcut();
@@ -6163,7 +6184,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
  };
  search.addEventListener("input",()=>applySettingsFilter(search.value));
  categoryNav.querySelectorAll("button[data-category]").forEach(button=>{
-  button.addEventListener("click",()=>renderShortcuts(button.dataset.category));
+  button.addEventListener("click",event=>renderShortcuts(button.dataset.category,event));
  });
  renderShortcuts("home");
 })();

@@ -15,8 +15,8 @@ test("desktop panel and nested heading targets account for sticky navigation", (
 test("mobile scroll targets use a compact offset when the header is not sticky", () => {
   assert.ok(mobileRule, "mobile header and shortcut layout override must exist");
   assert.ok(
-    mobileRule[1].includes("main>section.panel[id],main>section.panel[id] h3{scroll-margin-top:24px"),
-    "mobile panel and nested heading targets should not reserve the desktop 240px header gap"
+    mobileRule[1].includes("main>section.panel[id],main>section.panel[id] h3{scroll-margin-top:68px"),
+    "mobile panel and nested heading targets should clear the compact sticky category row"
   );
 });
 
@@ -24,4 +24,11 @@ test("current-feature back-to-top remains reachable above the device safe area",
   assert.match(html, /#backToTop\{[^}]*min-height:44px/);
   assert.match(html, /#backToTop\{[^}]*bottom:calc\(18px \+ env\(safe-area-inset-bottom\)\)/);
   assert.match(html, /id="backToTop"[^>]*aria-label="回到目前功能頂端"/);
+});
+
+
+test("workspace pages account for all stacked sticky navigation rows", () => {
+  assert.ok(html.includes("main.category-workspace-active>section.panel[id] h3{scroll-margin-top:122px"));
+  assert.ok(html.includes(".category-shortcuts.category-workspace-tabs{\n  position:sticky;top:52px"));
+  assert.ok(html.includes(".workspace-local-tabs{top:110px}"));
 });
