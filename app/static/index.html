@@ -5856,8 +5856,7 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
   });
   buttons.forEach((button,id)=>button.setAttribute("aria-pressed",String(id===activeCategory)));
  };
- buttons.forEach((button,id)=>button.addEventListener("click",event=>{
-  const changed=id!==activeCategory;
+ buttons.forEach((button,id)=>button.addEventListener("click",()=>{
   activate(id);
 
  }));
