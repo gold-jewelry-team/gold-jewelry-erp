@@ -2400,8 +2400,7 @@ async function handleScannedProductCode(code,target){
   }else if(target==="stocktake"){
    await addStocktakeProduct(product);
   }else if(target==="inventory"){
-   $("inventorySearch").value=product.barcode||code;renderInventoryStock();
-   message("globalStatus","已找到："+product.product_code+" · "+product.name);
+   await showScannedInventoryProduct(product,code);
   }else{
    $("search").value=code;await loadProducts();
    message("globalStatus","已找到商品："+product.product_code+" · "+product.name);
@@ -2860,7 +2859,26 @@ async function loadInventoryStock(){
  if($("stockLocationFilter").value)params.set("location_id",$("stockLocationFilter").value);
  inventoryStockRows=await api("/companies/"+companyId+"/inventory/stock?"+params.toString());
  renderInventoryStock();
-}async function loadInventoryMovements(){
+}
+async function showScannedInventoryProduct(product,code){
+ $("inventorySearch").value=product.barcode||code;
+ await loadInventoryStock();
+ let matches=inventoryStockRows.filter(row=>row.product_id===product.id);
+ if(!matches.some(row=>Number(row.quantity)>0)&&!$("includeZeroStock").checked){
+  $("includeZeroStock").checked=true;
+  await loadInventoryStock();
+  matches=inventoryStockRows.filter(row=>row.product_id===product.id);
+ }
+ const identity=(product.product_code||"商品")+" · "+(product.name||"");
+ if(matches.some(row=>Number(row.quantity)>0)){
+  message("globalStatus","已找到商品："+identity+"；已顯示目前篩選位置的庫存。");
+ }else if(matches.length){
+  message("globalStatus","已找到商品："+identity+"；目前篩選位置為零庫存，已自動開啟「顯示零庫存項目」。");
+ }else{
+  message("globalStatus","商品已建檔："+identity+"；目前篩選的據點／儲存位置沒有庫存異動紀錄，請調整儲存位置或確認入庫紀錄。",true);
+ }
+}
+async function loadInventoryMovements(){
  const box=$("movementList");
  if(!companyId||!selectedSiteId){box.innerHTML='<div class="empty">請先選擇公司與據點</div>';return;}
  box.innerHTML='<div class="empty">異動紀錄載入中…</div>';
@@ -5707,7 +5725,23 @@ $("switchScannerCamera").addEventListener("click",async()=>{scanFacingMode=scanF
 $("scanModal").addEventListener("click",event=>{if(event.target===$("scanModal"))closeCameraScanner();});
 window.addEventListener("pagehide",stopCameraScanner);
 $("inventorySearch").addEventListener("input",renderInventoryStock);
-$("inventorySearch").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();renderInventoryStock();}});
+$("inventorySearch").addEventListener("keydown",async e=>{
+ if(e.key!=="Enter")return;
+ e.preventDefault();
+ const code=$("inventorySearch").value.trim();
+ renderInventoryStock();
+ if(!code||!companyId)return;
+ const exactVisible=inventoryStockRows.some(row=>
+  [row.product_code,row.barcode].some(value=>String(value||"").trim().toLocaleLowerCase()===code.toLocaleLowerCase())
+ );
+ if(exactVisible)return;
+ try{
+  const product=await api("/companies/"+companyId+"/products/lookup?code="+encodeURIComponent(code));
+  await showScannedInventoryProduct(product,code);
+ }catch(error){
+  if(error.status!==404)message("globalStatus","條碼查詢失敗："+(error.message||"請稍後再試。"),true);
+ }
+});
 $("stockLocationFilter").addEventListener("change",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
 $("includeZeroStock").addEventListener("change",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
 $("refreshMovements").addEventListener("click",()=>loadInventoryMovements().catch(e=>message("globalStatus",e.message,true)));
