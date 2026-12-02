@@ -46,3 +46,21 @@ test("product action styling adapts to small phones without horizontal overflow"
   assert.ok(html.includes("@media(max-width:380px){\n #productList .product-search-toolbar button{"), "very narrow phone styling should preserve readable buttons");
   assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))"), "product actions should use a compact two-column card layout");
 });
+
+
+test("product numbering settings stay collapsed until advanced adjustment is needed", () => {
+  const start = html.indexOf('<section class="panel span2">\\n<h2>新增單件商品</h2>');
+  const end = html.indexOf('<form id="productForm" class="product-editor-form">', start);
+  assert.ok(start >= 0 && end > start, "the product creation panel should be present");
+  const settings = html.slice(start, end);
+  assert.match(settings, /<details class="product-sequence-settings">[\\s\\S]*?<summary>[\\s\\S]*?商品編號進階設定/);
+  assert.doesNotMatch(settings, /<details class="product-sequence-settings"[^>]*\\bopen\\b/);
+  for (const id of ["nextNumber", "numberWidth", "saveSequence", "sequenceStatus"]) {
+    assert.equal([...html.matchAll(new RegExp('id="' + id + '"', "g"))].length, 1, `expected exactly one #${id}`);
+    assert.ok(settings.includes(`id="${id}"`), `#${id} must remain inside the advanced settings`);
+  }
+  assert.ok(html.includes('$("generateCode").addEventListener("click"'), "automatic number generation must remain wired");
+  assert.ok(html.includes('$("saveSequence").addEventListener("click"'), "sequence settings must keep their existing save handler");
+  assert.ok(html.includes(".product-sequence-settings>summary"), "advanced settings should have a dedicated visible summary style");
+  assert.ok(html.includes("@media(max-width:520px){\\n .product-sequence-settings{"), "the summary should adapt to narrow phones");
+});
