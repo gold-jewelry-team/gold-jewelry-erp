@@ -56,8 +56,8 @@ test("product numbering settings stay collapsed until advanced adjustment is nee
   assert.match(settings, /<details class="product-sequence-settings">[\s\S]*?<summary>[\s\S]*?商品編號進階設定/);
   assert.doesNotMatch(settings, /<details class="product-sequence-settings"[^>]*\bopen\b/);
   for (const id of ["nextNumber", "numberWidth", "saveSequence", "sequenceStatus"]) {
-    assert.equal([...html.matchAll(new RegExp('id="' + id + '"', "g"))].length, 1, \`expected exactly one #\${id}\`);
-    assert.ok(settings.includes(\`id="\${id}"\`), \`#\${id} must remain inside the advanced settings\`);
+    assert.equal([...html.matchAll(new RegExp('id="' + id + '"', "g"))].length, 1, "expected exactly one #" + id);
+    assert.ok(settings.includes('id="' + id + '"'), "the #" + id + " control must remain inside the advanced settings");
   }
   assert.ok(html.includes('$("generateCode").addEventListener("click"'), "automatic number generation must remain wired");
   assert.ok(html.includes('$("saveSequence").addEventListener("click"'), "sequence settings must keep their existing save handler");
