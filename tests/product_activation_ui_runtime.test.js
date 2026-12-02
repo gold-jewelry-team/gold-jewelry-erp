@@ -68,3 +68,32 @@ test("product numbering settings stay collapsed until advanced adjustment is nee
   assert.ok(html.includes("#sequenceStatus{margin:8px 0}"), "sequence operation feedback should remain visible when settings are collapsed");
   assert.ok(html.includes("@media(max-width:520px){\n .product-sequence-settings{"), "the summary should adapt to narrow phones");
 });
+
+
+test("product entry prioritizes name, category, weight and labor before secondary identifiers", () => {
+  const start = html.indexOf('<form id="productForm" class="product-editor-form">');
+  const end = html.indexOf("</form>", start);
+  assert.ok(start >= 0 && end > start, "new product form should exist");
+  const form = html.slice(start, end);
+  const positions = ["productName", "productCategory", "grossWeight", "netWeight", "weightUnit", "laborFee", "productCode", "barcode"]
+    .map(id => form.indexOf('id="' + id + '"'));
+  assert.ok(positions.every(position => position >= 0), "all frequent product entry fields should remain available");
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b), "name, category and weighing should appear before product code and barcode");
+  assert.match(form, /商品基本資料/);
+  assert.match(form, /商品編號與條碼/);
+});
+
+test("optional product specifications and number prefix are collapsed without losing form controls", () => {
+  const start = html.indexOf('<form id="productForm" class="product-editor-form">');
+  const end = html.indexOf("</form>", start);
+  const form = html.slice(start, end);
+  assert.match(form, /<details class="product-extra-details">[\s\S]*?<summary>[\s\S]*?選填規格與其他設定/);
+  assert.doesNotMatch(form, /<details class="product-extra-details"[^>]*\bopen\b/);
+  for (const id of ["productPrefix", "chainLength", "chainLengthUnit", "styleCode", "productNote"]) {
+    assert.equal([...html.matchAll(new RegExp('id="' + id + '"', "g"))].length, 1, "expected exactly one #" + id);
+    assert.ok(form.includes('id="' + id + '"'), "optional field #" + id + " must remain in the product form");
+  }
+  assert.ok(html.includes('$("generateCode").addEventListener("click"'), "number generation handler must remain wired");
+  assert.ok(html.includes(".product-extra-details>summary"), "optional settings should have a visible summary");
+  assert.ok(html.includes("@media(max-width:520px){\n .product-extra-details{"), "optional settings summary should wrap on narrow phones");
+});
