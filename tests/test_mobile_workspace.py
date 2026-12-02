@@ -563,3 +563,20 @@ def test_mobile_workspace_local_tabs_stick_near_top_after_header_scrolls_away():
     assert "@media(max-width:899px){\n .workspace-local-tabs{top:8px}\n}" in html
     # Desktop has its own fixed workbench layering and keeps its existing offset.
     assert ".workspace-local-tabs{position:sticky;top:72px}" in html
+
+
+def test_workspace_tabs_show_actions_without_redundant_helper_rows():
+    response = TestClient(app).get("/app")
+    assert response.status_code == 200
+    html = response.text
+
+    # The visible buttons already name each workspace action; keep the selected state,
+    # but remove the extra title/current-position/status rows above and below them.
+    assert ".category-shortcuts.category-workspace-tabs .category-shortcuts-label," in html
+    assert ".category-shortcuts.category-workspace-tabs .category-shortcuts-status{display:none!important}" in html
+    assert ".workspace-local-tabs-caption{display:none!important}" in html
+    assert 'button.setAttribute("aria-pressed",String(selected))' in html
+    assert 'button.setAttribute("aria-pressed",String(i===index))' in html
+    assert 'nav.setAttribute("aria-label",label+"工作區")' in html
+    # Other categories retain their contextual quick-navigation helpers.
+    assert '本分類快速功能（點選直接定位）' in html
