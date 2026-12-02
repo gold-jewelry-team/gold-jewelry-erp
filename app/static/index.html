@@ -371,6 +371,16 @@ button.secondary{background:#edf2ed;color:#315b46;border-color:#dce6dc}
 #inventoryStockPanel .stock-item-meta>span{display:grid;gap:3px;min-width:0}
 #inventoryStockPanel .stock-item-meta small{font-size:10px;color:#7a827a}
 #inventoryStockPanel .stock-item-meta strong{font-size:12px;font-weight:600;color:#47564b;overflow-wrap:anywhere}
+#inventoryStockPanel .stock-item-quantity>small{font-size:10px;color:#778176}
+#inventoryStockPanel .stock-item-meta{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+#inventoryStockPanel .stock-location-list{display:grid;gap:6px;padding-top:10px;border-top:1px solid #eee9de}
+#inventoryStockPanel .stock-location-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:8px 10px;border:1px solid #e8ece4;border-radius:9px;background:#f8faf6}
+#inventoryStockPanel .stock-location-name{display:grid;gap:2px;min-width:0}
+#inventoryStockPanel .stock-location-name strong{font-size:12px;font-weight:700;color:#48584b;overflow-wrap:anywhere}
+#inventoryStockPanel .stock-location-name small{font-size:10px;color:#778176;overflow-wrap:anywhere}
+#inventoryStockPanel .stock-location-quantity{flex:0 0 auto;min-width:66px;text-align:right;font-size:13px;font-weight:850;font-variant-numeric:tabular-nums;color:#315b46}
+#inventoryStockPanel .stock-location-quantity.is-zero{color:#8a8171}
+#inventoryStockPanel .stock-item-identity .stock-item-location-count{font-size:11px;font-weight:650;color:#768174}
 @media(max-width:380px){
  #inventoryStockPanel .stock-item-head{gap:7px}
  #inventoryStockPanel .stock-item-quantity{min-width:76px;padding:7px 8px}
@@ -2839,16 +2849,50 @@ async function loadInventoryOptions(){
  restorePendingInventoryAdjustment();
  restorePendingInventoryTransfer();
 }
+function groupInventoryStockRows(rows){
+ const groups=new Map();
+ (Array.isArray(rows)?rows:[]).forEach(row=>{
+  const key=String(row.product_id||row.product_code||row.product_name||"");
+  if(!key)return;
+  if(!groups.has(key)){
+   groups.set(key,{product_id:row.product_id,product_code:row.product_code,product_name:row.product_name,barcode:row.barcode,rows:[],quantityMilli:0});
+  }
+  const group=groups.get(key);
+  group.rows.push(row);
+  const quantity=Number(row.quantity||0);
+  if(Number.isFinite(quantity))group.quantityMilli+=Math.round(quantity*1000);
+ });
+ return Array.from(groups.values()).map(group=>({
+  ...group,
+  totalQuantity:group.quantityMilli/1000,
+  rows:group.rows.slice().sort((a,b)=>String(a.location_name||"").localeCompare(String(b.location_name||""),"zh-TW"))
+ })).sort((a,b)=>String(a.product_name||"").localeCompare(String(b.product_name||""),"zh-TW")||
+  String(a.product_code||"").localeCompare(String(b.product_code||""),"zh-TW"));
+}
+function formatStockQuantity(value){
+ const quantity=Number(value);
+ return Number.isFinite(quantity)?quantity.toLocaleString("zh-TW",{maximumFractionDigits:3}):"—";
+}
 function renderInventoryStock(){
  const box=$("stockList"),summary=$("stockResultsSummary");
  if(!companyId||!selectedSiteId){box.innerHTML='<div class="empty">請先選擇公司與據點</div>';summary.textContent="請先選擇公司與據點";renderZeroStockBunnyHint([]);return;}
  const q=$("inventorySearch").value.trim().toLocaleLowerCase();
  const filtered=inventoryStockRows.filter(x=>!q||[x.product_code,x.product_name,x.barcode,x.location_name,x.location_code].some(v=>String(v||"").toLocaleLowerCase().includes(q)));
- const quantityTotal=filtered.reduce((total,row)=>total+Number(row.quantity||0),0);
- summary.textContent="符合 "+filtered.length+" 筆庫存位置資料 · 數量合計 "+quantityTotal+" 件"+(q?" · 搜尋中":"");
+ const grouped=groupInventoryStockRows(filtered);
+ const quantityMilli=filtered.reduce((total,row)=>{const value=Number(row.quantity||0);return total+(Number.isFinite(value)?Math.round(value*1000):0);},0);
+ summary.textContent="符合 "+grouped.length+" 項商品 · "+filtered.length+" 個儲存位置 · 數量合計 "+formatStockQuantity(quantityMilli/1000)+" 件"+(q?" · 搜尋中":"");
  renderZeroStockBunnyHint(filtered);
  const productMap=new Map(inventoryProducts.map(p=>[p.id,p]));
- box.innerHTML=filtered.length?filtered.map(x=>{const product=productMap.get(x.product_id);const weight=product?'<span><small>單件淨重</small><strong>'+escapeHtml(product.net_weight)+' '+escapeHtml(goldUnitLabel(product.weight_unit_code||"QIAN"))+'</strong></span>':'';return '<article class="item stock-item"><div class="stock-item-head"><div class="stock-item-identity"><strong>'+escapeHtml(x.product_name)+'</strong><span class="pill">'+escapeHtml(x.product_code)+'</span></div><div class="stock-item-quantity"><span>目前庫存</span><strong>'+escapeHtml(x.quantity)+'</strong></div></div><div class="stock-item-meta"><span><small>條碼</small><strong>'+escapeHtml(x.barcode||"未設定")+'</strong></span><span><small>儲存位置</small><strong>'+escapeHtml(x.location_name)+'（'+escapeHtml(x.location_code)+'）</strong></span>'+weight+'</div></article>';}).join(""):'<div class="empty">'+(q?"沒有符合搜尋條件的庫存，請檢查條碼或清除搜尋。":"沒有符合條件的庫存資料")+'</div>';
+ box.innerHTML=grouped.length?grouped.map(group=>{
+  const product=productMap.get(group.product_id);
+  const weight=product?'<span><small>單件淨重</small><strong>'+escapeHtml(product.net_weight)+' '+escapeHtml(goldUnitLabel(product.weight_unit_code||"QIAN"))+'</strong></span>':'';
+  const locations=group.rows.map(row=>{
+   const quantity=Number(row.quantity||0);
+   const zeroClass=quantity===0?' is-zero':'';
+   return '<div class="stock-location-row"><span class="stock-location-name"><strong>'+escapeHtml(row.location_name||"未命名位置")+'</strong><small>位置代碼 '+escapeHtml(row.location_code||"—")+'</small></span><span class="stock-location-quantity'+zeroClass+'">'+escapeHtml(formatStockQuantity(quantity))+' 件</span></div>';
+  }).join("");
+  return '<article class="item stock-item"><div class="stock-item-head"><div class="stock-item-identity"><strong>'+escapeHtml(group.product_name)+'</strong><span class="pill">'+escapeHtml(group.product_code)+'</span><span class="stock-item-location-count">'+group.rows.length+' 個儲存位置</span></div><div class="stock-item-quantity"><span>合計庫存</span><strong>'+escapeHtml(formatStockQuantity(group.totalQuantity))+'</strong><small>件</small></div></div><div class="stock-item-meta"><span><small>條碼</small><strong>'+escapeHtml(group.barcode||"未設定")+'</strong></span>'+weight+'</div><div class="stock-location-list">'+locations+'</div></article>';
+ }).join(""):'<div class="empty">'+(q?"沒有符合搜尋條件的庫存，請檢查條碼或清除搜尋。":"沒有符合條件的庫存資料")+'</div>';
 }
 async function loadInventoryStock(){
  const box=$("stockList"),summary=$("stockResultsSummary");
