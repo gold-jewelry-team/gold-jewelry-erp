@@ -1066,16 +1066,17 @@ button.secondary:disabled{opacity:.42}
   <div class="home-section-title">今天要做什麼？</div>
   <p class="home-start-copy">選一個工作開始，系統會帶你到對應的作業畫面。</p>
   <div class="home-actions">
-    <button class="home-action home-action-primary" type="button" data-home-target="quoteWorkbenchPanel"><span class="home-icon">🧾</span><span><strong>開始銷售</strong><small>掃描商品、報價、成交與收款</small></span></button>
+    <button class="home-action home-action-primary" type="button" data-home-target="quoteWorkbenchPanel"><span class="home-icon">🧾</span><span><strong>開始銷售</strong><small>掃描商品、加入報價後可轉入正式銷售</small></span></button>
     <button class="home-action home-action-primary" type="button" data-home-target="inventoryStockPanel"><span class="home-icon">💍</span><span><strong>查商品／庫存</strong><small>查條碼、商品資料與櫃位</small></span></button>
     <button class="home-action home-action-primary" type="button" data-home-target="purchasingPanel"><span class="home-icon">📥</span><span><strong>進貨／到貨</strong><small>建立採購、辦理到貨驗收</small></span></button>
-    <button class="home-action home-action-primary" type="button" data-home-target="stocktakePanel"><span class="home-icon">📋</span><span><strong>開始盤點</strong><small>掃描商品、核對實際數量</small></span></button>
+    <a class="home-action home-action-primary" href="/gold-material" aria-label="金料收受與舊金折抵"><span class="home-icon">⚖️</span><span><strong>金料收受／折抵</strong><small>收受金料、舊金折抵與足金餘額</small></span></a>
     <button class="home-action home-action-primary" type="button" data-home-target="goldPricePanel"><span class="home-icon">🪙</span><span><strong>今日金價</strong><small>查看或更新買進、賣出價格</small></span></button>
     <button class="home-action home-action-primary" type="button" data-home-target="dailyClosingPanel"><span class="home-icon">📊</span><span><strong>打烊結帳</strong><small>核對營業額、收付款與現金</small></span></button>
   </div>
   <details class="home-more">
     <summary><strong>其他功能與查詢</strong><small>客訂、退貨、商品建檔、帳款、銀行與報表</small></summary>
     <div class="home-more-actions">
+      <button class="home-action" type="button" data-home-target="stocktakePanel"><span class="home-icon">📋</span><span><strong>條碼盤點</strong><small>掃描商品、核對實際數量</small></span></button>
       <button class="home-action" type="button" data-home-target="salesHistoryPanel"><span class="home-icon">🗂️</span><span><strong>交易紀錄／退貨</strong><small>查詢銷售、收付款及辦理退貨</small></span></button>
       <button class="home-action" type="button" data-home-target="customerOrderList"><span class="home-icon">📝</span><span><strong>客戶訂單</strong><small>查看訂單、訂金與交貨進度</small></span></button>
       <button class="home-action" type="button" data-home-target="productForm"><span class="home-icon">🏷️</span><span><strong>新增商品</strong><small>建立商品資料與條碼</small></span></button>
@@ -1084,7 +1085,6 @@ button.secondary:disabled{opacity:.42}
       <button class="home-action" type="button" data-home-target="cashDrawerPanel"><span class="home-icon">💵</span><span><strong>現金櫃異動</strong><small>備用金與其他現金收支</small></span></button>
       <a class="home-action" href="/reports" aria-label="營運報表"><span class="home-icon">📈</span><span><strong>營運報表</strong><small>查看今日、本月營運與異常</small></span></a>
       <a class="home-action" href="/banking" aria-label="銀行帳戶與對帳"><span class="home-icon">🏦</span><span><strong>銀行帳戶／對帳</strong><small>帳戶餘額、存提款及對帳單</small></span></a>
-      <a class="home-action" href="/gold-material" aria-label="金料往來管理"><span class="home-icon">⚖️</span><span><strong>金料往來</strong><small>足金餘額、舊金收受與折抵</small></span></a>
     </div>
   </details>
   <details class="home-tips">
