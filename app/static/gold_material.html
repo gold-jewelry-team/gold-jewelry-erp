@@ -29,11 +29,13 @@ button.secondary{background:#edf1ed;color:#263b30}button.danger{background:#fff0
 .empty{font-size:13px;color:#788079;padding:16px 0;text-align:center}.hidden{display:none!important}
 .summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
 .summary{padding:12px;border:1px solid #e7eae6;border-radius:11px;background:#fbfcfa}.summary span{display:block;font-size:11px;color:#69746c}.summary strong{display:block;font-size:18px;color:#294533;margin-top:4px}
-.table-wrap{overflow-x:auto;border:1px solid #e8ebe7;border-radius:10px}table{width:100%;border-collapse:collapse;min-width:720px;font-size:12px}
+.table-wrap{overflow-x:auto;border:1px solid #e8ebe7;border-radius:10px}.movement-cards{display:none}table{width:100%;border-collapse:collapse;min-width:720px;font-size:12px}
 th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #edf0ec;vertical-align:top}th{background:#f6f8f5;color:#4a574d;white-space:nowrap}tr:last-child td{border-bottom:0}
+.extra-fields{margin-top:10px;border:1px solid #e5e9e4;border-radius:11px;background:#fbfcfa}.extra-fields>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;cursor:pointer;list-style:none;color:#314536;font-size:13px;font-weight:700}.extra-fields>summary::-webkit-details-marker{display:none}.extra-fields>summary:after{content:"＋";font-size:16px;color:#718272}.extra-fields[open]>summary:after{content:"－"}.extra-fields>summary span{font-size:11px;font-weight:500;color:#738078;text-align:right}.extra-fields-grid{padding:0 12px 10px}
+.movement-card{border:1px solid #e5e9e4;border-radius:12px;background:#fff;padding:12px;display:grid;gap:10px;min-width:0}.movement-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0}.movement-card-title{display:grid;gap:5px;min-width:0}.movement-card-title strong{font-size:14px;overflow-wrap:anywhere}.movement-card-head time{font-size:11px;line-height:1.45;color:#737e76;text-align:right;flex:0 0 auto}.movement-card-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.movement-card-metric{min-width:0;border-radius:9px;background:#f7f9f6;padding:8px}.movement-card-metric span{display:block;font-size:10px;color:#707b73}.movement-card-metric strong{display:block;margin-top:4px;font-size:12px;color:#294533;overflow-wrap:anywhere}.movement-card-meta{display:grid;gap:3px;font-size:11px;color:#56635a;line-height:1.5;overflow-wrap:anywhere}.movement-card-note{margin:0;font-size:11px;color:#6a746d;line-height:1.5;overflow-wrap:anywhere}.movement-card-settlement{margin:0;font-size:11px;color:#665637}
 .allocation-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(110px,.8fr) auto;gap:8px;align-items:end;border:1px solid #e8ebe7;border-radius:10px;padding:9px;margin-top:8px}
 .notice{padding:10px 12px;border-radius:10px;background:#f7f5ef;color:#665637;font-size:12px;line-height:1.6;margin:8px 0}
-@media(max-width:700px){main{padding:10px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.panel{padding:12px}.header-row{align-items:flex-start;flex-direction:column}.back{align-self:flex-start}.summary-grid{grid-template-columns:1fr}.allocation-row{grid-template-columns:1fr 1fr}.allocation-row button{grid-column:1/-1}}
+@media(max-width:700px){main{padding:10px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.panel{padding:12px}.header-row{align-items:flex-start;flex-direction:column}.back{align-self:flex-start}.summary-grid{grid-template-columns:1fr}.allocation-row{grid-template-columns:1fr 1fr}.allocation-row button{grid-column:1/-1}.table-wrap{display:none}.movement-cards{display:grid;gap:8px}.movement-card-metrics{gap:5px}.movement-card-metric{padding:7px 6px}.movement-card-metric strong{font-size:11px}.extra-fields>summary{align-items:flex-start;flex-wrap:wrap}.extra-fields>summary span{width:100%;text-align:left}}
 </style>
 <link rel="stylesheet" href="/theme.css?v=botanical-jewelry-bunny-global-20261127e">
 </head>
@@ -75,11 +77,16 @@ th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #edf0ec;vertical-
    <div class="field"><label for="goldPrice">估價金價</label><input id="goldPrice" type="number" min="0.01" step="0.01" required></div>
    <div class="field"><label for="priceUnit">金價單位</label><select id="priceUnit"><option value="G">每公克</option><option value="QIAN" selected>每錢</option><option value="LIANG">每兩</option></select></div>
    <div class="field"><label for="deduction">折減／處理費（TWD）</label><input id="deduction" type="number" min="0" step="0.01" value="0" required></div>
-   <div class="field"><label for="supplierSelect">供應商（交付折抵必填）</label><select id="supplierSelect"><option value="">不指定</option></select></div>
-   <div class="field"><label for="purchaseSelect">關聯採購單（選填）</label><select id="purchaseSelect"><option value="">不指定</option></select></div>
-   <div class="field wide" id="sourceTypeField"><label for="sourceType">來源類型（選填）</label><input id="sourceType" maxlength="30" placeholder="例如 PURCHASE_SETTLEMENT"></div>
-   <div class="field wide"><label for="movementNote">備註</label><textarea id="movementNote" maxlength="500"></textarea></div>
   </div>
+  <details class="extra-fields" id="movementExtraDetails">
+   <summary><strong>補充資訊（選填）</strong><span>供應商、採購關聯、來源類型與備註</span></summary>
+   <div class="grid extra-fields-grid">
+    <div class="field"><label for="supplierSelect">供應商（交付折抵必填）</label><select id="supplierSelect"><option value="">不指定</option></select></div>
+    <div class="field"><label for="purchaseSelect">關聯採購單（選填）</label><select id="purchaseSelect"><option value="">不指定</option></select></div>
+    <div class="field wide" id="sourceTypeField"><label for="sourceType">來源類型（選填）</label><input id="sourceType" maxlength="30" placeholder="例如 PURCHASE_SETTLEMENT"></div>
+    <div class="field wide"><label for="movementNote">備註</label><textarea id="movementNote" maxlength="500"></textarea></div>
+   </div>
+  </details>
   <div class="notice" id="valuationPreview">輸入重量及金價後，這裡會顯示預估淨重、足金量及估值。實際結果以伺服器計算為準。</div>
   <div id="allocationPanel" class="hidden">
    <h3>供應商帳單折抵分攤</h3>
@@ -135,7 +142,27 @@ function renderBalance(row){
  $("balanceLiang").textContent=fmt(g/37.5,4);
 }
 function renderMovementList(){
- $("movementList").innerHTML=state.movements.length?'<div class="table-wrap"><table><thead><tr><th>日期</th><th>單號／類型</th><th>成色</th><th>毛重／淨重</th><th>足金量（公克）</th><th>估值</th><th>供應商／備註</th></tr></thead><tbody>'+state.movements.map(x=>'<tr><td>'+esc(new Date(x.occurred_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}))+'</td><td>'+esc(x.movement_no)+'<br><span class="pill">'+esc(typeLabels[x.movement_type]||"其他金料異動")+'</span></td><td>'+esc(x.purity_label)+'（'+esc(x.purity_ratio)+'）</td><td>'+fmt(x.gross_weight)+'／'+fmt(x.net_weight)+' '+esc(weightUnitLabel(x.weight_unit_code))+'</td><td>'+fmt(x.fine_gold_weight_g)+'</td><td>NT$ '+money(x.valuation_amount)+'</td><td>'+esc(supplierName(x.supplier_id))+(x.note?'<br><span class="muted">'+esc(x.note)+'</span>':"")+(x.allocations?.length?'<br><span class="muted">帳單折抵 '+x.allocations.length+' 筆</span>':"")+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">目前據點尚無金料異動</div>';
+ if(!state.movements.length){
+  $("movementList").innerHTML='<div class="empty">目前據點尚無金料異動</div>';
+  return;
+ }
+ const rows=state.movements.map(x=>{
+  const dateText=new Date(x.occurred_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"});
+  const date=esc(dateText);
+  const movementType=esc(typeLabels[x.movement_type]||"其他金料異動");
+  const number=esc(x.movement_no);
+  const purity=esc(x.purity_label)+"（"+esc(x.purity_ratio)+"）";
+  const weight=fmt(x.gross_weight)+"／"+fmt(x.net_weight)+" "+esc(weightUnitLabel(x.weight_unit_code));
+  const fine=fmt(x.fine_gold_weight_g);
+  const valuation="NT$ "+money(x.valuation_amount);
+  const supplier=esc(supplierName(x.supplier_id));
+  const note=x.note?esc(x.note):"";
+  const settlement=x.allocations?.length?"帳單折抵 "+x.allocations.length+" 筆":"";
+  const desktop='<tr><td>'+date+'</td><td>'+number+'<br><span class="pill">'+movementType+'</span></td><td>'+purity+'</td><td>'+weight+'</td><td>'+fine+'</td><td>'+valuation+'</td><td>'+supplier+(note?'<br><span class="muted">'+note+'</span>':"")+(settlement?'<br><span class="muted">'+settlement+'</span>':"")+'</td></tr>';
+  const mobile='<article class="movement-card"><div class="movement-card-head"><div class="movement-card-title"><strong>'+number+'</strong><span class="pill">'+movementType+'</span></div><time datetime="'+esc(x.occurred_at)+'">'+date+'</time></div><div class="movement-card-metrics"><div class="movement-card-metric"><span>毛重／淨重</span><strong>'+weight+'</strong></div><div class="movement-card-metric"><span>足金量</span><strong>'+fine+' g</strong></div><div class="movement-card-metric"><span>估值</span><strong>'+valuation+'</strong></div></div><div class="movement-card-meta"><span>成色：'+purity+'</span><span>供應商：'+supplier+'</span></div>'+(note?'<p class="movement-card-note">備註：'+note+'</p>':"")+(settlement?'<p class="movement-card-settlement">'+settlement+'</p>':"")+'</article>';
+  return {desktop,mobile};
+ });
+ $("movementList").innerHTML='<div class="table-wrap"><table><thead><tr><th>日期</th><th>單號／類型</th><th>成色</th><th>毛重／淨重</th><th>足金量（公克）</th><th>估值</th><th>供應商／備註</th></tr></thead><tbody>'+rows.map(x=>x.desktop).join("")+'</tbody></table></div><div class="movement-cards">'+rows.map(x=>x.mobile).join("")+'</div>';
 }
 async function loadCompanies(){
  const rows=await api("/companies");
@@ -251,8 +278,15 @@ function toggleDeliveryFields(){
  const delivery=$("movementType").value==="SUPPLIER_DELIVERY";
  $("allocationPanel").classList.toggle("hidden",!delivery);
  $("supplierSelect").required=delivery;
- if(delivery&&$("sourceType").value.trim()==="")$("sourceType").value="PURCHASE_SETTLEMENT";
- if(!delivery){$("supplierSelect").required=false;state.bills=[];$("allocationRows").innerHTML="";$("allocationTotal").textContent="";}
+ if(delivery){
+  $("movementExtraDetails").open=true;
+  if($("sourceType").value.trim()==="")$("sourceType").value="PURCHASE_SETTLEMENT";
+ }
+ if(!delivery){
+  $("supplierSelect").required=false;state.bills=[];$("allocationRows").innerHTML="";$("allocationTotal").textContent="";
+  const hasExtra=Boolean($("supplierSelect").value||$("purchaseSelect").value||$("sourceType").value.trim()||$("movementNote").value.trim());
+  if(!hasExtra)$("movementExtraDetails").open=false;
+ }
 }
 async function refreshAll(){
  if(!state.companyId||!state.siteId)return;
