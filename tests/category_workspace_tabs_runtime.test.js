@@ -39,3 +39,14 @@ test("all workspace categories use the same responsive shortcut bar", () => {
   assert.ok(html.includes('shortcuts.setAttribute("aria-label",workspaceTitles[category]+"工作區切換")'), "each workspace selector should have a category-specific accessible name");
   assert.ok(html.includes(".category-shortcuts.category-workspace-tabs{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden"), "all workspace tabs should work on narrow screens");
 });
+
+
+test("product and barcode workspace opens the product list before setup-only tasks", () => {
+  const start = html.indexOf("const renderShortcuts=");
+  const end = html.indexOf("const applySettingsFilter=", start);
+  const renderer = html.slice(start, end);
+  assert.ok(renderer.includes('if(category==="products"){'), "product workspace should have an explicit ordering rule");
+  assert.ok(renderer.includes('new Map(["商品清單","新增單件商品","新增商品分類","編輯商品資料"].map((title,index)=>[title,index]))'), "product list should be the first preferred destination");
+  assert.ok(renderer.includes('categoryPanels.sort((a,b)=>(productWorkspaceOrder.get(titleFor(a))??99)-(productWorkspaceOrder.get(titleFor(b))??99))'), "tab buttons and the default selected panel should share the same order");
+  assert.ok(renderer.includes('if(!categoryPanels.includes(selectedPanel))selectedPanel=categoryPanels[0]||null'), "the first ordered workspace should be the default selection");
+});

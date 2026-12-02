@@ -1111,6 +1111,61 @@ button.secondary:disabled{opacity:.42}
  }
  #inventoryStockPanel .inventory-search-actions #refreshStock{width:100%}
 }
+
+/* PR #388：商品清單優先，搜尋／掃描及商品卡片操作層級更清楚 */
+#productList .product-search-toolbar{
+ display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;
+ align-items:stretch;margin:0 0 10px;
+}
+#productList .product-search-toolbar input{
+ min-width:0;min-height:48px;border-color:#d8c99f;background:#fff;
+ font-size:15px;
+}
+#productList .product-search-toolbar button{
+ min-height:48px;padding:10px 15px;white-space:nowrap;
+}
+#productList #searchButton{
+ min-width:92px;background:#285b40;color:#fff;font-weight:800;
+}
+#productList #scanProductButton{
+ min-width:94px;border:1px solid #e5d7b5;background:#f7f0de;color:#6f5624;
+ font-weight:700;
+}
+#productList .product-inactive-filter{
+ display:flex;align-items:center;gap:7px;min-height:42px;width:max-content;
+ max-width:100%;margin:0 0 8px;padding:7px 11px;border:1px solid #e4e8df;
+ border-radius:10px;background:#f7f8f4;color:#4c5b50;font-size:12px;font-weight:600;
+}
+#productList .product-inactive-filter input{
+ flex:0 0 auto;width:18px;min-height:18px;margin:0!important;
+}
+#productList .product-item-actions{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+}
+#productList .product-item-actions button{
+ width:100%;min-width:0;min-height:44px;padding:9px 11px;white-space:normal;
+}
+#productList .product-item-actions [data-edit-product]{
+ grid-column:1/-1;background:#285b40;color:#fff;font-weight:800;
+}
+#productList .product-item-actions [data-print-product-label]{
+ border:1px solid #e5d7b5;background:#f7f0de;color:#6f5624;font-weight:800;
+}
+#productList .product-item-actions [data-toggle-product][data-active="false"]{
+ grid-column:1/-1;
+}
+@media(max-width:520px){
+ #productList .product-search-toolbar{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;
+ }
+ #productList .product-search-toolbar input{grid-column:1/-1}
+ #productList .product-search-toolbar button{width:100%;padding:9px 8px}
+ #productList .product-item-actions{gap:7px}
+}
+@media(max-width:380px){
+ #productList .product-search-toolbar button{font-size:13px}
+ #productList .product-item-actions button{font-size:12px;padding:9px 7px}
+}
 </style>
 </head>
 <body>
@@ -1938,8 +1993,8 @@ button.secondary:disabled{opacity:.42}
 </section>
 <section class="panel products">
 <h2>商品清單</h2>
-<div class="toolbar"><input id="search" placeholder="搜尋編號、條碼或名稱" aria-label="搜尋商品"><button id="searchButton" type="button">搜尋</button><button id="scanProductButton" class="secondary" type="button">掃描</button></div>
-<label class="muted"><input id="productIncludeInactive" type="checkbox" style="width:auto;min-height:0;margin-right:6px">顯示已停用商品</label>
+<div class="toolbar product-search-toolbar"><input id="search" placeholder="搜尋編號、條碼或名稱" aria-label="搜尋商品"><button id="searchButton" type="button">搜尋商品</button><button id="scanProductButton" class="secondary" type="button">掃描條碼</button></div>
+<label class="muted product-inactive-filter"><input id="productIncludeInactive" type="checkbox" style="width:auto;min-height:0;margin-right:6px">顯示已停用商品</label>
 <p class="sub">停用商品不會刪除庫存或歷史交易，但不會出現在一般銷售、採購選單；需要時可重新啟用。</p>
 <div id="productList" aria-live="polite"><div class="empty">請先選擇公司</div></div>
 </section>
@@ -6162,6 +6217,10 @@ loadCompanies().catch(e=>message("globalStatus",e.message,true));
    shortcuts.setAttribute("aria-label","本分類快速功能");
   }
   const categoryPanels=panels.filter(p=>p.dataset.category===category);
+  if(category==="products"){
+   const productWorkspaceOrder=new Map(["商品清單","新增單件商品","新增商品分類","編輯商品資料"].map((title,index)=>[title,index]));
+   categoryPanels.sort((a,b)=>(productWorkspaceOrder.get(titleFor(a))??99)-(productWorkspaceOrder.get(titleFor(b))??99));
+  }
   const expandAll=document.createElement("button");
   expandAll.type="button";
   expandAll.className="shortcut-action";
