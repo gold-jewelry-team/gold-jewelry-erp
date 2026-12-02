@@ -29,6 +29,9 @@ test("category shortcuts highlight the panel currently under the reading positio
 });
 
 test("current shortcut highlighting respects desktop and mobile panel offsets", () => {
-  assert.ok(source.includes('window.matchMedia("(min-width: 900px)").matches?260:24'), "desktop and mobile should use their own reading offsets");
+  assert.ok(source.includes('const desktopLayout=window.matchMedia("(min-width: 900px)").matches;'), "desktop should detect the fixed workbench layout");
+  assert.ok(source.includes("const workspaceRect=desktopLayout?main.getBoundingClientRect():null;"), "desktop should measure the visible work area");
+  assert.ok(source.includes("Math.min(workspaceRect.bottom-24,workspaceRect.top+112)"), "desktop should read from the visible region below sticky navigation");
+  assert.ok(source.includes("desktopLayout?Math.min(workspaceRect.bottom-24,workspaceRect.top+112):24"), "mobile should retain its document-scroll reading offset");
   assert.ok(html.includes('.category-shortcuts button[aria-current="location"]{background:#e7f2e9'), "the active shortcut should use the soft jade current-position style");
 });

@@ -26,6 +26,21 @@ test("window scrolling remains supported for mobile and tablet layouts", () => {
   );
 });
 
+test("desktop current-position tracking uses the fixed work area's visible reading region", () => {
+  assert.ok(
+    tracker.includes('const workspaceRect=desktopLayout?main.getBoundingClientRect():null;'),
+    "desktop tracking should measure the actual work area's viewport position"
+  );
+  assert.ok(
+    tracker.includes('Math.min(workspaceRect.bottom-24,workspaceRect.top+112)'),
+    "desktop tracking should anchor below the sticky shortcut bar without using a fixed viewport coordinate"
+  );
+  assert.ok(
+    tracker.includes('desktopLayout?Math.min(workspaceRect.bottom-24,workspaceRect.top+112):24'),
+    "mobile and tablet should retain their natural document-scroll anchor"
+  );
+});
+
 test("scroll updates are coalesced into one animation frame", () => {
   assert.ok(tracker.includes("if(scrollSpyFrame)return;"), "repeated scroll events should not queue duplicate updates");
   assert.ok(tracker.includes("window.requestAnimationFrame(()=>{"), "scroll updates should be scheduled efficiently");
