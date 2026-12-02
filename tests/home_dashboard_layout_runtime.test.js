@@ -24,20 +24,20 @@ test("primary home actions surface daily gold-material intake without adding mor
   const dashboardEnd = html.indexOf('<section class="panel span2" id="quoteWorkbenchPanel"', dashboardStart);
   assert.ok(dashboardStart >= 0 && dashboardEnd > dashboardStart, "missing home dashboard boundaries");
   const dashboard = html.slice(dashboardStart, dashboardEnd);
-  const primary = dashboard.match(/<div class="home-actions">([\\s\\S]*?)<\\/div>\\s*<details class="home-more">/)?.[1];
+  const primary = dashboard.match(/<div class="home-actions">([\s\S]*?)<\/div>\s*<details class="home-more">/)?.[1];
   assert.ok(primary, "missing primary home actions");
   assert.equal((primary.match(/class="home-action home-action-primary"/g) || []).length, 6,
     "keep the primary home action count unchanged");
-  assert.match(primary, /href="\\/gold-material"[\\s\\S]*<strong>金料收受／折抵<\\/strong>/,
+  assert.match(primary, /href="\/gold-material"[\s\S]*<strong>金料收受／折抵<\/strong>/,
     "gold-material intake and old-gold settlement should be a primary shortcut");
-  assert.match(primary, /<strong>開始銷售<\\/strong><small>掃描商品、加入報價後可轉入正式銷售<\\/small>/,
+  assert.match(primary, /<strong>開始銷售<\/strong><small>掃描商品、加入報價後可轉入正式銷售<\/small>/,
     "describe the quote-first path accurately");
   assert.doesNotMatch(primary, /stocktakePanel/, "infrequent barcode stocktaking should stay in secondary actions");
 
-  const secondary = dashboard.match(/<div class="home-more-actions">([\\s\\S]*?)<\\/div>\\s*<\\/details>/)?.[1];
+  const secondary = dashboard.match(/<div class="home-more-actions">([\s\S]*?)<\/div>\s*<\/details>/)?.[1];
   assert.ok(secondary, "missing secondary home actions");
-  assert.match(secondary, /data-home-target="stocktakePanel"[\\s\\S]*<strong>條碼盤點<\\/strong>/,
+  assert.match(secondary, /data-home-target="stocktakePanel"[\s\S]*<strong>條碼盤點<\/strong>/,
     "barcode stocktaking must remain available in secondary actions");
-  assert.equal((html.match(/href="\\/gold-material"/g) || []).length, 1,
+  assert.equal((html.match(/href="\/gold-material"/g) || []).length, 1,
     "gold-material should appear only once on the home dashboard");
 });
