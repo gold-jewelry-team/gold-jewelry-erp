@@ -18,7 +18,7 @@ def test_home_dashboard_prioritizes_six_daily_tasks_and_folds_secondary_tools():
         "開始銷售",
         "查商品／庫存",
         "進貨／到貨",
-        "開始盤點",
+        "金料收受／折抵",
         "今日金價",
         "打烊結帳",
     ):
@@ -35,9 +35,11 @@ def test_home_dashboard_prioritizes_six_daily_tasks_and_folds_secondary_tools():
         "現金櫃異動",
         "營運報表",
         "銀行帳戶／對帳",
-        "金料往來",
     ):
         assert label in html
+
+    assert "條碼盤點" in html
+    assert 'href="/gold-material"' in primary_actions
 
 
 def test_every_home_shortcut_target_resolves_to_one_unique_element():
