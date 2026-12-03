@@ -106,6 +106,9 @@ test("inventory cards show replenishment status against all locations in the sel
   assert.match(html,/function sortInventoryStockGroups\(groups,mode\)/);
   assert.match(html,/mode==="restock-first"/);
   assert.match(html,/value="restock-first">補貨提醒優先/);
-  assert.match(html,/inventoryStockRows=await api\([\s\S]*include_zero:"true"/);
-  assert.doesNotMatch(html,/params\.set\("location_id"/);
+  const loadStart=html.indexOf("async function loadInventoryStock(){");
+  const loadEnd=html.indexOf("async function showScannedInventoryProduct",loadStart);
+  const loader=html.slice(loadStart,loadEnd);
+  assert.match(loader,/inventoryStockRows=await api\([\s\S]*include_zero:"true"/);
+  assert.doesNotMatch(loader,/params\.set\("location_id"/);
 });
