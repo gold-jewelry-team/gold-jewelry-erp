@@ -137,6 +137,7 @@ def list_supplier_bills(
     site_id: UUID | None = None,
     supplier_id: UUID | None = None,
     status: str | None = Query(default=None, pattern="^(OPEN|PARTIALLY_PAID|PAID|VOID)$"),
+    purchase_ids: list[UUID] | None = Query(default=None),
     due_before: date | None = None,
     bill_date_from: date | None = None,
     bill_date_to: date | None = None,
@@ -162,6 +163,8 @@ def list_supplier_bills(
         statement = statement.where(SupplierBill.supplier_id == supplier_id)
     if status:
         statement = statement.where(SupplierBill.status == status)
+    if purchase_ids:
+        statement = statement.where(SupplierBill.purchase_id.in_(purchase_ids))
     if due_before:
         statement = statement.where(SupplierBill.due_date <= due_before)
     if bill_date_from:
