@@ -336,12 +336,13 @@ function renderSupplierReconciliation(){
  $("supplierReconSummary").innerHTML=metrics.map(([label,value])=>'<article class="item"><span class="muted">'+esc(label)+'</span><strong>'+esc(value)+' 筆</strong></article>').join("");
  $("supplierReconStatus").textContent="本次列表包含 "+(s.supplier_payment_count||0)+" 筆轉帳付款、"+(s.supplier_reversal_count||0)+" 筆轉帳退回；已與對帳單配對 "+(s.statement_matched_count||0)+" 筆。最多顯示最近 100 筆各類來源及未配對明細，候選資料僅供人工確認。";
  $("supplierReconRows").innerHTML=data.rows?.length?data.rows.map(row=>{
-  const candidateText=(row.candidate_lines||[]).map(line=>'<div class="muted">候選：'+esc(line.transaction_date)+' · '+esc(line.description)+' · NT$ '+fmtMoney(line.amount)+' · '+esc(line.source_file_name)+'</div>').join("");
+  const candidateText=(row.candidate_lines||[]).map(line=>'<div class="muted">候選：'+esc(line.transaction_date)+' · '+esc(line.description)+' · NT$ '+fmtMoney(line.amount)+' · 參考編號 '+esc(line.reference_no||"—")+' · '+esc(line.source_file_name)+'</div>').join("");
   const statementText=row.statement_match?'<div class="muted">對帳單：'+esc(row.statement_match.source_file_name)+' · '+esc(row.statement_match.transaction_date)+' · '+esc(row.statement_match.description)+'</div>':"";
   const bankText=row.bank_account_label?'<div class="muted">銀行流水：'+esc(row.bank_account_label)+' · '+esc(row.bank_transaction_date||"日期未設定")+'</div>':"";
   const relatedText=row.related_payment_no?'<div class="muted">原付款單：'+esc(row.related_payment_no)+'</div>':"";
+  const referenceText=row.reference_no?'<div class="muted">參考編號：'+esc(row.reference_no)+'</div>':"";
   const candidateHint=row.candidate_lines?.length?'<div class="notice">找到 '+row.candidate_lines.length+' 筆可能對應的未配對明細，請再核對銀行參考編號。'+candidateText+'</div>':"";
-  return '<article class="item"><div class="item-head"><strong>'+esc(row.source_no)+' · '+esc(row.supplier_name)+'</strong><span class="pill">'+esc(supplierReconStatusLabel(row.link_status))+'</span></div><div>'+esc(row.source_label)+' · '+esc(row.occurred_at?fmtDate(row.occurred_at):"日期未設定")+' · '+(row.direction==="OUT"?"銀行支出":"銀行收入")+' · <strong>NT$ '+fmtMoney(row.amount)+'</strong></div>'+relatedText+bankText+statementText+candidateHint+'</article>';
+  return '<article class="item"><div class="item-head"><strong>'+esc(row.source_no)+' · '+esc(row.supplier_name)+'</strong><span class="pill">'+esc(supplierReconStatusLabel(row.link_status))+'</span></div><div>'+esc(row.source_label)+' · '+esc(row.occurred_at?fmtDate(row.occurred_at):"日期未設定")+' · '+(row.direction==="OUT"?"銀行支出":"銀行收入")+' · <strong>NT$ '+fmtMoney(row.amount)+'</strong></div>'+relatedText+referenceText+bankText+statementText+candidateHint+'</article>';
  }).join(""):'<div class="empty">目前沒有符合條件的供應商轉帳付款或退回。</div>';
  const lines=data.unmatched_statement_lines||[];
  const otherCount=Math.max(0,(s.unmatched_statement_line_count||0)-lines.length);
