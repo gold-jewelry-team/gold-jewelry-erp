@@ -387,6 +387,14 @@ button.secondary{background:#edf2ed;color:#315b46;border-color:#dce6dc}
 #inventoryStockPanel .stock-restock-alert small{font-size:10px;color:#806a41;line-height:1.45;overflow-wrap:anywhere}
 #inventoryStockPanel .stock-restock-alert.is-empty{border-color:#ebc6bd;background:#fff2ed;color:#9b392b}
 #inventoryStockPanel .stock-restock-alert.is-empty small{color:#95574e}
+#inventoryReplenishmentPanel .replenishment-select-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:#536b55}
+#inventoryReplenishmentPanel .replenishment-select-label input{width:18px;height:18px;min-height:18px;accent-color:#6f9678}
+#purchasingPanel .purchase-line-edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#purchasingPanel .purchase-line-edit-grid label{display:grid;gap:4px;min-width:0}
+#purchasingPanel .purchase-line-edit-grid label small,#purchasingPanel .purchase-line-edit-grid>span small{font-size:11px;color:#68746b}
+#purchasingPanel .purchase-line-edit-grid input{width:100%;min-width:0;min-height:40px;padding:7px 9px;border:1px solid #cfd8cf;border-radius:9px;font:inherit;font-size:14px}
+#purchasingPanel .purchase-line-edit-grid>span{display:grid;align-content:center;gap:4px}
+@media(min-width:650px){#purchasingPanel .purchase-line-edit-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #inventoryReplenishmentPanel .replenishment-summary{margin:2px 0 10px;padding:10px 12px;border:1px solid #e1e8de;border-radius:11px;background:#f3f7f1;color:#46584a;font-size:12px;font-weight:750;line-height:1.6;font-variant-numeric:tabular-nums}
 #inventoryReplenishmentPanel .replenishment-controls{grid-template-columns:minmax(0,1fr) minmax(160px,.38fr);align-items:end;gap:9px}
 #inventoryReplenishmentPanel .replenishment-item{gap:11px;padding:14px;border-color:#e8e2d5;background:#fffefa}
@@ -1451,6 +1459,7 @@ button.secondary:disabled{opacity:.42}
 </div>
 <div class="actions"><button id="refreshReplenishment" class="secondary" type="button">重新整理補貨清單</button></div>
 <div id="replenishmentSummary" class="replenishment-summary" aria-live="polite">請先選擇公司與據點</div>
+<div class="actions"><span id="replenishmentSelectionCount" class="muted">尚未選取商品</span><button id="createPurchaseFromReplenishment" type="button" disabled>將選取商品帶入採購草稿</button></div>
 <div id="replenishmentList" aria-live="polite"><div class="empty">請先選擇公司與據點</div></div>
 </section>
 <section class="panel span2" id="stocktakePanel">
@@ -2181,6 +2190,7 @@ let editingSupplierBillId="";
 let selectedSupplierBill=null;
 let selectedSupplierPayment=null;
 let purchaseCartLines=[];
+let selectedReplenishmentProductIds=new Set();
 let editingPurchaseId="";
 let purchasesById=new Map();
 let selectedPurchase=null;
@@ -3046,7 +3056,8 @@ function renderInventoryReplenishmentList(){
      return '<div class="replenishment-location-row"><span class="replenishment-location-name"><strong>'+escapeHtml(location.locationName)+'</strong><small>'+escapeHtml(location.locationCode)+escapeHtml(inactive)+'</small></span><span class="replenishment-location-quantity'+zeroClass+'">'+escapeHtml(formatStockQuantity(quantity))+' 件</span></div>';
     }).join("")
    :'<div class="replenishment-no-history">此商品在本據點尚無任何庫存異動紀錄；系統以 0 件計算。請再核對實際商品與儲存位置。</div>';
-  return '<article class="item replenishment-item"><div class="replenishment-item-head"><div class="replenishment-identity"><strong>'+escapeHtml(item.productName)+'</strong><span class="pill">'+escapeHtml(item.productCode)+'</span><span class="replenishment-status'+(isZero?' is-empty':'')+'">'+statusLabel+'</span></div></div><div class="replenishment-numbers"><div class="replenishment-number"><small>目前庫存（全位置合計）</small><strong>'+escapeHtml(formatStockQuantity(item.siteQuantity))+' 件</strong></div><div class="replenishment-number is-threshold"><small>補貨警戒量</small><strong>'+escapeHtml(formatStockQuantity(item.reorderPoint))+' 件</strong></div></div><div class="replenishment-locations"><strong>儲存位置分布 · '+item.locationRows.length+' 個有異動紀錄的位置</strong>'+locationMarkup+'</div><div class="actions replenishment-item-actions"><button class="secondary" type="button" data-replenishment-product="'+escapeHtml(item.productId)+'">前往庫存查詢</button></div></article>';
+  const checked=selectedReplenishmentProductIds.has(String(item.productId));
+  return '<article class="item replenishment-item"><div class="replenishment-item-head"><div class="replenishment-identity"><label class="replenishment-select-label"><input type="checkbox" data-replenishment-select="'+escapeHtml(item.productId)+'" '+(checked?'checked':'')+'><span>加入採購草稿</span></label><strong>'+escapeHtml(item.productName)+'</strong><span class="pill">'+escapeHtml(item.productCode)+'</span><span class="replenishment-status'+(isZero?' is-empty':'')+'">'+statusLabel+'</span></div></div><div class="replenishment-numbers"><div class="replenishment-number"><small>目前庫存（全位置合計）</small><strong>'+escapeHtml(formatStockQuantity(item.siteQuantity))+' 件</strong></div><div class="replenishment-number is-threshold"><small>補貨警戒量</small><strong>'+escapeHtml(formatStockQuantity(item.reorderPoint))+' 件</strong></div></div><div class="replenishment-locations"><strong>儲存位置分布 · '+item.locationRows.length+' 個有異動紀錄的位置</strong>'+locationMarkup+'</div><div class="actions replenishment-item-actions"><button class="secondary" type="button" data-replenishment-product="'+escapeHtml(item.productId)+'">前往庫存查詢</button></div></article>';
  }).join(""):'<div class="empty">'+(query?"沒有符合搜尋條件的補貨商品。":"目前沒有需要補貨的商品。請確認商品是否已設定補貨警戒量。")+'</div>';
 }
 function sortInventoryStockGroups(groups,mode){
@@ -4807,8 +4818,9 @@ const purchaseStatusLabels={DRAFT:"草稿",ORDERED:"已下單",PARTIALLY_RECEIVE
 const expenseCategoryLabels={RENT:"租金",UTILITIES:"水電瓦斯",SALARIES:"薪資",SUPPLIES:"耗材",SHIPPING:"運費",REPAIR:"維修",OTHER:"其他"};
 const drawerTypeLabels={BANK_DEPOSIT:"存入銀行",BANK_WITHDRAWAL:"銀行提款",FLOAT_INCREASE:"增加備用金",FLOAT_DECREASE:"減少備用金",OTHER_IN:"其他收入",OTHER_OUT:"其他支出"};
 function renderPurchaseCart(){
- $("purchaseCartList").innerHTML=purchaseCartLines.length?purchaseCartLines.map((line,index)=>'<article class="item transaction-item purchase-line-item"><div class="transaction-item-head"><div class="transaction-item-identity"><strong>'+escapeHtml(line.product.product_code)+' · '+escapeHtml(line.product.name)+'</strong><span class="pill">採購明細 '+(index+1)+'</span></div><div class="transaction-item-primary"><small>訂購數量</small><strong>'+escapeHtml(line.quantity)+'</strong></div></div><div class="transaction-item-meta"><span><small>單位成本</small><strong>'+escapeHtml(line.unit_cost)+' 元</strong></span><span><small>進貨成本工錢</small><strong>'+escapeHtml(line.cost_labor_fee)+' 元／件</strong></span><span><small>總重量</small><strong>'+escapeHtml(line.weight??"未填")+' '+escapeHtml(goldUnitLabel(line.weight_unit_code||"QIAN"))+'</strong></span></div><div class="actions transaction-item-actions"><button class="secondary" type="button" data-remove-purchase-line="'+index+'">移除此明細</button></div></article>').join(""):'<div class="empty">尚未加入採購商品</div>';
- $("createPurchase").disabled=!purchaseCartLines.length;
+ const complete=purchaseCartLines.length>0&&purchaseCartLines.every(line=>String(line.quantity??"").trim()!==""&&Number(line.quantity)>0&&String(line.unit_cost??"").trim()!==""&&Number(line.unit_cost)>=0&&String(line.cost_labor_fee??"").trim()!==""&&Number(line.cost_labor_fee)>=0);
+ $("purchaseCartList").innerHTML=purchaseCartLines.length?purchaseCartLines.map((line,index)=>'<article class="item transaction-item purchase-line-item"><div class="transaction-item-head"><div class="transaction-item-identity"><strong>'+escapeHtml(line.product.product_code)+' · '+escapeHtml(line.product.name)+'</strong><span class="pill">採購明細 '+(index+1)+'</span></div></div><div class="transaction-item-meta purchase-line-edit-grid"><label><small>訂購數量（必填）</small><input type="number" min="0.001" step="0.001" data-purchase-line-field="quantity" data-line-index="'+index+'" value="'+escapeHtml(line.quantity??"")+'" placeholder="請填數量"></label><label><small>單位成本（必填）</small><input type="number" min="0" step="0.01" data-purchase-line-field="unit_cost" data-line-index="'+index+'" value="'+escapeHtml(line.unit_cost??"")+'" placeholder="請填成本"></label><label><small>進貨成本工錢／件</small><input type="number" min="0" step="0.01" data-purchase-line-field="cost_labor_fee" data-line-index="'+index+'" value="'+escapeHtml(line.cost_labor_fee??"")+'" placeholder="請填工錢"></label><span><small>總重量</small><strong>'+escapeHtml(line.weight??"未填")+' '+escapeHtml(goldUnitLabel(line.weight_unit_code||"QIAN"))+'</strong></span></div><div class="actions transaction-item-actions"><button class="secondary" type="button" data-remove-purchase-line="'+index+'">移除此明細</button></div></article>').join(""):'<div class="empty">尚未加入採購商品</div>';
+ $("createPurchase").disabled=!complete;
 }
 function renderBillPurchaseOptions(){
  const supplierId=$("billSupplier").value;
@@ -5029,6 +5041,12 @@ $("purchaseProduct").addEventListener("change",()=>{if($("purchaseProduct").valu
 $("purchaseLineNote").addEventListener("keydown",event=>{
  if(event.key==="Enter"){event.preventDefault();$("addPurchaseLine").click();}
 });
+$("purchaseCartList").addEventListener("change",event=>{
+ const input=event.target.closest("[data-purchase-line-field]");if(!input)return;
+ const index=Number(input.dataset.lineIndex),field=input.dataset.purchaseLineField;
+ if(!Number.isInteger(index)||!purchaseCartLines[index]||!["quantity","unit_cost","cost_labor_fee"].includes(field))return;
+ purchaseCartLines[index][field]=input.value;renderPurchaseCart();
+});
 $("purchaseCartList").addEventListener("click",event=>{
  const button=event.target.closest("[data-remove-purchase-line]");
  if(!button)return;
@@ -5046,6 +5064,7 @@ $("createPurchase").addEventListener("click",async()=>{
  if(!companyId||!selectedSiteId)return;
  if(!$("purchaseHeaderForm").reportValidity())return;
  if(!purchaseCartLines.length){message("purchaseStatus","請先加入採購商品。",true);return;}
+ if(purchaseCartLines.some(line=>String(line.quantity??"").trim()===""||!(Number(line.quantity)>0)||String(line.unit_cost??"").trim()===""||!(Number(line.unit_cost)>=0)||String(line.cost_labor_fee??"").trim()===""||!(Number(line.cost_labor_fee)>=0))){message("purchaseStatus","請逐項填寫大於 0 的訂購數量，以及單位成本與工錢（可填 0）。",true);return;}
  const payload={site_id:selectedSiteId,supplier_id:$("purchaseSupplier").value,purchase_no:$("purchaseNo").value.trim(),order_date:$("purchaseOrderDate").value,expected_date:$("purchaseExpectedDate").value||null,currency_code:$("purchaseCurrency").value,note:$("purchaseNote").value.trim()||null,lines:purchaseCartLines.map(({product,...line})=>line)};
  const button=$("createPurchase");button.disabled=true;
  try{
@@ -6012,6 +6031,23 @@ $("replenishmentSort").addEventListener("change",renderInventoryReplenishmentLis
 $("refreshReplenishment").addEventListener("click",()=>{
  const button=$("refreshReplenishment");button.disabled=true;
  loadInventoryOptions().catch(error=>message("globalStatus","補貨清單更新失敗："+error.message,true)).finally(()=>{button.disabled=false;});
+});
+$("replenishmentList").addEventListener("change",event=>{
+ const checkbox=event.target.closest("[data-replenishment-select]");if(!checkbox)return;
+ const id=String(checkbox.dataset.replenishmentSelect||"");if(!id)return;
+ if(checkbox.checked)selectedReplenishmentProductIds.add(id);else selectedReplenishmentProductIds.delete(id);
+ $("replenishmentSelectionCount").textContent=selectedReplenishmentProductIds.size?"已選取 "+selectedReplenishmentProductIds.size+" 項商品":"尚未選取商品";
+ $("createPurchaseFromReplenishment").disabled=selectedReplenishmentProductIds.size===0;
+});
+$("createPurchaseFromReplenishment").addEventListener("click",()=>{
+ if(!selectedReplenishmentProductIds.size)return;
+ const rows=buildInventoryReplenishmentRows(inventoryProducts,inventoryStockRows,inventoryLocations);
+ const selected=rows.filter(row=>selectedReplenishmentProductIds.has(String(row.productId)));let added=0,skipped=0;
+ selected.forEach(row=>{const product=inventoryProducts.find(item=>item.id===row.productId&&item.is_active);if(!product||purchaseCartLines.some(line=>line.product_id===product.id)){skipped++;return;}purchaseCartLines.push({product_id:product.id,product,quantity:"",weight:null,weight_unit_code:"QIAN",unit_cost:"",cost_labor_fee:"",note:"由補貨清單帶入；請確認訂購數量與成本"});added++;});
+ selectedReplenishmentProductIds.clear();renderPurchaseCart();renderInventoryReplenishmentList();
+ $("replenishmentSelectionCount").textContent="尚未選取商品";$("createPurchaseFromReplenishment").disabled=true;
+ message("purchaseStatus",added?"已帶入 "+added+" 項商品。請逐項填寫訂購數量、單位成本及工錢，再選擇供應商並儲存草稿。"+(skipped?"（另有 "+skipped+" 項已存在或已停用，未重複加入。）":""):"沒有新增商品；可能已在採購明細中或商品已停用。",!added);
+ const panel=$("purchasingPanel");if(panel){if(typeof window.selectCategoryWorkspacePanel==="function")window.selectCategoryWorkspacePanel(panel);panel.scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});}
 });
 $("replenishmentList").addEventListener("click",event=>{
  const button=event.target.closest("[data-replenishment-product]");
