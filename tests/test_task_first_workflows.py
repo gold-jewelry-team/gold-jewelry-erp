@@ -155,6 +155,10 @@ def test_inventory_search_filters_cached_stock_as_the_user_types():
     assert "groupInventoryStockRows(filtered)" in render_function
     assert "quantityMilli" in render_function
     assert "formatStockQuantity(quantityMilli/1000)" in render_function
+    assert 'id="inventoryStockSort"' in html
+    assert "sortInventoryStockGroups(groupInventoryStockRows(filtered),$(\"inventoryStockSort\").value)" in render_function
+    assert '$("inventoryStockSort").addEventListener("change",renderInventoryStock)' in html
+    assert "function sortInventoryStockGroups(groups,mode)" in html
     assert "api(" not in render_function, "typing a search must filter the already loaded stock locally"
 
     load_start = render_end
