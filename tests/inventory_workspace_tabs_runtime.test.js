@@ -129,7 +129,7 @@ test("external barcode scanners submit exact product codes through the same inve
 
 test("inventory stock cards group multiple storage locations under one product",()=>{
   assert.match(html,/function groupInventoryStockRows\(rows\)/);
-  assert.match(html,/const grouped=groupInventoryStockRows\(filtered\)/);
+  assert.match(html,/const grouped=sortInventoryStockGroups\\(groupInventoryStockRows\\(filtered\\),\\$\\("inventoryStockSort"\\)\\.value\\)/);
   assert.match(html,/summary\.textContent="符合 "\+grouped\.length\+" 項商品 · "\+filtered\.length\+" 個儲存位置/);
   assert.match(html,/group\.rows\.map|group\.rows\.forEach/);
   assert.match(html,/stock-location-list/);
