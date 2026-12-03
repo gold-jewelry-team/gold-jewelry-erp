@@ -333,6 +333,8 @@
     let ledgerLoading=false;
     const LEDGER_PAGE_SIZE=100;
     let payments=[];
+    let paymentsLoaded=false;
+    let paymentsLoadError="";
     let statementFileName="";
     let statementHeaders=[];
     let statementRawRows=[];
@@ -616,6 +618,71 @@
     function billStatusInfo(bill){
       return billStatusMap[bill.status]||{label:bill.status?"其他狀態":"狀態未設定",cls:"badge"};
     }
+    function renderBillPaymentHistory(bill){
+      if(!canViewPayments)return null;
+      const history=node("div","allocation-list");
+      history.append(node("div","record-sub","付款與退回紀錄（現金）"));
+      if(!paymentsLoaded){
+        history.append(node("div","record-sub",paymentsLoadError?
+          "付款紀錄載入失敗："+paymentsLoadError+"；請切換到「付款紀錄」重新查詢。":
+          "付款紀錄正在載入；請稍後重新查看。"));
+        return history;
+      }
+      const related=[];
+      payments.forEach(payment=>{
+        (payment.allocations||[]).forEach(allocation=>{
+          if(allocation.bill_id===bill.id)related.push({payment,allocation});
+        });
+      });
+      related.sort((a,b)=>new Date(b.payment.paid_at||0).getTime()-new Date(a.payment.paid_at||0).getTime());
+      if(!related.length){
+        history.append(node("div","record-sub",numberValue(bill.paid_amount)>0?
+          "目前載入的付款紀錄中未找到現金分攤；帳單已付金額仍以摘要為準，可能包含較早付款或黃金折抵。":
+          "目前載入的付款紀錄中尚無此帳單的現金付款分攤。"));
+      }else{
+        related.forEach(({payment,allocation})=>{
+          const allocated=numberValue(allocation.amount);
+          const reversed=numberValue(allocation.reversed_amount);
+          const netApplied=Math.max(0,allocated-reversed);
+          const allocationStatus=reversed<=0?
+            {label:"未沖銷",cls:"badge"}:
+            reversed>=allocated?
+              {label:"已全額沖銷",cls:"badge void"}:
+              {label:"部分沖銷",cls:"badge partial"};
+          const entry=node("div","detail");
+          const entryHead=node("div","record-head");
+          const identity=node("div","");
+          identity.append(node("strong","",payment.payment_no||"未命名付款單"));
+          identity.append(node("div","record-sub",dateTimeText(payment.paid_at)+"｜"+paymentMethodLabel(payment.payment_method)));
+          entryHead.append(identity,node("span",allocationStatus.cls,allocationStatus.label));
+          entry.append(entryHead);
+          entry.append(node("div","record-sub",
+            "原付款分攤 "+money(allocated,payment.currency_code||bill.currency_code)+
+            "｜已退回 "+money(reversed,payment.currency_code||bill.currency_code)+
+            "｜實際沖付 "+money(netApplied,payment.currency_code||bill.currency_code)+
+            "｜尚可沖銷 "+money(numberValue(allocation.reversible_amount),payment.currency_code||bill.currency_code)));
+          const reversalEntries=(payment.reversals||[]).flatMap(reversal=>
+            (reversal.allocations||[])
+              .filter(item=>item.payment_allocation_id===allocation.id)
+              .map(item=>({reversal,item}))
+          );
+          reversalEntries.forEach(({reversal,item})=>{
+            entry.append(node("div","record-sub",
+              "退回／沖銷 "+(reversal.reversal_no||"未命名沖銷單")+
+              "｜"+dateTimeText(reversal.reversed_at)+
+              "｜"+money(item.amount,payment.currency_code||bill.currency_code)+
+              "｜"+paymentMethodLabel(reversal.payment_method)+
+              "｜原因："+(reversal.reason||"未填寫")));
+          });
+          if(reversed>0&&!reversalEntries.length){
+            entry.append(node("div","record-sub","已有沖銷金額；目前回傳資料未包含逐筆沖銷分攤。"));
+          }
+          history.append(entry);
+        });
+      }
+      history.append(node("div","record-sub","此處列示目前載入的最新 500 筆現金付款；帳單已付金額可能另含黃金折抵。"));
+      return history;
+    }
     function detail(label,value){
       const box=node("div","detail");
       box.append(node("small","",label),node("strong","",value===null||value===undefined||value===""?"—":String(value)));
@@ -674,6 +741,8 @@
           const purchase=purchases.find(p=>p.id===bill.purchase_id);
           card.append(node("div","record-sub","關聯採購單："+(purchase?.purchase_no||"已連結採購紀錄")));
         }
+        const paymentHistory=renderBillPaymentHistory(bill);
+        if(paymentHistory)card.append(paymentHistory);
         if(bill.note)card.append(node("div","record-sub","備註："+bill.note));
         const actions=node("div","record-actions");
         if(bill.status==="OPEN"&&numberValue(bill.paid_amount)===0&&canEditBill){
@@ -712,14 +781,20 @@
     }
     async function loadPayments(){
       if(!canViewPayments)return;
+      paymentsLoaded=false;
+      paymentsLoadError="";
       $("paymentsList").replaceChildren(node("div","empty","正在載入供應商付款…"));
       try{
         const rows=await fetchJson("/companies/"+encodeURIComponent(companyId)+"/supplier-payables/payments?limit=500");
         payments=Array.isArray(rows)?rows:[];
+        paymentsLoaded=true;
         renderPayments(applyPaymentSearch(payments));
+        renderBills(applyBillSearch(bills));
       }catch(error){
-        $("paymentsList").replaceChildren(node("div","empty",error.message||"載入失敗。"));
+        paymentsLoadError=error.message||"載入失敗。";
+        $("paymentsList").replaceChildren(node("div","empty",paymentsLoadError));
         $("paymentsCount").textContent="資料載入失敗";
+        renderBills(applyBillSearch(bills));
       }
     }
     function applyPaymentSearch(rows){
@@ -749,6 +824,12 @@
         title.append(node("h3","",payment.payment_no||"未命名付款單"));
         title.append(node("div","record-sub",dateTimeText(payment.paid_at)));
         head.append(title, node("span","badge",paymentMethodLabel(payment.payment_method)));
+        const paymentStatus=payment.status==="REVERSED"?
+          {label:"已全額沖銷",cls:"badge void"}:
+          payment.status==="PARTIALLY_REVERSED"?
+            {label:"部分沖銷",cls:"badge partial"}:
+            {label:"已登記",cls:"badge"};
+        head.append(node("span",paymentStatus.cls,paymentStatus.label));
         card.append(head,node("div","amount",money(payment.total_amount,payment.currency_code)));
         const supplier=suppliersById.get(payment.supplier_id);
         if(supplier)card.append(node("div","record-sub","供應商："+supplier.code+"　"+supplier.name));
@@ -759,11 +840,26 @@
         const allocations=node("div","allocation-list");
         (payment.allocations||[]).forEach(a=>{
           const bill=bills.find(b=>b.id===a.bill_id);
-          allocations.append(node("div","record-sub",(bill?"帳單 "+bill.bill_no:"關聯帳單")+"　｜　原付款 "+money(a.amount,payment.currency_code)+"　｜　已沖銷 "+money(a.reversed_amount,payment.currency_code)));
+          const allocated=numberValue(a.amount);
+          const reversed=numberValue(a.reversed_amount);
+          allocations.append(node("div","record-sub",
+            (bill?"帳單 "+bill.bill_no:"關聯帳單")+
+            "　｜　原分攤 "+money(allocated,payment.currency_code)+
+            "　｜　已退回 "+money(reversed,payment.currency_code)+
+            "　｜　實際沖付 "+money(Math.max(0,allocated-reversed),payment.currency_code)));
         });
         card.append(allocations);
         (payment.reversals||[]).forEach(r=>{
-          card.append(node("div","record-sub","沖銷 "+r.reversal_no+"　"+money(r.total_amount,payment.currency_code)+"　"+(r.reason||"")));
+          const linkedAllocations=(r.allocations||[]).map(item=>{
+            const original=(payment.allocations||[]).find(a=>a.id===item.payment_allocation_id);
+            const bill=original&&bills.find(row=>row.id===original.bill_id);
+            return (bill?"帳單 "+bill.bill_no:"關聯帳單")+" "+money(item.amount,payment.currency_code);
+          });
+          card.append(node("div","record-sub",
+            "沖銷 "+r.reversal_no+"　"+dateTimeText(r.reversed_at)+
+            "　"+money(r.total_amount,payment.currency_code)+
+            (linkedAllocations.length?"　分攤："+linkedAllocations.join("、"):"")+
+            "　"+(r.reason||"")));
         });
         if(payment.reference_no)card.append(node("div","record-sub","參考編號："+payment.reference_no));
         if(payment.note)card.append(node("div","record-sub","備註："+payment.note));
