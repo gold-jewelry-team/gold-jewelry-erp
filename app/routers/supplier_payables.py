@@ -67,7 +67,7 @@ def _load_payment(db: Session, company_id: UUID, payment_id: UUID) -> SupplierPa
             selectinload(SupplierPayment.allocations).selectinload(
                 SupplierPaymentAllocation.reversal_allocations
             ),
-            selectinload(SupplierPayment.reversals),
+            selectinload(SupplierPayment.reversals).selectinload(SupplierPaymentReversal.allocations),
         )
         .where(SupplierPayment.company_id == company_id, SupplierPayment.id == payment_id)
     )
@@ -295,7 +295,7 @@ def list_supplier_payments(
             selectinload(SupplierPayment.allocations).selectinload(
                 SupplierPaymentAllocation.reversal_allocations
             ),
-            selectinload(SupplierPayment.reversals),
+            selectinload(SupplierPayment.reversals).selectinload(SupplierPaymentReversal.allocations),
         )
         .where(SupplierPayment.company_id == company_id)
         .order_by(SupplierPayment.paid_at.desc(), SupplierPayment.id.desc())
