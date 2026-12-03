@@ -1,6 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from decimal import Decimal
+from uuid import UUID
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from app import models  # noqa: F401
 from app.db.base import Base
 from app.main import app
 from app.models.bank_account import BankAccount, BankTransaction
+from app.models.bank_statement import BankStatementImport, BankStatementLine
 from app.models.cash_drawer_movement import CashDrawerMovement
 from app.models.company import Company
 from app.models.operating_expense import OperatingExpense
@@ -20,7 +22,7 @@ from app.models.sale import Sale
 from app.models.sale_return import SaleReturn
 from app.models.site import Site
 from app.models.supplier import Supplier
-from app.models.supplier_payable import SupplierPayment
+from app.models.supplier_payable import SupplierPayment, SupplierPaymentReversal
 from app.routers import bank_accounts, bank_reconciliation
 
 
@@ -476,6 +478,129 @@ def test_transfer_refund_is_linked_as_bank_outflow_without_cash_drawer_duplicati
         assert check.query(BankTransaction).filter_by(source_id=refund_id).count() == 1
         assert check.query(CashDrawerMovement).count() == 0
         check.close()
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+
+def test_supplier_transfer_reconciliation_workbench_is_read_only_and_shows_statement_candidates():
+    engine, TestSession, ids = _context()
+    try:
+        client = TestClient(app)
+        company_id = ids["company_id"]
+        base = f"/companies/{company_id}/bank-accounts"
+        now = datetime.now(timezone.utc)
+        account_id = _create_account(
+            client, company_id, "供應商核對帳戶", now - timedelta(days=3)
+        )
+
+        linked = client.post(
+            f"{base}/{account_id}/transfer-links",
+            json={
+                "source_type": "SUPPLIER_PAYMENT",
+                "source_id": str(ids["supplier_payment_id"]),
+                "created_by_name": "測試管理者",
+            },
+        )
+        assert linked.status_code == 201, linked.text
+        bank_transaction_id = linked.json()["id"]
+
+        seed = TestSession()
+        payment = seed.get(SupplierPayment, ids["supplier_payment_id"])
+        reversal = SupplierPaymentReversal(
+            company_id=company_id,
+            site_id=ids["site_id"],
+            supplier_id=payment.supplier_id,
+            payment_id=payment.id,
+            reversal_no="SPR-TRANSFER-001",
+            total_amount=Decimal("25.00"),
+            payment_method="TRANSFER",
+            currency_code="TWD",
+            reversed_at=now,
+            reason="供應商匯回部分款項",
+        )
+        batch = BankStatementImport(
+            company_id=company_id,
+            bank_account_id=account_id,
+            source_file_name="supplier-statement.csv",
+            row_count=2,
+            status="IMPORTED",
+            imported_by_name="測試管理者",
+        )
+        seed.add_all([reversal, batch])
+        seed.flush()
+        statement_day = now.astimezone(ZoneInfo("Asia/Taipei")).date()
+        matched_line = BankStatementLine(
+            import_id=batch.id,
+            company_id=company_id,
+            bank_account_id=account_id,
+            transaction_date=statement_day,
+            description="供應商轉帳付款",
+            amount=Decimal("200.00"),
+            direction="OUT",
+            reference_no="SUP-TR-001",
+            fingerprint="a" * 64,
+            status="MATCHED",
+            matched_bank_transaction_id=UUID(bank_transaction_id),
+        )
+        candidate_line = BankStatementLine(
+            import_id=batch.id,
+            company_id=company_id,
+            bank_account_id=account_id,
+            transaction_date=statement_day,
+            description="供應商匯回",
+            amount=Decimal("25.00"),
+            direction="IN",
+            reference_no=None,
+            fingerprint="b" * 64,
+            status="UNMATCHED",
+        )
+        seed.add_all([matched_line, candidate_line])
+        seed.commit()
+        reversal_id = reversal.id
+        seed.close()
+
+        before = TestSession()
+        before_transaction_count = before.query(BankTransaction).count()
+        before_statement_statuses = {
+            row.description: row.status
+            for row in before.query(BankStatementLine).all()
+        }
+        before.close()
+
+        response = client.get(
+            f"{base}/{account_id}/supplier-transfer-reconciliation"
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        payment_row = next(
+            row for row in data["rows"]
+            if row["source_type"] == "SUPPLIER_PAYMENT"
+            and row["source_id"] == str(ids["supplier_payment_id"])
+        )
+        reversal_row = next(
+            row for row in data["rows"]
+            if row["source_type"] == "SUPPLIER_PAYMENT_REVERSAL"
+            and row["source_id"] == str(reversal_id)
+        )
+        assert payment_row["link_status"] == "STATEMENT_MATCHED"
+        assert payment_row["statement_match"]["source_file_name"] == "supplier-statement.csv"
+        assert reversal_row["link_status"] == "UNLINKED"
+        assert reversal_row["candidate_lines"][0]["description"] == "供應商匯回"
+        assert data["summary"]["unlinked_reversal_count"] == 1
+        assert data["summary"]["statement_candidate_line_count"] == 1
+        assert data["unmatched_statement_lines"][0]["candidate_sources"][0]["source_no"] == "SPR-TRANSFER-001"
+
+        after = TestSession()
+        assert after.query(BankTransaction).count() == before_transaction_count
+        after_statement_statuses = {
+            row.description: row.status
+            for row in after.query(BankStatementLine).all()
+        }
+        assert after_statement_statuses == before_statement_statuses
+        after.close()
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
