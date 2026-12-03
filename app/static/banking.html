@@ -684,6 +684,8 @@ function renderBankPortfolioOverview(data){
  const metrics=[
   ["啟用銀行帳戶",s.account_count||0,"個帳戶"],
   ["帳面期末餘額合計",s.account_count===0?"—":s.ledger_balances_available?portfolioMoney(s.ledger_closing_balance):"部分無法還原","本期末"],
+  ["對帳單淨變動總計",portfolioMoney(s.statement_net_amount),"本期"],
+  ["帳面流水淨變動總計",portfolioMoney(s.ledger_net_amount),"本期"],
   ["對帳單／帳面差異",portfolioMoney(s.net_difference),"淨額差異"],
   ["未配對明細",((s.unmatched_statement_line_count||0)+(s.unmatched_ledger_count||0)),"帳單＋流水筆數"]
  ];
