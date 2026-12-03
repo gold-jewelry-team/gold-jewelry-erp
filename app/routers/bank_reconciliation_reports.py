@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
-from app.services.bank_reconciliation_reports import build_bank_reconciliation_report
+from app.services.bank_reconciliation_reports import build_bank_reconciliation_report, list_bank_statement_lines_for_period
 
 router = APIRouter(
     prefix="/companies/{company_id}/bank-accounts/{account_id}/reconciliation-report",
@@ -56,6 +56,33 @@ def get_report(
     db: Session = Depends(get_db),
 ):
     return _report(company_id, account_id, period_start, period_end, db)
+
+
+@router.get("/statement-lines")
+def get_period_statement_lines(
+    company_id: UUID,
+    account_id: UUID,
+    period_start: date = Query(...),
+    period_end: date = Query(...),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=500, ge=1, le=2000),
+    db: Session = Depends(get_db),
+):
+    try:
+        return list_bank_statement_lines_for_period(
+            db,
+            company_id=company_id,
+            bank_account_id=account_id,
+            period_start=period_start,
+            period_end=period_end,
+            status=status,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=404 if "不存在" in str(exc) else 422,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get("/export.csv")
