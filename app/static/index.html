@@ -5045,7 +5045,9 @@ $("purchaseCartList").addEventListener("change",event=>{
  const input=event.target.closest("[data-purchase-line-field]");if(!input)return;
  const index=Number(input.dataset.lineIndex),field=input.dataset.purchaseLineField;
  if(!Number.isInteger(index)||!purchaseCartLines[index]||!["quantity","unit_cost","cost_labor_fee"].includes(field))return;
- purchaseCartLines[index][field]=input.value;renderPurchaseCart();
+ purchaseCartLines[index][field]=input.value;
+ const complete=purchaseCartLines.length>0&&purchaseCartLines.every(line=>String(line.quantity??"").trim()!==""&&Number(line.quantity)>0&&String(line.unit_cost??"").trim()!==""&&Number(line.unit_cost)>=0&&String(line.cost_labor_fee??"").trim()!==""&&Number(line.cost_labor_fee)>=0);
+ $("createPurchase").disabled=!complete;
 });
 $("purchaseCartList").addEventListener("click",event=>{
  const button=event.target.closest("[data-remove-purchase-line]");
