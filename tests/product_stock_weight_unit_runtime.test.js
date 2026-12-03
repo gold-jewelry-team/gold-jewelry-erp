@@ -84,3 +84,28 @@ test("product editor converts gross and net weights when the unit changes", () =
 test("legacy customer orders without unit snapshots are blocked before delivery conversion", () => {
   assert.match(html, /此舊客訂明細沒有重量單位快照/);
 });
+
+
+test("product creation and editing support optional three-decimal replenishment thresholds",()=>{
+  assert.match(html,/id="productReorderPoint" type="number" min="0" step="0\.001"/);
+  assert.match(html,/id="editReorderPoint" type="number" min="0" step="0\.001"/);
+  assert.match(html,/補貨警戒量（件；留空不提醒）/);
+  assert.match(html,/reorder_point:\$\("productReorderPoint"\)\.value\.trim\(\)\?/);
+  assert.match(html,/reorder_point:\$\("editReorderPoint"\)\.value\.trim\(\)\?/);
+  assert.match(html,/\$\("editReorderPoint"\)\.value=product\.reorder_point\?\?""/);
+  assert.match(html,/const reorderPointMeta=x\.reorder_point!==null&&x\.reorder_point!==undefined/);
+});
+
+test("inventory cards show replenishment status against all locations in the selected site",()=>{
+  assert.match(html,/本據點所有位置合計 /);
+  assert.match(html,/低於補貨警戒量/);
+  assert.match(html,/零庫存，請補貨/);
+  assert.match(html,/siteQuantityMilliByProduct=sumInventoryStockByProduct\(inventoryStockRows\)/);
+  assert.match(html,/needsRestock:thresholdMilli!==null&&siteQuantityMilli<=thresholdMilli/);
+  assert.match(html,/filterInventoryStockRowsForDisplay\(inventoryStockRows,inventoryProducts,siteQuantityMilliByProduct/);
+  assert.match(html,/function sortInventoryStockGroups\(groups,mode\)/);
+  assert.match(html,/mode==="restock-first"/);
+  assert.match(html,/value="restock-first">補貨提醒優先/);
+  assert.match(html,/inventoryStockRows=await api\([\s\S]*include_zero:"true"/);
+  assert.doesNotMatch(html,/params\.set\("location_id"/);
+});
