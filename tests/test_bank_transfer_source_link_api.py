@@ -523,7 +523,7 @@ def test_supplier_transfer_reconciliation_workbench_is_read_only_and_shows_state
         )
         batch = BankStatementImport(
             company_id=company_id,
-            bank_account_id=account_id,
+            bank_account_id=UUID(account_id),
             source_file_name="supplier-statement.csv",
             row_count=2,
             status="IMPORTED",
@@ -535,7 +535,7 @@ def test_supplier_transfer_reconciliation_workbench_is_read_only_and_shows_state
         matched_line = BankStatementLine(
             import_id=batch.id,
             company_id=company_id,
-            bank_account_id=account_id,
+            bank_account_id=UUID(account_id),
             transaction_date=statement_day,
             description="供應商轉帳付款",
             amount=Decimal("200.00"),
@@ -548,7 +548,7 @@ def test_supplier_transfer_reconciliation_workbench_is_read_only_and_shows_state
         candidate_line = BankStatementLine(
             import_id=batch.id,
             company_id=company_id,
-            bank_account_id=account_id,
+            bank_account_id=UUID(account_id),
             transaction_date=statement_day,
             description="供應商匯回",
             amount=Decimal("25.00"),
