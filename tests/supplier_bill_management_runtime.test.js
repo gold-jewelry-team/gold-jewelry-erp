@@ -63,6 +63,7 @@ test("purchase status filtering does not remove eligible supplier-bill purchase 
     api: async (path) => { apiCalls.push(path); return rows; },
     escapeHtml: (value) => String(value ?? ""),
     statusDisplayLabel: (value) => value,
+    renderPurchaseReceiveRecovery: () => {},
   };
   vm.createContext(context);
   vm.runInContext(source, context);
