@@ -1113,14 +1113,25 @@ button.secondary:disabled{opacity:.42}
  margin:7px 1px 0;color:#6d756d;font-size:11px;line-height:1.55;
 }
 #inventoryStockPanel .inventory-search-grid{
+ grid-template-columns:repeat(3,minmax(0,1fr));
  gap:8px 12px;
 }
 #inventoryStockPanel .inventory-location-filter,
+#inventoryStockPanel .inventory-sort-filter,
 #inventoryStockPanel .inventory-zero-filter{
- margin-bottom:4px;
+ margin-bottom:4px;min-width:0;
 }
 #inventoryStockPanel .inventory-zero-filter{
  display:flex;align-items:flex-end;
+}
+#inventoryStockPanel .inventory-sort-filter select{
+ min-width:0;width:100%;
+}
+@media(max-width:560px){
+ #inventoryStockPanel .inventory-search-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:380px){
+ #inventoryStockPanel .inventory-search-grid{grid-template-columns:minmax(0,1fr)}
 }
 #inventoryStockPanel .inventory-zero-filter>label{
  display:flex;align-items:center;gap:7px;width:100%;min-height:44px;
@@ -1393,6 +1404,7 @@ button.secondary:disabled{opacity:.42}
 <div class="grid inventory-search-grid">
 <div class="field wide inventory-search-field"><label for="inventorySearch">商品／條碼／櫃位搜尋</label><div class="toolbar inventory-search-toolbar"><input id="inventorySearch" type="search" maxlength="100" enterkeyhint="search" placeholder="掃描或輸入商品編號／條碼／名稱／櫃位"><button id="scanInventoryButton" class="secondary" type="button">相機掃描</button></div><p class="inventory-search-hint">外接條碼槍掃描後按 Enter；也可手動輸入商品名稱、編號或櫃位。掃描查詢遇到零庫存商品時會自動顯示。</p></div>
 <div class="field inventory-location-filter"><label for="stockLocationFilter">儲存位置</label><select id="stockLocationFilter"><option value="">全部位置</option></select></div>
+<div class="field inventory-sort-filter"><label for="inventoryStockSort">商品排序</label><select id="inventoryStockSort"><option value="name">商品名稱</option><option value="quantity-desc">庫存由高到低</option><option value="quantity-asc">庫存由低到高</option><option value="zero-first">零庫存優先</option></select></div>
 <div class="field inventory-zero-filter"><label><input id="includeZeroStock" type="checkbox" style="width:auto;min-height:0;margin-right:6px">顯示零庫存項目</label></div>
 </div>
 <div class="actions inventory-search-actions"><button id="refreshStock" type="button">查詢庫存</button></div>
@@ -2870,6 +2882,16 @@ function groupInventoryStockRows(rows){
  })).sort((a,b)=>String(a.product_name||"").localeCompare(String(b.product_name||""),"zh-TW")||
   String(a.product_code||"").localeCompare(String(b.product_code||""),"zh-TW"));
 }
+function sortInventoryStockGroups(groups,mode){
+ const sorted=(Array.isArray(groups)?groups:[]).slice();
+ const compareName=(a,b)=>String(a.product_name||"").localeCompare(String(b.product_name||""),"zh-TW")||
+  String(a.product_code||"").localeCompare(String(b.product_code||""),"zh-TW");
+ const compareQuantityDesc=(a,b)=>Number(b.totalQuantity||0)-Number(a.totalQuantity||0)||compareName(a,b);
+ if(mode==="quantity-desc")return sorted.sort(compareQuantityDesc);
+ if(mode==="quantity-asc")return sorted.sort((a,b)=>Number(a.totalQuantity||0)-Number(b.totalQuantity||0)||compareName(a,b));
+ if(mode==="zero-first")return sorted.sort((a,b)=>(Number(a.totalQuantity||0)===0?0:1)-(Number(b.totalQuantity||0)===0?0:1)||compareQuantityDesc(a,b));
+ return sorted;
+}
 function formatStockQuantity(value){
  const quantity=Number(value);
  return Number.isFinite(quantity)?quantity.toLocaleString("zh-TW",{maximumFractionDigits:3}):"—";
@@ -2879,7 +2901,7 @@ function renderInventoryStock(){
  if(!companyId||!selectedSiteId){box.innerHTML='<div class="empty">請先選擇公司與據點</div>';summary.textContent="請先選擇公司與據點";renderZeroStockBunnyHint([]);return;}
  const q=$("inventorySearch").value.trim().toLocaleLowerCase();
  const filtered=inventoryStockRows.filter(x=>!q||[x.product_code,x.product_name,x.barcode,x.location_name,x.location_code].some(v=>String(v||"").toLocaleLowerCase().includes(q)));
- const grouped=groupInventoryStockRows(filtered);
+ const grouped=sortInventoryStockGroups(groupInventoryStockRows(filtered),$("inventoryStockSort").value);
  const quantityMilli=filtered.reduce((total,row)=>{const value=Number(row.quantity||0);return total+(Number.isFinite(value)?Math.round(value*1000):0);},0);
  summary.textContent="符合 "+grouped.length+" 項商品 · "+filtered.length+" 個儲存位置 · 數量合計 "+formatStockQuantity(quantityMilli/1000)+" 件"+(q?" · 搜尋中":"");
  renderZeroStockBunnyHint(filtered);
@@ -5799,6 +5821,7 @@ $("inventorySearch").addEventListener("keydown",async e=>{
  }
 });
 $("stockLocationFilter").addEventListener("change",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
+$("inventoryStockSort").addEventListener("change",renderInventoryStock);
 $("includeZeroStock").addEventListener("change",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
 $("refreshMovements").addEventListener("click",()=>loadInventoryMovements().catch(e=>message("globalStatus",e.message,true)));
 $("refreshInventoryOperationRequests").addEventListener("click",()=>loadInventoryOperationRequests().catch(e=>message("globalStatus",e.message,true)));
