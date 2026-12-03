@@ -620,8 +620,11 @@
     }
     function renderBillPaymentHistory(bill){
       if(!canViewPayments)return null;
-      const history=node("div","allocation-list");
-      history.append(node("div","record-sub","付款與退回紀錄（現金）"));
+      const history=node("details","allocation-list");
+      const historySummary=node("summary","record-sub","付款與退回紀錄（現金）");
+      historySummary.style.cursor="pointer";
+      historySummary.style.fontWeight="750";
+      history.append(historySummary);
       if(!paymentsLoaded){
         history.append(node("div","record-sub",paymentsLoadError?
           "付款紀錄載入失敗："+paymentsLoadError+"；請切換到「付款紀錄」重新查詢。":
