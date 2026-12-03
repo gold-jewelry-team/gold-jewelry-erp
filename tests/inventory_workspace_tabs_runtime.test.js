@@ -163,6 +163,37 @@ test("inventory stock grouping preserves quantity precision and shows zero-balan
   assert.equal(context.formatStockQuantity(1.375),"1.375");
 });
 
+test("inventory stock sort control exposes local quantity and zero-stock priorities",()=>{
+  assert.match(html,/<select id="inventoryStockSort">[\\s\\S]*?<option value="quantity-desc">庫存由高到低<\\/option>[\\s\\S]*?<option value="quantity-asc">庫存由低到高<\\/option>[\\s\\S]*?<option value="zero-first">零庫存優先<\\/option>/);
+  assert.match(html,/const grouped=sortInventoryStockGroups\\(groupInventoryStockRows\\(filtered\\),\\$\\("inventoryStockSort"\\)\\.value\\)/);
+  assert.match(html,/\\$\\("inventoryStockSort"\\)\\.addEventListener\\("change",renderInventoryStock\\)/);
+  assert.match(html,/grid-template-columns:repeat\\(3,minmax\\(0,1fr\\)\\)/);
+  assert.match(html,/@media\\(max-width:560px\\)[\\s\\S]*?grid-template-columns:repeat\\(2,minmax\\(0,1fr\\)\\)/);
+  assert.match(html,/@media\\(max-width:380px\\)[\\s\\S]*?grid-template-columns:minmax\\(0,1fr\\)/);
+});
+
+test("inventory stock sort modes order products by total quantity without changing source data",()=>{
+  const start=html.indexOf("function sortInventoryStockGroups(groups,mode){");
+  const end=html.indexOf("function formatStockQuantity(value){",start);
+  assert.ok(start>=0&&end>start,"the pure inventory sorting helper must exist");
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(html.slice(start,end)+";globalThis.sortInventoryStockGroups=sortInventoryStockGroups;",context);
+  const source=[
+    {product_id:"zero-b",product_name:"Zero B",product_code:"ZB",totalQuantity:0},
+    {product_id:"low",product_name:"Low",product_code:"L",totalQuantity:0.5},
+    {product_id:"high",product_name:"High",product_code:"H",totalQuantity:10},
+    {product_id:"zero-a",product_name:"Zero A",product_code:"ZA",totalQuantity:0},
+    {product_id:"medium",product_name:"Medium",product_code:"M",totalQuantity:4},
+  ];
+  const ids=mode=>JSON.parse(JSON.stringify(context.sortInventoryStockGroups(source,mode))).map(row=>row.product_id);
+  assert.deepEqual(ids("quantity-desc"),["high","medium","low","zero-a","zero-b"]);
+  assert.deepEqual(ids("quantity-asc"),["zero-a","zero-b","low","medium","high"]);
+  assert.deepEqual(ids("zero-first"),["zero-a","zero-b","high","medium","low"]);
+  assert.deepEqual(ids("name"),["zero-b","low","high","zero-a","medium"]);
+  assert.deepEqual(source.map(row=>row.product_id),["zero-b","low","high","zero-a","medium"]);
+});
+
 test("inventory stock lookup styling emphasizes search and primary query without hiding mobile controls", () => {
   assert.ok(html.includes("#inventoryStockPanel .inventory-search-field{"), "the primary search card should have its own visual treatment");
   assert.ok(html.includes("#inventoryStockPanel #scanInventoryButton{"), "the camera scan control should remain separately visible");
