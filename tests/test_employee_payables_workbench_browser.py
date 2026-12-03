@@ -312,7 +312,7 @@ def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent
         page.get_by_role("button", name="付款紀錄").click()
         page.get_by_text("測試部分退款", exact=False).wait_for()
         page.get_by_role("button", name="帳單與應付").click()
-        page.get_by_text("付款與退回紀錄（現金）", exact=True).click()
+        page.get_by_text("付款與退回紀錄", exact=True).click()
         page.get_by_text("實際沖付", exact=False).wait_for()
         page.locator("#billsList").get_by_text("測試部分退款", exact=False).wait_for()
 
