@@ -99,6 +99,7 @@ def permission_for_request(path: str, method: str) -> str:
             if "statement-imports" in tail
             or "reconciliation-snapshots" in tail
             or "reconciliation-report" in tail
+            or "monthly-reconciliation-overview" in tail
             or "supplier-transfer-reconciliation" in tail
             else "bank_accounts"
         )
@@ -237,7 +238,7 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
         })
 
     if root == "bank-accounts" and any(
-        part in {"statement-imports", "reconciliation-snapshots", "reconciliation-report", "supplier-transfer-reconciliation"}
+        part in {"statement-imports", "reconciliation-snapshots", "reconciliation-report", "monthly-reconciliation-overview", "supplier-transfer-reconciliation"}
         for part in tail
     ):
         required.add("bank_accounts.view")
