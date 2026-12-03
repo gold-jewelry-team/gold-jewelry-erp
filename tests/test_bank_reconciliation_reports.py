@@ -10,7 +10,7 @@ from app.models.company import Company
 from app.models.bank_account import BankAccount, BankTransaction
 from app.models.bank_statement import BankStatementImport, BankStatementLine
 from app.models.bank_reconciliation import BankReconciliationSnapshot
-from app.services.bank_reconciliation_reports import build_bank_reconciliation_report, build_company_bank_reconciliation_overview
+from app.services.bank_reconciliation_reports import build_bank_reconciliation_report, build_company_bank_reconciliation_overview, list_bank_statement_lines_for_period
 
 def setup_report_db():
     engine=create_engine("sqlite+pysqlite:///:memory:",connect_args={"check_same_thread":False},poolclass=StaticPool)
@@ -188,4 +188,100 @@ def test_company_overview_hides_aggregate_balances_when_any_account_cannot_be_re
     assert result["summary"]["ledger_opening_balance"] is None
     assert result["summary"]["ledger_closing_balance"] is None
     assert next(row for row in result["accounts"] if row["bank_account_id"]==second_account.id)["preview_status"]=="NO_STATEMENT"
+    engine.dispose()
+
+
+def test_period_statement_line_query_finds_all_import_batches_and_can_filter_status():
+    engine,db,company,account=setup_report_db()
+    second_batch=BankStatementImport(
+        company_id=company.id,
+        bank_account_id=account.id,
+        source_file_name="late-november.csv",
+        row_count=2,
+        status="IMPORTED",
+        imported_by_name="測試",
+    )
+    db.add(second_batch)
+    db.flush()
+    unmatched=BankStatementLine(
+        import_id=second_batch.id,
+        company_id=company.id,
+        bank_account_id=account.id,
+        transaction_date=date(2026,11,25),
+        description="尚未配對入帳",
+        amount=Decimal("300.00"),
+        direction="IN",
+        fingerprint="c"*64,
+        status="UNMATCHED",
+    )
+    duplicate=BankStatementLine(
+        import_id=second_batch.id,
+        company_id=company.id,
+        bank_account_id=account.id,
+        transaction_date=date(2026,11,26),
+        description="重複匯入項目",
+        amount=Decimal("10.00"),
+        direction="OUT",
+        fingerprint="d"*64,
+        status="DUPLICATE",
+    )
+    db.add_all([unmatched,duplicate])
+    db.commit()
+
+    all_lines=list_bank_statement_lines_for_period(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        period_start=date(2026,11,19),
+        period_end=date(2026,11,30),
+        limit=10,
+    )
+    assert all_lines["total_count"]==4
+    assert {row["source_file_name"] for row in all_lines["items"]}=={"bank.csv","late-november.csv"}
+    assert all_lines["truncated"] is False
+
+    unmatched_lines=list_bank_statement_lines_for_period(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        period_start=date(2026,11,19),
+        period_end=date(2026,11,30),
+        status="UNMATCHED",
+        limit=10,
+    )
+    assert unmatched_lines["total_count"]==1
+    assert unmatched_lines["items"][0]["id"]==unmatched.id
+    assert unmatched_lines["items"][0]["import_id"]==second_batch.id
+
+    limited=list_bank_statement_lines_for_period(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        period_start=date(2026,11,19),
+        period_end=date(2026,11,30),
+        limit=1,
+    )
+    assert len(limited["items"])==1
+    assert limited["truncated"] is True
+    engine.dispose()
+
+
+def test_period_statement_line_query_rejects_invalid_period_and_unknown_account():
+    engine,db,company,account=setup_report_db()
+    with pytest.raises(ValueError,match="結束日"):
+        list_bank_statement_lines_for_period(
+            db,
+            company_id=company.id,
+            bank_account_id=account.id,
+            period_start=date(2026,11,30),
+            period_end=date(2026,11,1),
+        )
+    with pytest.raises(ValueError,match="不存在"):
+        list_bank_statement_lines_for_period(
+            db,
+            company_id=company.id,
+            bank_account_id=__import__("uuid").uuid4(),
+            period_start=date(2026,11,1),
+            period_end=date(2026,11,30),
+        )
     engine.dispose()
