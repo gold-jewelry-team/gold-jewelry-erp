@@ -129,3 +129,101 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
             "note":snapshot.note,
         }
     }
+
+
+
+def build_company_bank_reconciliation_overview(
+    session:Session,
+    *,
+    company_id:UUID,
+    period_start:date,
+    period_end:date,
+)->dict:
+    """Build a read-only, company-wide view of active bank accounts for one period."""
+    if period_end<period_start:
+        raise ValueError("報表結束日不可早於開始日。")
+    accounts=list(session.scalars(select(BankAccount).where(
+        BankAccount.company_id==company_id,
+        BankAccount.is_active.is_(True),
+    ).order_by(BankAccount.bank_name,BankAccount.account_name,BankAccount.account_last4)).all())
+
+    rows=[]
+    for account in accounts:
+        report=build_bank_reconciliation_report(
+            session,
+            company_id=company_id,
+            bank_account_id=account.id,
+            period_start=period_start,
+            period_end=period_end,
+        )
+        counts=report["status_counts"]
+        has_statement=report["statement_line_count"]>0
+        has_issues=(
+            not report["ledger_balance_available"]
+            or counts["UNMATCHED"]>0
+            or counts["DUPLICATE"]>0
+            or counts["IGNORED"]>0
+            or report["unmatched_ledger_count"]>0
+            or report["net_difference"]!=Decimal("0.00")
+        )
+        preview_status=(
+            "NO_STATEMENT" if not has_statement
+            else "NEEDS_REVIEW" if has_issues
+            else "READY_FOR_SNAPSHOT"
+        )
+        snapshot=report["latest_snapshot"]
+        rows.append({
+            "bank_account_id":account.id,
+            "bank_name":account.bank_name,
+            "account_name":account.account_name,
+            "account_last4":account.account_last4,
+            "currency_code":account.currency_code,
+            "preview_status":preview_status,
+            "statement_line_count":report["statement_line_count"],
+            "status_counts":counts,
+            "statement_net_amount":report["statement_net_amount"],
+            "ledger_net_amount":report["ledger_net_amount"],
+            "net_difference":report["net_difference"],
+            "ledger_balance_available":report["ledger_balance_available"],
+            "ledger_balance_unavailable_reason":report["ledger_balance_unavailable_reason"],
+            "ledger_opening_balance":report["ledger_opening_balance"],
+            "ledger_closing_balance":report["ledger_closing_balance"],
+            "unmatched_ledger_count":report["unmatched_ledger_count"],
+            "latest_snapshot_status":snapshot["status"] if snapshot else None,
+            "latest_snapshot_created_at":snapshot["created_at"] if snapshot else None,
+            "latest_snapshot_reconciled_by":snapshot["reconciled_by_name"] if snapshot else None,
+        })
+
+    zero=Decimal("0.00")
+    all_balances_available=bool(rows) and all(row["ledger_balance_available"] for row in rows)
+    summary={
+        "account_count":len(rows),
+        "ready_for_snapshot_count":sum(1 for row in rows if row["preview_status"]=="READY_FOR_SNAPSHOT"),
+        "needs_review_count":sum(1 for row in rows if row["preview_status"]=="NEEDS_REVIEW"),
+        "no_statement_count":sum(1 for row in rows if row["preview_status"]=="NO_STATEMENT"),
+        "statement_line_count":sum(row["statement_line_count"] for row in rows),
+        "matched_line_count":sum(row["status_counts"]["MATCHED"] for row in rows),
+        "unmatched_statement_line_count":sum(row["status_counts"]["UNMATCHED"] for row in rows),
+        "duplicate_line_count":sum(row["status_counts"]["DUPLICATE"] for row in rows),
+        "ignored_line_count":sum(row["status_counts"]["IGNORED"] for row in rows),
+        "unmatched_ledger_count":sum(row["unmatched_ledger_count"] for row in rows),
+        "statement_net_amount":sum((row["statement_net_amount"] for row in rows),zero),
+        "ledger_net_amount":sum((row["ledger_net_amount"] for row in rows),zero),
+        "net_difference":sum((row["net_difference"] for row in rows),zero),
+        "ledger_balances_available":all_balances_available,
+        "ledger_opening_balance":(
+            sum((row["ledger_opening_balance"] for row in rows),zero)
+            if all_balances_available else None
+        ),
+        "ledger_closing_balance":(
+            sum((row["ledger_closing_balance"] for row in rows),zero)
+            if all_balances_available else None
+        ),
+    }
+    return {
+        "company_id":company_id,
+        "period_start":period_start,
+        "period_end":period_end,
+        "summary":summary,
+        "accounts":rows,
+    }
