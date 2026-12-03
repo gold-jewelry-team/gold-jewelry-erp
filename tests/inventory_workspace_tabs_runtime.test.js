@@ -129,7 +129,7 @@ test("external barcode scanners submit exact product codes through the same inve
 
 test("inventory stock cards group multiple storage locations under one product",()=>{
   assert.match(html,/function groupInventoryStockRows\(rows\)/);
-  assert.match(html,/const grouped=groupInventoryStockRows\(filtered\)/);
+  assert.ok(html.includes('const grouped=sortInventoryStockGroups(groupInventoryStockRows(filtered),$("inventoryStockSort").value)'));
   assert.match(html,/summary\.textContent="符合 "\+grouped\.length\+" 項商品 · "\+filtered\.length\+" 個儲存位置/);
   assert.match(html,/group\.rows\.map|group\.rows\.forEach/);
   assert.match(html,/stock-location-list/);
@@ -161,6 +161,43 @@ test("inventory stock grouping preserves quantity precision and shows zero-balan
   assert.equal(grouped[1].product_id,"p2");
   assert.equal(grouped[1].totalQuantity,2);
   assert.equal(context.formatStockQuantity(1.375),"1.375");
+});
+
+test("inventory stock sort control exposes local quantity and zero-stock priorities",()=>{
+  assert.ok(html.includes('<select id="inventoryStockSort">'));
+  assert.ok(html.includes('<option value="quantity-desc">庫存由高到低</option>'));
+  assert.ok(html.includes('<option value="quantity-asc">庫存由低到高</option>'));
+  assert.ok(html.includes('<option value="zero-first">零庫存優先</option>'));
+  assert.ok(html.includes('const grouped=sortInventoryStockGroups(groupInventoryStockRows(filtered),$("inventoryStockSort").value)'));
+  assert.ok(html.includes('$("inventoryStockSort").addEventListener("change",()=>{'));
+  assert.ok(html.includes('if($("inventoryStockSort").value==="zero-first"&&!$("includeZeroStock").checked)'));
+  assert.ok(html.includes('$("includeZeroStock").checked=true;'));
+  assert.ok(html.includes('loadInventoryStock().catch(e=>message("globalStatus",e.message,true));'));
+  assert.ok(html.includes("grid-template-columns:repeat(3,minmax(0,1fr))"));
+  assert.ok(html.includes("@media(max-width:560px)"));
+  assert.ok(html.includes("@media(max-width:380px)"));
+});
+
+test("inventory stock sort modes order products by total quantity without changing source data",()=>{
+  const start=html.indexOf("function sortInventoryStockGroups(groups,mode){");
+  const end=html.indexOf("function formatStockQuantity(value){",start);
+  assert.ok(start>=0&&end>start,"the pure inventory sorting helper must exist");
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(html.slice(start,end)+";globalThis.sortInventoryStockGroups=sortInventoryStockGroups;",context);
+  const source=[
+    {product_id:"zero-b",product_name:"Zero B",product_code:"ZB",totalQuantity:0},
+    {product_id:"low",product_name:"Low",product_code:"L",totalQuantity:0.5},
+    {product_id:"high",product_name:"High",product_code:"H",totalQuantity:10},
+    {product_id:"zero-a",product_name:"Zero A",product_code:"ZA",totalQuantity:0},
+    {product_id:"medium",product_name:"Medium",product_code:"M",totalQuantity:4},
+  ];
+  const ids=mode=>JSON.parse(JSON.stringify(context.sortInventoryStockGroups(source,mode))).map(row=>row.product_id);
+  assert.deepEqual(ids("quantity-desc"),["high","medium","low","zero-a","zero-b"]);
+  assert.deepEqual(ids("quantity-asc"),["zero-a","zero-b","low","medium","high"]);
+  assert.deepEqual(ids("zero-first"),["zero-a","zero-b","high","medium","low"]);
+  assert.deepEqual(ids("name"),["zero-b","low","high","zero-a","medium"]);
+  assert.deepEqual(source.map(row=>row.product_id),["zero-b","low","high","zero-a","medium"]);
 });
 
 test("inventory stock lookup styling emphasizes search and primary query without hiding mobile controls", () => {
