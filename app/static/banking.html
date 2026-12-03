@@ -434,8 +434,8 @@ async function loadCompanies(){
  else status("scopeStatus","請先選擇公司。");
 }
 async function onCompanyChange(){
- state.companyId=$("companySelect").value;state.siteId="";state.accountId="";state.sites=[];state.accounts=[];state.imports=[];state.lines=[];state.transactions=[];state.snapshots=[];
- if(!state.companyId){state.pendingTransfers=[];state.supplierReconciliation=null;$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();renderSupplierReconciliation();status("scopeStatus","請先選擇公司。");return;}
+ state.companyId=$("companySelect").value;state.siteId="";state.accountId="";state.sites=[];state.accounts=[];state.imports=[];state.lines=[];state.transactions=[];state.snapshots=[];state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);
+ if(!state.companyId){state.pendingTransfers=[];state.supplierReconciliation=null;state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();renderSupplierReconciliation();status("scopeStatus","請先選擇公司。");return;}
  const [sites]=await Promise.all([api("/companies/"+state.companyId+"/sites"),loadAccounts(),loadPendingTransfers()]);
  state.sites=sites;$("siteSelect").innerHTML='<option value="">選擇據點</option>'+sites.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'（'+esc(x.code)+'）</option>').join("");
  if(sites.length===1)$("siteSelect").value=sites[0].id;
@@ -683,7 +683,7 @@ function renderBankPortfolioOverview(data){
  const s=data.summary||{};
  const metrics=[
   ["啟用銀行帳戶",s.account_count||0,"個帳戶"],
-  ["帳面期末餘額合計",s.ledger_balances_available?portfolioMoney(s.ledger_closing_balance):"部分無法還原","本期末"],
+  ["帳面期末餘額合計",s.account_count===0?"—":s.ledger_balances_available?portfolioMoney(s.ledger_closing_balance):"部分無法還原","本期末"],
   ["對帳單／帳面差異",portfolioMoney(s.net_difference),"淨額差異"],
   ["未配對明細",((s.unmatched_statement_line_count||0)+(s.unmatched_ledger_count||0)),"帳單＋流水筆數"]
  ];
