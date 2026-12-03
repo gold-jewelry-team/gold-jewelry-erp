@@ -1814,7 +1814,7 @@ button.secondary:disabled{opacity:.42}
 <form id="purchaseReceiveForm" class="hidden">
 <div class="grid">
 <div class="field"><label for="purchaseReceiveLocation">入庫位置</label><select id="purchaseReceiveLocation" required><option value="">請選擇位置</option></select></div>
-<div class="field"><label for="purchaseReceiveQuantity">本次驗收數量</label><input id="purchaseReceiveQuantity" type="number" min="0.001" step="0.001" required></div>
+<div class="field"><label for="purchaseReceiveQuantity">本次驗收數量</label><input id="purchaseReceiveQuantity" type="number" min="0.001" step="0.001" inputmode="decimal" placeholder="輸入實際到貨數量" required><small class="muted">只填這次實際收到的數量；可分批驗收，不要直接以尚餘待驗收數量代替。</small></div>
 </div>
 <div class="actions"><button type="submit">確認驗收並入庫</button><button id="cancelPurchaseReceive" class="secondary" type="button">取消</button></div>
 </form>
@@ -2474,7 +2474,7 @@ async function handleScannedProductCode(code,target){
    if(!selectedPurchase){message("purchaseReceiveStatus","請先開啟要驗收的採購單。",true);return;}
    const line=(selectedPurchase.lines||[]).find(x=>x.product_id===product.id&&Number(x.received_quantity)<Number(x.quantity));
    if(!line){message("purchaseReceiveStatus","此商品不在目前採購單的未完成明細中。",true);return;}
-   selectedPurchaseLine=line.id;const remaining=Number(line.quantity)-Number(line.received_quantity);$("purchaseReceiveQuantity").max=String(remaining);$("purchaseReceiveQuantity").value=String(remaining);$("purchaseReceiveForm").classList.remove("hidden");$("purchaseReceiveScanCode").value="";message("purchaseReceiveStatus","已選取驗收商品："+product.product_code+"；請確認入庫位置與數量。");focusPurchaseField($("purchaseReceiveLocation").value?"purchaseReceiveQuantity":"purchaseReceiveLocation");
+   selectedPurchaseLine=line.id;const remaining=Number(line.quantity)-Number(line.received_quantity);$("purchaseReceiveQuantity").max=String(remaining);const pending=readPendingPurchaseReceive(selectedPurchase.id,line.id);if(pending){$("purchaseReceiveQuantity").value=pending.received_quantity;$("purchaseReceiveLocation").value=pending.location_id;message("purchaseReceiveStatus","已恢復上一筆尚未確認回應的驗收；請使用原入庫位置與數量重試。");}else{$("purchaseReceiveQuantity").value="";message("purchaseReceiveStatus","已選取驗收商品："+product.product_code+"；尚餘 "+remaining+" 件，請輸入本次實際到貨數量，可分批驗收。");}$("purchaseReceiveForm").classList.remove("hidden");$("purchaseReceiveScanCode").value="";focusPurchaseField($("purchaseReceiveLocation").value?"purchaseReceiveQuantity":"purchaseReceiveLocation");
   }else if(target==="stocktake"){
    await addStocktakeProduct(product);
   }else if(target==="inventory"){
@@ -5118,6 +5118,36 @@ $("purchaseList").addEventListener("click",async event=>{
  if(submit||cancel){
   const id=(submit||cancel).dataset[submit?"submitPurchase":"cancelPurchase"];
   const action=submit?"submit":"cancel";
+  const purchase=purchasesById.get(id);
+  if(!purchase){message("purchaseStatus","採購單資料已更新，請重新整理後再操作。",true);return;}
+  const supplierName=suppliersById.get(purchase.supplier_id)?.name||"未載入供應商";
+  const lines=Array.isArray(purchase.lines)?purchase.lines:[];
+  const orderedQuantity=lines.reduce((sum,line)=>sum+Number(line.quantity||0),0);
+  const confirmationMessage=submit
+   ?[
+     "確定要送出這張採購單？",
+     "採購單號："+purchase.purchase_no,
+     "供應商："+supplierName,
+     "商品明細："+lines.length+" 項",
+     "訂購總數："+Number(orderedQuantity.toFixed(3)).toLocaleString("zh-TW")+" 件",
+     "",
+     "送出後狀態會改為「已下單」，才可辦理到貨驗收。",
+     "送出本身不會立即增加庫存或扣款。",
+     "",
+     "請核對無誤後再繼續。"
+    ].join("\n")
+   :[
+     "確定要取消這張採購單？",
+     "採購單號："+purchase.purchase_no,
+     "供應商："+supplierName,
+     "目前狀態："+statusDisplayLabel(purchase.status,purchaseStatusLabels),
+     "",
+     "取消後會保留紀錄，不能再送出或辦理到貨驗收。",
+     "取消不會刪除歷史資料，也不會修改庫存。",
+     "",
+     "請確認是否取消。"
+    ].join("\n");
+  if(!window.confirm(confirmationMessage))return;
   const button=submit||cancel;button.disabled=true;
   try{
    await api("/companies/"+companyId+"/purchases/"+id+"/"+action,{method:"POST"});
@@ -5186,7 +5216,8 @@ $("selectedPurchaseLine").addEventListener("click",event=>{
   $("purchaseReceiveLocation").value=pending.location_id;
   message("purchaseReceiveStatus","已恢復上一筆尚未確認回應的到貨驗收；請用原入庫位置與數量重試。");
  }else{
-  $("purchaseReceiveQuantity").value=button.dataset.remaining;
+  $("purchaseReceiveQuantity").value="";
+  message("purchaseReceiveStatus","此明細尚餘 "+button.dataset.remaining+" 件待驗收；請輸入本次實際到貨數量，可分批驗收。");
  }
  $("purchaseReceiveForm").classList.remove("hidden");
  focusPurchaseField($("purchaseReceiveLocation").value?"purchaseReceiveQuantity":"purchaseReceiveLocation");
