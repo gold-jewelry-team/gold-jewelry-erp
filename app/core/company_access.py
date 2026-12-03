@@ -241,11 +241,11 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
         for part in tail
     ):
         required.add("bank_accounts.view")
-    if root == "bank-accounts" and "supplier-transfer-reconciliation" in tail:
-        required.add("supplier_payables.view")
         if verb == "POST" and endpoint == "adjustment":
             # A statement adjustment creates a new bank-ledger transaction.
             required.add("bank_accounts.create")
+    if root == "bank-accounts" and "supplier-transfer-reconciliation" in tail:
+        required.add("supplier_payables.view")
 
     if root == "bank-accounts" and verb == "POST" and any(
         part in {"cash-deposits", "cash-withdrawals"} for part in tail
