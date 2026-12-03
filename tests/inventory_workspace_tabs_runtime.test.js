@@ -10,17 +10,84 @@ assert.ok(start >= 0 && end > start, "missing shared category workspace selector
 const selector = html.slice(start, end);
 const inventoryPanelIds = [
   "inventoryStockPanel",
+  "inventoryReplenishmentPanel",
   "stocktakePanel",
   "inventoryAdjustmentPanel",
   "inventoryTransferPanel",
   "inventoryMovementPanel",
 ];
 
-test("inventory management exposes five named workspaces", () => {
+test("inventory management exposes six named workspaces", () => {
   for (const id of inventoryPanelIds) {
     assert.ok(html.includes(`id="${id}"`), `missing inventory panel: ${id}`);
   }
   assert.ok(html.includes('workspaceTitles={inventory:"庫存管理"'), "inventory category should use the common workspace title map");
+});
+
+test("replenishment list is a dedicated inventory workspace with a home shortcut",()=>{
+  const start=html.indexOf('id="inventoryReplenishmentPanel"');
+  const end=html.indexOf("</section>",start);
+  assert.ok(start>=0&&end>start,"replenishment workspace panel must exist");
+  const panel=html.slice(start,end);
+  for(const id of ["replenishmentSearch","replenishmentSort","refreshReplenishment","replenishmentSummary","replenishmentList"]){
+    assert.ok(panel.includes('id="'+id+'"'),"missing replenishment control: "+id);
+  }
+  assert.ok(html.includes('data-home-target="inventoryReplenishmentPanel"'));
+  assert.ok(html.includes('"inventoryReplenishmentPanel"'),"the workspace must be categorized as inventory");
+  assert.ok(html.includes('function renderInventoryReplenishmentList()'));
+  assert.ok(html.includes('buildInventoryReplenishmentRows(inventoryProducts,inventoryStockRows,inventoryLocations)'));
+});
+
+test("replenishment list includes site-wide low stock and no-history products, but excludes inactive or unset products",()=>{
+  const start=html.indexOf("function sumInventoryStockByProduct(rows){");
+  const end=html.indexOf("function sortInventoryStockGroups(groups,mode){",start);
+  assert.ok(start>=0&&end>start,"site-wide inventory and replenishment helpers must exist");
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(html.slice(start,end)+
+    ";globalThis.buildInventoryReplenishmentRows=buildInventoryReplenishmentRows;"+
+    "globalThis.sortInventoryReplenishmentRows=sortInventoryReplenishmentRows;",context);
+  const products=[
+    {id:"low",is_active:true,product_code:"L-01",name:"低庫存戒指",barcode:"L001",reorder_point:"3.000"},
+    {id:"new-zero",is_active:true,product_code:"N-01",name:"尚無異動耳環",barcode:"N001",reorder_point:"1.000"},
+    {id:"at-limit",is_active:true,product_code:"A-01",name:"達警戒項鍊",barcode:"A001",reorder_point:"2.000"},
+    {id:"healthy",is_active:true,product_code:"H-01",name:"一般商品",barcode:"H001",reorder_point:"1.000"},
+    {id:"unset",is_active:true,product_code:"U-01",name:"未設定門檻",barcode:"U001",reorder_point:null},
+    {id:"inactive",is_active:false,product_code:"I-01",name:"已停用商品",barcode:"I001",reorder_point:"5.000"},
+  ];
+  const stockRows=[
+    {product_id:"low",location_id:"show",location_name:"展示櫃",location_code:"SHOW",quantity:"1.250"},
+    {product_id:"low",location_id:"store",location_name:"倉庫",location_code:"STORE",quantity:"0.750"},
+    {product_id:"low",location_id:"repair",location_name:"維修區",location_code:"REPAIR",quantity:"0.000"},
+    {product_id:"at-limit",location_id:"show",location_name:"展示櫃",location_code:"SHOW",quantity:"2.000"},
+    {product_id:"healthy",location_id:"store",location_name:"倉庫",location_code:"STORE",quantity:"3.000"},
+    {product_id:"inactive",location_id:"store",location_name:"倉庫",location_code:"STORE",quantity:"0.000"},
+    {product_id:"unset",location_id:"store",location_name:"倉庫",location_code:"STORE",quantity:"0.000"},
+  ];
+  const locations=[
+    {id:"show",name:"展示櫃",code:"SHOW",is_active:true},
+    {id:"store",name:"倉庫",code:"STORE",is_active:true},
+    {id:"repair",name:"維修區",code:"REPAIR",is_active:false},
+  ];
+  const rows=JSON.parse(JSON.stringify(context.buildInventoryReplenishmentRows(products,stockRows,locations)));
+  const ids=rows.map(row=>row.productId).sort();
+  assert.deepEqual(ids,["at-limit","low","new-zero"]);
+  const low=rows.find(row=>row.productId==="low");
+  assert.equal(low.siteQuantity,2);
+  assert.equal(low.reorderPoint,3);
+  assert.equal(low.locationRows.length,3);
+  assert.equal(low.locationRows.find(row=>row.locationId==="show").quantity,1.25);
+  assert.equal(low.locationRows.find(row=>row.locationId==="store").quantity,0.75);
+  assert.equal(low.locationRows.find(row=>row.locationId==="repair").quantity,0);
+  assert.equal(low.locationRows.find(row=>row.locationId==="repair").isActive,false);
+  const newZero=rows.find(row=>row.productId==="new-zero");
+  assert.equal(newZero.siteQuantity,0);
+  assert.equal(newZero.hasMovementHistory,false);
+  assert.deepEqual(newZero.locationRows,[]);
+  const atLimit=rows.find(row=>row.productId==="at-limit");
+  assert.equal(atLimit.siteQuantity,atLimit.reorderPoint,"exactly reaching the threshold is included");
+  const sorted=JSON.parse(JSON.stringify(context.sortInventoryReplenishmentRows(rows,"quantity-asc")));
+  assert.equal(sorted[0].siteQuantity,0);
 });
 
 test("the shared workspace selector only handles configured workspace categories", () => {

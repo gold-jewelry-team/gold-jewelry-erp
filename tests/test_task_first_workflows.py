@@ -246,3 +246,39 @@ def test_cash_count_empty_state_guides_operator_to_first_field():
     assert 'const firstField=$("openingCashFloat")' in handler
     assert 'firstField.focus({preventScroll:true})' in handler
     assert "請從期初備用金開始填寫" in handler
+
+
+def test_inventory_replenishment_workspace_uses_site_wide_read_only_stock_data():
+    html = TestClient(app).get("/app").text
+    panel_start = html.index('<section class="panel span2" id="inventoryReplenishmentPanel">')
+    panel_end = html.index("</section>", panel_start)
+    panel = html[panel_start:panel_end]
+
+    for control_id in (
+        "replenishmentSearch",
+        "replenishmentSort",
+        "refreshReplenishment",
+        "replenishmentSummary",
+        "replenishmentList",
+    ):
+        assert f'id="{control_id}"' in panel
+
+    assert 'data-home-target="inventoryReplenishmentPanel"' in html
+    category_start = html.index(" const categoryOf=panel=>{")
+    category_end = html.index(" panels.forEach(panel=>{", category_start)
+    category_resolver = html[category_start:category_end]
+    assert '"inventoryReplenishmentPanel"' in category_resolver
+    assert "buildInventoryReplenishmentRows(inventoryProducts,inventoryStockRows,inventoryLocations)" in html
+
+    helper_start = html.index("function buildInventoryReplenishmentRows(products,stockRows,locations){")
+    helper_end = html.index("function renderInventoryReplenishmentList(){", helper_start)
+    helper = html[helper_start:helper_end]
+    assert "sumInventoryStockByProduct(stockRows)" in helper
+    assert "product.is_active===true" in helper
+    assert "product.reorder_point!==null" in helper
+    assert "siteQuantityMilli<=row.thresholdMilli" in helper
+    assert "hasMovementHistory:locationRows.length>0" in helper
+    assert "api(" not in helper
+    assert "method:\"POST\"" not in helper
+    assert "method:\"PATCH\"" not in helper
+
