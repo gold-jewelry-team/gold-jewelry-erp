@@ -388,8 +388,3 @@ def test_supplier_transfer_reconciliation_uses_bank_reconciliation_permission():
 def test_confirm_supplier_transfer_match_requires_bank_reconciliation_create():
     path = "/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/confirm-supplier-transfer"
     assert permission_for_request(path, "POST") == "bank_reconciliation.create"
-
-
-def test_confirm_supplier_transfer_match_requires_bank_reconciliation_create():
-    path = "/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/confirm-supplier-transfer"
-    assert permission_for_request(path, "POST") == "bank_reconciliation.create"

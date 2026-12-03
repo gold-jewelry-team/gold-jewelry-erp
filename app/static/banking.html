@@ -486,11 +486,16 @@ $("supplierReconRows").addEventListener("click",async e=>{
    source_id:button.dataset.sourceId,
    created_by_name:actor
   })});
-  await refreshAll();
-  await loadPendingTransfers();
-  status("supplierReconStatus",result.bank_transaction_created
-   ?"已新增銀行流水並完成對帳單配對。帳戶餘額已同步更新。"
-   :"已使用既有銀行流水完成配對，沒有重複新增或計入餘額。","success");
+  let refreshFailed=false;
+  try{await refreshAll();await loadPendingTransfers();}
+  catch(_refreshError){refreshFailed=true;}
+  if(refreshFailed){
+   status("supplierReconStatus","配對已完成；但畫面重新整理失敗，請按「更新核對」與「更新帳戶與流水」查看最新狀態。","success");
+  }else{
+   status("supplierReconStatus",result.bank_transaction_created
+    ?"已新增銀行流水並完成對帳單配對。帳戶餘額已同步更新。"
+    :"已使用既有銀行流水完成配對，沒有重複新增或計入餘額。","success");
+  }
  }catch(error){
   status("supplierReconStatus",error.message,"error");
  }finally{
