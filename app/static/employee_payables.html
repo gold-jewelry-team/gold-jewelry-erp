@@ -621,7 +621,7 @@
     function renderBillPaymentHistory(bill){
       if(!canViewPayments)return null;
       const history=node("details","allocation-list");
-      const historySummary=node("summary","record-sub","付款與退回紀錄（現金）");
+      const historySummary=node("summary","record-sub","付款與退回紀錄");
       historySummary.style.cursor="pointer";
       historySummary.style.fontWeight="750";
       history.append(historySummary);
@@ -640,8 +640,8 @@
       related.sort((a,b)=>new Date(b.payment.paid_at||0).getTime()-new Date(a.payment.paid_at||0).getTime());
       if(!related.length){
         history.append(node("div","record-sub",numberValue(bill.paid_amount)>0?
-          "目前載入的付款紀錄中未找到現金分攤；帳單已付金額仍以摘要為準，可能包含較早付款或黃金折抵。":
-          "目前載入的付款紀錄中尚無此帳單的現金付款分攤。"));
+          "目前載入的付款紀錄中未找到付款分攤；帳單已付金額仍以摘要為準，可能包含較早付款或黃金折抵。":
+          "目前載入的付款紀錄中尚無此帳單的付款分攤。"));
       }else{
         related.forEach(({payment,allocation})=>{
           const allocated=numberValue(allocation.amount);
@@ -683,7 +683,7 @@
           history.append(entry);
         });
       }
-      history.append(node("div","record-sub","此處列示目前載入的最新 500 筆現金付款；帳單已付金額可能另含黃金折抵。"));
+      history.append(node("div","record-sub","此處列示目前載入的最新 500 筆供應商付款；帳單已付金額可能另含黃金折抵。"));
       return history;
     }
     function detail(label,value){
