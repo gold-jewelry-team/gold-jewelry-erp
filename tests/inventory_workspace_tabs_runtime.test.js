@@ -183,7 +183,7 @@ test("inventory stock sort control exposes quantity, zero-stock and replenishmen
 });
 
 test("replenishment alerts use all site locations and only show zero rows for opted-in or restock products",()=>{
-  const start=html.indexOf("function sumInventoryStockByProduct(rows){");
+  const start=html.indexOf("function groupInventoryStockRows(rows){");
   const end=html.indexOf("function formatStockQuantity(value){",start);
   assert.ok(start>=0&&end>start,"site-wide stock total and replenishment helpers must exist");
   const context={};
