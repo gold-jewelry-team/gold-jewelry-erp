@@ -368,6 +368,7 @@ def get_supplier_transfer_reconciliation(
                 if _matches_statement(source, tx, line):
                     candidate_lines.append({
                         "id": line.id,
+                        "import_id": line.import_id,
                         "transaction_date": line.transaction_date,
                         "description": line.description,
                         "amount": line.amount,
@@ -415,6 +416,7 @@ def get_supplier_transfer_reconciliation(
             candidate_line_count += 1
         unmatched_statement_lines.append({
             "id": line.id,
+            "import_id": line.import_id,
             "transaction_date": line.transaction_date,
             "description": line.description,
             "amount": line.amount,
