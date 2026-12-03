@@ -129,7 +129,8 @@ test("external barcode scanners submit exact product codes through the same inve
 
 test("inventory stock cards group multiple storage locations under one product",()=>{
   assert.match(html,/function groupInventoryStockRows\(rows\)/);
-  assert.ok(html.includes('const grouped=sortInventoryStockGroups(groupInventoryStockRows(filtered),$("inventoryStockSort").value)'));
+  assert.ok(html.includes('const grouped=enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct)'));
+  assert.ok(html.includes('const sortedGroups=sortInventoryStockGroups(grouped,$("inventoryStockSort").value)'));
   assert.match(html,/summary\.textContent="符合 "\+grouped\.length\+" 項商品 · "\+filtered\.length\+" 個儲存位置/);
   assert.match(html,/group\.rows\.map|group\.rows\.forEach/);
   assert.match(html,/stock-location-list/);
@@ -163,19 +164,77 @@ test("inventory stock grouping preserves quantity precision and shows zero-balan
   assert.equal(context.formatStockQuantity(1.375),"1.375");
 });
 
-test("inventory stock sort control exposes local quantity and zero-stock priorities",()=>{
+test("inventory stock sort control exposes quantity, zero-stock and replenishment priorities",()=>{
   assert.ok(html.includes('<select id="inventoryStockSort">'));
   assert.ok(html.includes('<option value="quantity-desc">庫存由高到低</option>'));
   assert.ok(html.includes('<option value="quantity-asc">庫存由低到高</option>'));
   assert.ok(html.includes('<option value="zero-first">零庫存優先</option>'));
-  assert.ok(html.includes('const grouped=sortInventoryStockGroups(groupInventoryStockRows(filtered),$("inventoryStockSort").value)'));
+  assert.ok(html.includes('<option value="restock-first">補貨提醒優先</option>'));
+  assert.ok(html.includes('const grouped=enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct)'));
+  assert.ok(html.includes('const sortedGroups=sortInventoryStockGroups(grouped,$("inventoryStockSort").value)'));
   assert.ok(html.includes('$("inventoryStockSort").addEventListener("change",()=>{'));
-  assert.ok(html.includes('if($("inventoryStockSort").value==="zero-first"&&!$("includeZeroStock").checked)'));
-  assert.ok(html.includes('$("includeZeroStock").checked=true;'));
-  assert.ok(html.includes('loadInventoryStock().catch(e=>message("globalStatus",e.message,true));'));
+  assert.ok(html.includes('$("inventoryStockSort").value==="restock-first"'));
+  assert.ok(html.includes('filterInventoryStockRowsForDisplay(inventoryStockRows,inventoryProducts,siteQuantityMilliByProduct,$("includeZeroStock").checked)'));
   assert.ok(html.includes("grid-template-columns:repeat(3,minmax(0,1fr))"));
   assert.ok(html.includes("@media(max-width:560px)"));
   assert.ok(html.includes("@media(max-width:380px)"));
+  assert.ok(html.includes('class="stock-restock-alert'));
+  assert.ok(html.includes('本據點所有位置合計 '));
+});
+
+test("replenishment alerts use all site locations and only show zero rows for opted-in or restock products",()=>{
+  const start=html.indexOf("function sumInventoryStockByProduct(rows){");
+  const end=html.indexOf("function formatStockQuantity(value){",start);
+  assert.ok(start>=0&&end>start,"site-wide stock total and replenishment helpers must exist");
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(html.slice(start,end)+
+    ";globalThis.sumInventoryStockByProduct=sumInventoryStockByProduct;"+
+    "globalThis.productNeedsRestock=productNeedsRestock;"+
+    "globalThis.filterInventoryStockRowsForDisplay=filterInventoryStockRowsForDisplay;"+
+    "globalThis.enrichInventoryStockGroups=enrichInventoryStockGroups;"+
+    "globalThis.sortInventoryStockGroups=sortInventoryStockGroups;"+
+    "globalThis.groupInventoryStockRows=groupInventoryStockRows;",context);
+  const products=[
+    {id:"low",name:"低庫存戒指",product_code:"L",reorder_point:"2.000"},
+    {id:"at-limit",name:"剛好達警戒",product_code:"A",reorder_point:"3.000"},
+    {id:"normal",name:"一般商品",product_code:"N",reorder_point:"1.000"},
+    {id:"unset",name:"未設定門檻",product_code:"U",reorder_point:null},
+  ];
+  const rows=[
+    {product_id:"low",location_id:"show",quantity:"1.000"},
+    {product_id:"low",location_id:"store",quantity:"0.500"},
+    {product_id:"low",location_id:"repair",quantity:"0.000"},
+    {product_id:"at-limit",location_id:"show",quantity:"3.000"},
+    {product_id:"normal",location_id:"store",quantity:"4.000"},
+    {product_id:"unset",location_id:"repair",quantity:"0.000"},
+  ];
+  const totals=context.sumInventoryStockByProduct(rows);
+  assert.equal(totals.get("low"),1500);
+  assert.equal(totals.get("at-limit"),3000);
+  assert.equal(context.productNeedsRestock("low",new Map(products.map(p=>[p.id,p])),totals),true);
+  assert.equal(context.productNeedsRestock("at-limit",new Map(products.map(p=>[p.id,p])),totals),true);
+  assert.equal(context.productNeedsRestock("normal",new Map(products.map(p=>[p.id,p])),totals),false);
+  assert.equal(context.productNeedsRestock("unset",new Map(products.map(p=>[p.id,p])),totals),false);
+
+  const visible=context.filterInventoryStockRowsForDisplay(rows,products,totals,false);
+  assert.ok(visible.some(row=>row.product_id==="low"&&row.quantity==="0.000"),"zero locations for products below threshold remain visible for the alert");
+  assert.ok(!visible.some(row=>row.product_id==="unset"),"zero rows without a configured threshold stay hidden by default");
+  assert.equal(context.filterInventoryStockRowsForDisplay(rows,products,totals,true).length,rows.length);
+
+  const lowGroup=context.groupInventoryStockRows([rows[0]]);
+  const enriched=context.enrichInventoryStockGroups(lowGroup,products,totals);
+  assert.equal(enriched[0].totalQuantity,1);
+  assert.equal(enriched[0].siteTotalQuantity,1.5,"the alert uses site-wide stock, not the currently displayed location subset");
+  assert.equal(enriched[0].needsRestock,true);
+
+  const groups=context.enrichInventoryStockGroups(context.groupInventoryStockRows([
+    {product_id:"normal",product_name:"一般商品",product_code:"N",quantity:"4.000"},
+    {product_id:"at-limit",product_name:"剛好達警戒",product_code:"A",quantity:"3.000"},
+    {product_id:"low",product_name:"低庫存戒指",product_code:"L",quantity:"1.000"},
+  ]),products,totals);
+  const ordered=JSON.parse(JSON.stringify(context.sortInventoryStockGroups(groups,"restock-first"))).map(row=>row.product_id);
+  assert.deepEqual(ordered,["low","at-limit","normal"]);
 });
 
 test("inventory stock sort modes order products by total quantity without changing source data",()=>{
