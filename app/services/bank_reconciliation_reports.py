@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 from app.models.bank_account import BankAccount, BankTransaction
 from app.models.bank_statement import BankStatementLine
@@ -39,6 +39,40 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
         for key in ("MATCHED","UNMATCHED","DUPLICATE","IGNORED")}
     statement_in=sum((row.amount for row in lines if row.direction=="IN" and row.status!="DUPLICATE"),Decimal("0.00"))
     statement_out=sum((row.amount for row in lines if row.direction=="OUT" and row.status!="DUPLICATE"),Decimal("0.00"))
+    statement_net=statement_in-statement_out
+
+    ledger_in=sum((row.amount for row in transactions if row.direction=="IN"),Decimal("0.00"))
+    ledger_out=sum((row.amount for row in transactions if row.direction=="OUT"),Decimal("0.00"))
+    ledger_net=ledger_in-ledger_out
+    matched_transaction_ids={
+        row.matched_bank_transaction_id for row in lines
+        if row.status=="MATCHED" and row.matched_bank_transaction_id is not None
+    }
+    matched_ledger_count=sum(1 for row in transactions if row.id in matched_transaction_ids)
+    unmatched_ledger_count=max(0,len(transactions)-matched_ledger_count)
+
+    opening_effective_at=account.opening_balance_at
+    if opening_effective_at.tzinfo is None:
+        opening_effective_at=opening_effective_at.replace(tzinfo=UTC)
+    else:
+        opening_effective_at=opening_effective_at.astimezone(UTC)
+    ledger_balance_available=opening_effective_at<=start
+    ledger_opening=None
+    ledger_closing=None
+    if ledger_balance_available:
+        prior_net=session.scalar(select(func.coalesce(func.sum(case(
+            (BankTransaction.direction=="IN",BankTransaction.amount),
+            else_=-BankTransaction.amount,
+        )),Decimal("0.00"))).where(
+            BankTransaction.company_id==company_id,
+            BankTransaction.bank_account_id==bank_account_id,
+            BankTransaction.occurred_at>=opening_effective_at,
+            BankTransaction.occurred_at<start,
+        )) or Decimal("0.00")
+        ledger_opening=account.opening_balance+prior_net
+        ledger_closing=ledger_opening+ledger_net
+
+    net_difference=statement_net-ledger_net
     adjustment_types=("BANK_FEE","INTEREST_IN","OTHER_ADJUSTMENT")
     adjustments=[]
     for kind in adjustment_types:
@@ -59,10 +93,25 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
         "account_last4":account.account_last4,"period_start":period_start,"period_end":period_end,
         "statement_line_count":len(lines),"status_counts":status_counts,
         "statement_in_amount":statement_in,"statement_out_amount":statement_out,
-        "statement_net_amount":statement_in-statement_out,
+        "statement_net_amount":statement_net,
+        "ledger_transaction_count":len(transactions),
+        "ledger_in_amount":ledger_in,"ledger_out_amount":ledger_out,
+        "ledger_net_amount":ledger_net,
+        "matched_ledger_count":matched_ledger_count,
+        "unmatched_ledger_count":unmatched_ledger_count,
+        "net_difference":net_difference,
+        "ledger_balance_available":ledger_balance_available,
+        "ledger_balance_unavailable_reason":(
+            "銀行帳戶期初餘額日期晚於對帳期間開始日，無法還原本期帳面期初與期末餘額。"
+            if not ledger_balance_available else None
+        ),
+        "ledger_opening_balance":ledger_opening,
+        "ledger_closing_balance":ledger_closing,
         "adjustments":adjustments,
         "latest_snapshot":None if snapshot is None else {
             "id":snapshot.id,"status":snapshot.status,"created_at":snapshot.created_at,
+            "statement_opening_balance":snapshot.statement_opening_balance,
+            "statement_closing_balance":snapshot.statement_closing_balance,
             "statement_net_movement":snapshot.statement_net_movement,
             "ledger_net_movement":snapshot.ledger_net_movement,
             "ledger_opening_balance":snapshot.ledger_opening_balance,
@@ -71,7 +120,12 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
             "closing_balance_difference":snapshot.closing_balance_difference,
             "net_difference":snapshot.net_difference,
             "balance_difference":snapshot.balance_difference,
+            "matched_line_count":snapshot.matched_line_count,
+            "unmatched_line_count":snapshot.unmatched_line_count,
+            "duplicate_line_count":snapshot.duplicate_line_count,
+            "ignored_line_count":snapshot.ignored_line_count,
             "unmatched_ledger_count":snapshot.unmatched_ledger_count,
             "reconciled_by_name":snapshot.reconciled_by_name,
+            "note":snapshot.note,
         }
     }
