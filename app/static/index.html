@@ -1725,6 +1725,7 @@ button.secondary:disabled{opacity:.42}
 <div class="field"><label for="billAmount">帳單總額</label><input id="billAmount" type="number" min="0.01" step="0.01" required></div>
 <div class="field wide"><label for="billNote">備註</label><input id="billNote" maxlength="500"></div>
 </div>
+<div id="supplierBillReconciliation" class="hidden" aria-live="polite" style="border:1px solid #e6d9b8;background:#fffaf0;border-radius:12px;padding:12px;margin:0 0 12px;color:#4e4636"></div>
 <div class="actions"><button id="billSubmit" type="submit">建立供應商帳單</button><button id="billCancelEdit" class="secondary hidden" type="button">取消編輯</button></div>
 </form>
 <div id="supplierBillStatus" class="status" role="status"></div>
@@ -4532,6 +4533,7 @@ function resetSupplierBillEditor(){
  Array.from($("billSupplier").options).forEach(option=>{if(option.dataset.billTemp==="true")option.remove();});
  Array.from($("billPurchase").options).forEach(option=>{if(option.dataset.billTemp==="true")option.remove();});
  $("billSubmit").textContent="建立供應商帳單";$("billCancelEdit").classList.add("hidden");
+ renderSupplierBillReconciliation();
 }
 $("supplierBillForm").addEventListener("submit",async event=>{
  event.preventDefault();
@@ -4555,8 +4557,10 @@ $("billCancelEdit").addEventListener("click",resetSupplierBillEditor);
 
 $("refreshSupplierBills").addEventListener("click",()=>loadSupplierBills().then(loadSupplierPayments).catch(error=>message("supplierBillStatus",error.message,true)));
 $("billFilterSupplier").addEventListener("change",()=>loadSupplierBills().then(loadSupplierPayments).catch(error=>message("supplierBillStatus",error.message,true)));
-$("billSupplier").addEventListener("change",renderBillPurchaseOptions);
-$("billPurchase").addEventListener("change",()=>{const purchase=purchasesById.get($("billPurchase").value);if(purchase){$("billSupplier").value=purchase.supplier_id;$("billCurrency").value=purchase.currency_code;renderBillPurchaseOptions();$("billPurchase").value=purchase.id;}});
+$("billSupplier").addEventListener("change",()=>{renderBillPurchaseOptions();renderSupplierBillReconciliation();});
+$("billPurchase").addEventListener("change",()=>{const purchase=purchasesById.get($("billPurchase").value);if(purchase){$("billSupplier").value=purchase.supplier_id;$("billCurrency").value=purchase.currency_code;renderBillPurchaseOptions();$("billPurchase").value=purchase.id;}renderSupplierBillReconciliation();});
+$("billAmount").addEventListener("input",renderSupplierBillReconciliation);
+$("billCurrency").addEventListener("change",renderSupplierBillReconciliation);
 $("billFilterStatus").addEventListener("change",()=>loadSupplierBills().then(loadSupplierPayments).catch(error=>message("supplierBillStatus",error.message,true)));
 $("supplierBillList").addEventListener("click",async event=>{
  const edit=event.target.closest("[data-edit-supplier-bill]");
@@ -4574,6 +4578,7 @@ $("supplierBillList").addEventListener("click",async event=>{
   }
   $("billNo").value=bill.bill_no;$("billDate").value=bill.bill_date;$("billDueDate").value=bill.due_date||"";
   $("billCurrency").value=bill.currency_code;$("billAmount").value=bill.total_amount;$("billNote").value=bill.note||"";
+  renderSupplierBillReconciliation();
   $("billSupplier").disabled=true;$("billPurchase").disabled=true;
   $("billSubmit").textContent="儲存帳單修改";$("billCancelEdit").classList.remove("hidden");$("billNo").focus();return;
  }
@@ -4833,6 +4838,63 @@ function renderBillPurchaseOptions(){
  const rows=[...purchasesById.values()].filter(x=>["ORDERED","PARTIALLY_RECEIVED","RECEIVED"].includes(x.status)&&(!supplierId||x.supplier_id===supplierId));
  $("billPurchase").innerHTML='<option value="">不關聯採購單</option>'+rows.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.purchase_no)+'（'+escapeHtml(statusDisplayLabel(x.status,purchaseStatusLabels))+'）</option>').join("");
  if(rows.some(x=>x.id===selectedPurchaseId))$("billPurchase").value=selectedPurchaseId;
+ renderSupplierBillReconciliation();
+}
+function renderSupplierBillReconciliation(){
+ const box=$("supplierBillReconciliation");
+ if(!box)return;
+ const purchaseId=$("billPurchase").value;
+ if(!purchaseId){
+  box.classList.add("hidden");
+  box.innerHTML="";
+  return;
+ }
+ const purchase=purchasesById.get(purchaseId);
+ if(!purchase){
+  box.classList.remove("hidden");
+  box.innerHTML='<strong>採購核對參考</strong><div style="font-size:12px;margin-top:5px">已選擇關聯採購單，但目前清單尚未載入該筆資料。請更新採購單後再核對金額。</div>';
+  return;
+ }
+ const lines=Array.isArray(purchase.lines)?purchase.lines:[];
+ const toNumber=value=>{const number=Number(value??0);return Number.isFinite(number)?number:0;};
+ const orderedQuantity=lines.reduce((sum,line)=>sum+toNumber(line.quantity),0);
+ const receivedQuantity=lines.reduce((sum,line)=>sum+toNumber(line.received_quantity),0);
+ const orderedAmount=lines.reduce((sum,line)=>sum+toNumber(line.quantity)*(toNumber(line.unit_cost)+toNumber(line.cost_labor_fee)),0);
+ const receivedAmount=lines.reduce((sum,line)=>sum+toNumber(line.received_quantity)*(toNumber(line.unit_cost)+toNumber(line.cost_labor_fee)),0);
+ const currency=purchase.currency_code||"";
+ const formatAmount=value=>new Intl.NumberFormat("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
+ const formatDifference=value=>(value>0.005?"+":value< -0.005?"−":"±")+formatAmount(Math.abs(value));
+ const billAmountText=$("billAmount").value.trim();
+ const billAmount=Number(billAmountText);
+ const hasBillAmount=billAmountText!==""&&Number.isFinite(billAmount)&&billAmount>0;
+ const billCurrency=$("billCurrency").value;
+ const currencyMismatch=Boolean(currency&&billCurrency&&currency!==billCurrency);
+ let comparison='<div style="font-size:12px;color:#716a58;margin-top:8px">輸入帳單總額後，會顯示與採購估算的差額。</div>';
+ if(hasBillAmount){
+  comparison='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:10px">'+
+   '<div style="padding:9px;background:#fff;border:1px solid #eee5d1;border-radius:9px"><small style="display:block;color:#786f5b">與整張採購單估算差額</small><strong style="font-size:15px">'+formatDifference(billAmount-orderedAmount)+' '+escapeHtml(currency)+'</strong></div>'+
+   '<div style="padding:9px;background:#fff;border:1px solid #eee5d1;border-radius:9px"><small style="display:block;color:#786f5b">與目前已驗收金額估算差額</small><strong style="font-size:15px">'+formatDifference(billAmount-receivedAmount)+' '+escapeHtml(currency)+'</strong></div></div>';
+ }
+ let statusHint="差額僅供核對參考；請以供應商實際帳單為準。";
+ if(currencyMismatch){
+  statusHint="幣別不一致：採購單為 "+escapeHtml(currency)+"，帳單目前為 "+escapeHtml(billCurrency)+"。請調整為相同幣別後再建立。";
+ }else if(hasBillAmount&&Math.abs(billAmount-orderedAmount)<0.005){
+  statusHint="帳單總額與整張採購單估算相符。仍請核對帳單品項與實際內容。";
+ }else if(hasBillAmount&&Math.abs(billAmount-receivedAmount)<0.005){
+  statusHint="帳單總額與目前已驗收部分的成本估算相符。仍請核對帳單品項與實際內容。";
+ }else if(hasBillAmount){
+  statusHint="目前金額與採購估算不同，請核對是否包含稅金、運費、折讓或分批開票；此差異不會阻擋人工確認。";
+ }
+ const warning=currencyMismatch||(hasBillAmount&&Math.abs(billAmount-orderedAmount)>=0.005&&Math.abs(billAmount-receivedAmount)>=0.005);
+ box.classList.remove("hidden");
+ box.innerHTML='<div style="font-weight:800;font-size:13px;color:#69542b">採購核對參考 · '+escapeHtml(purchase.purchase_no||"採購單")+'</div>'+
+  '<div style="font-size:12px;color:#776b51;margin-top:4px">狀態：'+escapeHtml(statusDisplayLabel(purchase.status,purchaseStatusLabels))+' · 已驗收／訂購：'+formatAmount(receivedQuantity)+'／'+formatAmount(orderedQuantity)+' · 明細：'+lines.length+' 筆</div>'+
+  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:9px">'+
+   '<div style="padding:9px;background:#fff;border:1px solid #eee5d1;border-radius:9px"><small style="display:block;color:#786f5b">整張採購單估算</small><strong style="font-size:16px">'+formatAmount(orderedAmount)+' '+escapeHtml(currency)+'</strong></div>'+
+   '<div style="padding:9px;background:#fff;border:1px solid #eee5d1;border-radius:9px"><small style="display:block;color:#786f5b">依目前已驗收數量估算</small><strong style="font-size:16px">'+formatAmount(receivedAmount)+' '+escapeHtml(currency)+'</strong></div></div>'+
+  comparison+
+  '<div style="font-size:12px;line-height:1.6;color:'+(warning?'#8a5a1b':'#526657')+';margin-top:9px">'+statusHint+'</div>'+
+  '<div style="font-size:11px;line-height:1.6;color:#887e68;margin-top:5px">估算方式：（單位成本＋每件進貨工錢）×數量；未包含採購單外的稅金、運費等項目。此區只顯示參考，不會自動修改帳單金額、採購資料或付款紀錄。</div>';
 }
 async function loadPurchases(){
  const box=$("purchaseList");
