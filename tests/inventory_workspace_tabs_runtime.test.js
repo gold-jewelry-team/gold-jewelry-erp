@@ -169,7 +169,10 @@ test("inventory stock sort control exposes local quantity and zero-stock priorit
   assert.ok(html.includes('<option value="quantity-asc">庫存由低到高</option>'));
   assert.ok(html.includes('<option value="zero-first">零庫存優先</option>'));
   assert.ok(html.includes('const grouped=sortInventoryStockGroups(groupInventoryStockRows(filtered),$("inventoryStockSort").value)'));
-  assert.ok(html.includes('$("inventoryStockSort").addEventListener("change",renderInventoryStock)'));
+  assert.ok(html.includes('$("inventoryStockSort").addEventListener("change",()=>{'));
+  assert.ok(html.includes('if($("inventoryStockSort").value==="zero-first"&&!$("includeZeroStock").checked)'));
+  assert.ok(html.includes('$("includeZeroStock").checked=true;'));
+  assert.ok(html.includes('loadInventoryStock().catch(e=>message("globalStatus",e.message,true));'));
   assert.ok(html.includes("grid-template-columns:repeat(3,minmax(0,1fr))"));
   assert.ok(html.includes("@media(max-width:560px)"));
   assert.ok(html.includes("@media(max-width:380px)"));
