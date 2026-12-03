@@ -4353,7 +4353,7 @@ function renderSupplierBillList(rows, relatedRows, historyLoaded){
   const pay=pending?'<button class="secondary" type="button" data-pay-supplier-bill="'+escapeHtml(row.id)+'">恢復待確認付款</button>':(row.status!=="PAID"&&row.status!=="VOID"&&row.currency_code==="TWD"?'<button class="secondary" type="button" data-pay-supplier-bill="'+escapeHtml(row.id)+'">登錄付款</button>':'');
   const purchase=row.purchase_id?purchasesById.get(row.purchase_id):null;
   const purchaseReference=row.purchase_id
-   ?'<span class="muted">關聯採購單：<strong>'+escapeHtml(purchase?.purchase_no||"採購單資訊載入中")+'</strong>'+(purchase?.status?' · '+escapeHtml(statusDisplayLabel(purchase.status,purchaseStatusLabels)):'')+'</span>'
+   ?'<span class="muted">關聯採購單：<strong>'+escapeHtml(purchase?.purchase_no||"採購單資料未載入")+'</strong>'+(purchase?.status?' · '+escapeHtml(statusDisplayLabel(purchase.status,purchaseStatusLabels)):'')+'</span>'
    :'';
   const linked=historyLoaded&&row.purchase_id?(relatedByPurchaseId.get(row.purchase_id)||[]):[];
   const otherActiveBills=linked.filter(bill=>bill.id!==row.id&&bill.status!=="VOID");
