@@ -2901,11 +2901,11 @@ function sumInventoryStockByProduct(rows){
  return totals;
 }
 function productNeedsRestock(productId,productMap,siteQuantityMilliByProduct){
- const product=productMap instanceof Map?productMap.get(productId):null;
+ const product=productMap&&typeof productMap.get==="function"?productMap.get(productId):null;
  if(!product||product.reorder_point===null||product.reorder_point===undefined||product.reorder_point==="")return false;
  const threshold=Number(product.reorder_point);
  if(!Number.isFinite(threshold)||threshold<0)return false;
- const siteQuantityMilli=(siteQuantityMilliByProduct instanceof Map?siteQuantityMilliByProduct.get(productId):undefined)||0;
+ const siteQuantityMilli=(siteQuantityMilliByProduct&&typeof siteQuantityMilliByProduct.get==="function"?siteQuantityMilliByProduct.get(productId):undefined)||0;
  return siteQuantityMilli<=Math.round(threshold*1000);
 }
 function filterInventoryStockRowsForDisplay(rows,products,siteQuantityMilliByProduct,includeZero){
@@ -2919,7 +2919,7 @@ function enrichInventoryStockGroups(groups,products,siteQuantityMilliByProduct){
  return (Array.isArray(groups)?groups:[]).map(group=>{
   const product=productMap.get(group.product_id);
   const threshold=product&&product.reorder_point!==null&&product.reorder_point!==undefined&&product.reorder_point!==""?Number(product.reorder_point):null;
-  const siteQuantityMilli=(siteQuantityMilliByProduct instanceof Map?siteQuantityMilliByProduct.get(group.product_id):undefined)||0;
+  const siteQuantityMilli=(siteQuantityMilliByProduct&&typeof siteQuantityMilliByProduct.get==="function"?siteQuantityMilliByProduct.get(group.product_id):undefined)||0;
   const thresholdMilli=threshold!==null&&Number.isFinite(threshold)?Math.round(threshold*1000):null;
   return {...group,siteQuantityMilli,siteTotalQuantity:siteQuantityMilli/1000,reorderPoint:threshold,needsRestock:thresholdMilli!==null&&siteQuantityMilli<=thresholdMilli};
  });
