@@ -88,6 +88,7 @@ main{width:100%}
 .portfolio-status.ok{background:#eaf3eb;color:#2f6842}
 .portfolio-account{display:grid;gap:5px}
 .portfolio-account strong{font-size:14px}
+.portfolio-drilldown{margin-top:14px;border:1px solid #e5e7e3;border-radius:12px;padding:12px;background:#fbfcfa}.portfolio-drilldown table{min-width:760px}.drilldown-highlight td{background:#fff7df!important}
 @media(max-width:700px){.portfolio-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-summary .item strong{font-size:16px}}
 .reconciliation-tools{grid-template-columns:1fr}
 .recon-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:10px 0}
@@ -161,6 +162,15 @@ main{width:100%}
  <div class="status" id="bankPortfolioStatus" role="status"></div>
  <div id="bankPortfolioSummary"></div>
  <div id="bankPortfolioRows"><div class="empty">選擇公司後自動載入多帳戶月結總覽。</div></div>
+ <div id="bankPortfolioDrilldown" class="portfolio-drilldown hidden">
+  <div class="item-head"><div><h3 id="bankPortfolioDrilldownTitle">月結異常追蹤</h3><p class="sub">跨所有匯入批次查詢此帳戶在本期的對帳明細；下方報表及清單均為唯讀。</p></div><button type="button" class="secondary" id="closeBankPortfolioDrilldown">收合</button></div>
+  <div id="bankPortfolioDrilldownReport"></div>
+  <div class="grid">
+   <div class="field"><label for="portfolioLineStatus">明細狀態</label><select id="portfolioLineStatus"><option value="UNMATCHED">未配對</option><option value="DUPLICATE">重複</option><option value="IGNORED">已忽略</option><option value="">全部明細</option><option value="MATCHED">已配對</option></select></div>
+  </div>
+  <div id="bankPortfolioDrilldownStatus" class="status" role="status"></div>
+  <div id="bankPortfolioDrilldownLines"><div class="empty">選擇帳戶後，這裡會顯示本期明細。</div></div>
+ </div>
 </section>
 
 <section class="panel">
@@ -227,7 +237,7 @@ main{width:100%}
  </details>
 </section>
 
-<section class="panel">
+<section class="panel" id="bankStatementImportPanel">
  <h2>匯入銀行對帳單 CSV</h2>
  <p class="sub">選擇銀行提供的 CSV 檔。檔案須包含 transaction_date、description、amount、direction 欄位；日期格式 YYYY-MM-DD，方向使用 IN 或 OUT，金額最多兩位小數。</p>
  <div class="notice">支援欄位：transaction_date, description, amount, direction, reference_no。系統會依日期、摘要、金額、方向及銀行參考編號偵測重複匯入；同一份 CSV 內內容相同的多筆交易會各自保留。沒有參考編號的相似交易不會自動排除，會保留待人工核對。系統也會嘗試自動配對已有銀行流水。</div>
@@ -417,7 +427,7 @@ function renderLines(){
  const rows=state.lines;
  $("statementLines").innerHTML=rows.length?'<div class="table-wrap"><table><thead><tr><th>日期／摘要</th><th>方向</th><th>金額</th><th>參考編號</th><th>狀態</th><th>操作</th></tr></thead><tbody>'+rows.map(line=>{
   const action=line.status==="UNMATCHED"?'<div class="row-actions"><select data-match-select="'+esc(line.id)+'">'+lineCandidateOptions(line)+'</select><button type="button" data-match="'+esc(line.id)+'">配對</button><button type="button" class="secondary" data-ignore="'+esc(line.id)+'">忽略</button><button type="button" class="secondary" data-adjust="'+esc(line.id)+'">建立調整</button></div>':"—";
-  return '<tr><td>'+esc(line.transaction_date)+'<br>'+esc(line.description)+'</td><td>'+(line.direction==="IN"?"收入":"支出")+'</td><td>NT$ '+fmtMoney(line.amount)+'</td><td>'+esc(line.reference_no||"—")+'</td><td><span class="pill">'+esc(statusName(line.status))+'</span></td><td>'+action+'</td></tr>';
+  return '<tr data-statement-line-id="'+esc(line.id)+'"><td>'+esc(line.transaction_date)+'<br>'+esc(line.description)+'</td><td>'+(line.direction==="IN"?"收入":"支出")+'</td><td>NT$ '+fmtMoney(line.amount)+'</td><td>'+esc(line.reference_no||"—")+'</td><td><span class="pill">'+esc(statusName(line.status))+'</span></td><td>'+action+'</td></tr>';
  }).join("")+'</tbody></table></div>':'<div class="empty">此批次沒有符合篩選條件的明細</div>';
 }
 function renderSnapshots(){
@@ -546,6 +556,36 @@ $("accountSelect").addEventListener("change",async()=>{state.accountId=$("accoun
 $("refreshBankData").addEventListener("click",()=>refreshAll().catch(e=>status("cashBankStatus",e.message,"error")));
 $("refreshTransactions").addEventListener("click",()=>loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error")));
 $("refreshBankPortfolio").addEventListener("click",()=>loadBankPortfolioOverview().catch(e=>status("bankPortfolioStatus",e.message,"error")));
+$("bankPortfolioRows").addEventListener("click",async e=>{
+ const button=e.target.closest("[data-track-bank-account]");
+ if(!button)return;
+ button.disabled=true;
+ try{await openBankPortfolioDrilldown(button.dataset.trackBankAccount);}
+ catch(error){status("bankPortfolioDrilldownStatus",error.message,"error");}
+ finally{button.disabled=false;}
+});
+$("portfolioLineStatus").addEventListener("change",()=>loadBankPortfolioPeriodLines().catch(error=>status("bankPortfolioDrilldownStatus",error.message,"error")));
+$("closeBankPortfolioDrilldown").addEventListener("click",()=>{$("bankPortfolioDrilldown").classList.add("hidden");});
+$("bankPortfolioDrilldownLines").addEventListener("click",async e=>{
+ const jump=e.target.closest("[data-jump-to-bank-import]");
+ if(jump){$("bankStatementImportPanel").scrollIntoView({behavior:"smooth",block:"start"});return;}
+ const button=e.target.closest("[data-open-statement-line]");
+ if(!button)return;
+ button.disabled=true;
+ try{
+  $("importSelect").value=button.dataset.importId;
+  $("lineStatusFilter").value=button.dataset.lineStatus;
+  await loadLines(button.dataset.importId);
+  const target=$("statementLines").querySelector('[data-statement-line-id="'+CSS.escape(button.dataset.lineId)+'"]');
+  if(target){
+   target.classList.add("drilldown-highlight");
+   target.scrollIntoView({behavior:"smooth",block:"center"});
+  }else{
+   throw new Error("原始批次已載入，但找不到指定明細，請確認批次及狀態篩選。");
+  }
+ }catch(error){status("lineActionStatus",error.message,"error");}
+ finally{button.disabled=false;}
+});
 
 $("accountList").addEventListener("click",async e=>{const b=e.target.closest("[data-use-account]");if(!b)return;state.accountId=b.dataset.useAccount;$("accountSelect").value=state.accountId;await loadAccountDetails().catch(err=>status("scopeStatus",err.message,"error"));});
 $("accountForm").addEventListener("submit",async e=>{
@@ -714,10 +754,11 @@ function renderBankPortfolioOverview(data){
    '<td>NT$ '+fmtMoney(row.ledger_net_amount)+'</td>'+
    '<td>NT$ '+fmtMoney(row.net_difference)+'</td>'+
    '<td>'+esc(counts.UNMATCHED||0)+'／'+esc(row.unmatched_ledger_count||0)+'</td>'+
+   '<td><button type="button" class="secondary" data-track-bank-account="'+esc(row.bank_account_id)+'">追蹤異常</button></td>'+
    '</tr>';
  }).join("");
  $("bankPortfolioRows").innerHTML='<div class="portfolio-label">各帳戶明細（未配對：銀行對帳單／帳面流水）</div>'+
-  '<div class="table-wrap"><table><thead><tr><th>銀行帳戶／預覽狀態</th><th>帳面期初</th><th>帳面期末</th><th>對帳單淨變動</th><th>帳面淨變動</th><th>差異</th><th>未配對</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  '<div class="table-wrap"><table><thead><tr><th>銀行帳戶／預覽狀態</th><th>帳面期初</th><th>帳面期末</th><th>對帳單淨變動</th><th>帳面淨變動</th><th>差異</th><th>未配對</th><th>追蹤</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
   '<div class="muted">「預覽無差異」僅代表目前查詢結果沒有待處理差異，並不等於已正式月結；正式留存仍須在個別帳戶建立對帳快照。重複明細不計入淨額，忽略明細仍計入淨額並列為需檢查。</div>';
 }
 async function loadBankPortfolioOverview(){
@@ -736,10 +777,56 @@ async function loadBankPortfolioOverview(){
  renderBankPortfolioOverview(data);
  status("bankPortfolioStatus","總覽已更新；查詢為唯讀，沒有建立快照或修改帳務。","success");
 }
+async function loadBankPortfolioPeriodLines(){
+ if(!state.companyId||!state.accountId)return;
+ const start=$("portfolioStart").value,end=$("portfolioEnd").value;
+ const params=new URLSearchParams({period_start:start,period_end:end,limit:"500"});
+ const selectedStatus=$("portfolioLineStatus").value;
+ if(selectedStatus)params.set("status",selectedStatus);
+ status("bankPortfolioDrilldownStatus","正在跨匯入批次搜尋本期明細…");
+ const base="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/reconciliation-report/statement-lines";
+ const result=await api(base+"?"+params.toString());
+ const rows=result.items||[];
+ const filterLabel=selectedStatus?statusName(selectedStatus):"全部狀態";
+ const truncated=result.truncated?'<div class="notice">本次顯示前 '+esc(result.limit)+' 筆，共符合 '+esc(result.total_count)+' 筆；請縮小日期範圍或狀態以查看其餘明細。</div>':"";
+ if(!rows.length){
+  const overviewRow=state.bankPortfolioOverview?.accounts?.find(x=>x.bank_account_id===state.accountId);
+  const noStatement=overviewRow?.preview_status==="NO_STATEMENT";
+  $("bankPortfolioDrilldownLines").innerHTML='<div class="empty">本期「'+esc(filterLabel)+'」狀態沒有符合的銀行對帳單明細。'+(noStatement?'請確認是否尚未匯入本期銀行對帳單。':"")+'</div>'+
+   (noStatement?'<div class="actions"><button type="button" class="secondary" data-jump-to-bank-import>前往匯入銀行對帳單</button></div>':"");
+ }else{
+  $("bankPortfolioDrilldownLines").innerHTML='<div class="muted">共找到 '+esc(result.total_count)+' 筆 '+esc(filterLabel)+' 明細，涵蓋本期所有匯入批次。選擇「開啟批次」可直接定位到原始明細及其配對操作。</div>'+truncated+
+   '<div class="table-wrap"><table><thead><tr><th>日期／摘要</th><th>來源檔案</th><th>方向</th><th>金額</th><th>參考編號</th><th>狀態</th><th>原始批次</th></tr></thead><tbody>'+
+   rows.map(line=>'<tr><td>'+esc(line.transaction_date)+'<br>'+esc(line.description)+'</td><td>'+esc(line.source_file_name||"—")+'</td><td>'+(line.direction==="IN"?"收入":"支出")+'</td><td>NT$ '+fmtMoney(line.amount)+'</td><td>'+esc(line.reference_no||"—")+'</td><td><span class="pill">'+esc(statusName(line.status))+'</span></td><td><button type="button" class="secondary" data-open-statement-line data-import-id="'+esc(line.import_id)+'" data-line-id="'+esc(line.id)+'" data-line-status="'+esc(line.status)+'">開啟批次</button></td></tr>').join("")+
+   '</tbody></table></div>';
+ }
+ status("bankPortfolioDrilldownStatus","期間明細已更新；查詢只讀，沒有配對、忽略或建立調整。","success");
+}
+async function openBankPortfolioDrilldown(accountId){
+ const account=state.accounts.find(x=>x.account.id===accountId);
+ if(!account)throw new Error("找不到此銀行帳戶，請先更新帳戶資料。");
+ state.accountId=accountId;
+ $("accountSelect").value=accountId;
+ $("importSelect").value="";
+ const start=$("portfolioStart").value,end=$("portfolioEnd").value;
+ $("reportStart").value=start;$("reportEnd").value=end;
+ $("portfolioLineStatus").value="UNMATCHED";
+ $("bankPortfolioDrilldown").classList.remove("hidden");
+ $("bankPortfolioDrilldownTitle").textContent=accountText(account)+"｜"+start+" ～ "+end+"｜異常追蹤";
+ $("bankPortfolioDrilldownReport").innerHTML='<div class="empty">正在載入帳戶月結差異…</div>';
+ $("bankPortfolioDrilldownLines").innerHTML='<div class="empty">正在載入未配對明細…</div>';
+ await loadAccountDetails();
+ const q="?period_start="+encodeURIComponent(start)+"&period_end="+encodeURIComponent(end);
+ const base="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/reconciliation-report";
+ const report=await api(base+q);
+ renderBankMonthEndOverview(report,start,end,base,q,"bankPortfolioDrilldownReport");
+ await loadBankPortfolioPeriodLines();
+ $("bankPortfolioDrilldown").scrollIntoView({behavior:"smooth",block:"start"});
+}
 function bankMoney(value){
  return value===null||value===undefined?"尚未提供":"NT$ "+fmtMoney(value);
 }
-function renderBankMonthEndOverview(row,start,end,base,q){
+function renderBankMonthEndOverview(row,start,end,base,q,targetId="reportResult"){
  const snap=row.latest_snapshot;
  const counts=row.status_counts||{};
  const snapshotLabel=snap?(snap.status==="RECONCILED"?"快照當時已對平":"快照當時需檢查"):"尚未建立月結快照";
@@ -771,7 +858,7 @@ function renderBankMonthEndOverview(row,start,end,base,q){
  const snapshotText=snap
   ?'<div class="notice">最新快照：'+esc(snapshotLabel)+' · 建立時間 '+esc(snap.created_at)+' · 對帳人 '+esc(snap.reconciled_by_name||"—")+'<br>快照淨額差異：NT$ '+fmtMoney(snap.net_difference)+' · 期初餘額差異：'+(snap.opening_balance_difference==null?"無法還原":"NT$ "+fmtMoney(snap.opening_balance_difference))+' · 期末餘額差異：'+(snap.closing_balance_difference==null?"無法還原":"NT$ "+fmtMoney(snap.closing_balance_difference))+'</div>'
   :'<div class="notice">目前是即時唯讀預覽，尚未輸入銀行對帳單期初／期末餘額，也尚未建立不可變月結快照。需要正式留存月結結果時，請在上方「建立對帳快照」另外確認並提交。</div>';
- $("reportResult").innerHTML=
+ $(targetId).innerHTML=
   '<article class="item"><div class="item-head"><strong>'+esc(row.bank_name)+' · '+esc(row.account_name)+'（末四碼 '+esc(row.account_last4)+'）</strong><span class="pill">唯讀預覽</span></div><div class="muted">對帳期間：'+esc(start)+' ～ '+esc(end)+' · 最新快照：'+esc(snapshotLabel)+'</div></article>'+
   '<div class="grid recon-summary">'+cards+'</div>'+
   '<div class="recon-section-title">期間餘額與收支</div><div class="grid recon-details">'+detailCards+'</div>'+
