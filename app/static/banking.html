@@ -175,6 +175,18 @@ main{width:100%}
  <div id="pendingTransferList"><div class="empty">請先選擇公司</div></div>
 </section>
 
+<section class="panel" id="supplierReconPanel">
+ <div class="item-head"><h2>供應商轉帳核對</h2><button type="button" class="secondary" id="refreshSupplierReconciliation">更新核對</button></div>
+ <p class="sub">集中檢查供應商轉帳付款、轉帳退回、銀行流水及對帳單配對。候選依日期、方向與金額比對；銀行明細有參考編號時，也會一併核對。系統只提供提示，不會自動連結或修改帳務。</p>
+ <div id="supplierReconSummary" class="grid"></div>
+ <div id="supplierReconStatus" class="status" role="status"></div>
+ <div id="supplierReconRows"><div class="empty">請先選擇銀行帳戶</div></div>
+ <details class="mobile-bank-details" style="margin-top:10px">
+  <summary id="supplierReconUnmatchedTitle">未配對銀行明細</summary>
+  <div class="panel" id="supplierReconUnmatchedLines"><div class="empty">請先選擇銀行帳戶</div></div>
+ </details>
+</section>
+
 <section class="panel">
  <h2>匯入銀行對帳單 CSV</h2>
  <p class="sub">選擇銀行提供的 CSV 檔。檔案須包含 transaction_date、description、amount、direction 欄位；日期格式 YYYY-MM-DD，方向使用 IN 或 OUT，金額最多兩位小數。</p>
@@ -238,7 +250,7 @@ main{width:100%}
 "use strict";
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-const state={companyId:"",siteId:"",accountId:"",accounts:[],sites:[],imports:[],lines:[],transactions:[],snapshots:[],pendingTransfers:[]};
+const state={companyId:"",siteId:"",accountId:"",accounts:[],sites:[],imports:[],lines:[],transactions:[],snapshots:[],pendingTransfers:[],supplierReconciliation:null};
 const api=async(path,options={})=>{
  const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
  const data=await response.json().catch(()=>({detail:"伺服器回應格式錯誤"}));
@@ -294,7 +306,7 @@ function renderTransactions(){
 }
 
 function transferSourceLabel(type){
- return ({PAYMENT_TRANSACTION:"客戶收付款",SUPPLIER_PAYMENT:"供應商付款",OPERATING_EXPENSE:"營業費用"})[type]||(type?"其他轉帳來源":"來源類型未設定");
+ return ({PAYMENT_TRANSACTION:"客戶收付款",SUPPLIER_PAYMENT:"供應商付款",SUPPLIER_PAYMENT_REVERSAL:"供應商付款退回",OPERATING_EXPENSE:"營業費用"})[type]||(type?"其他轉帳來源":"來源類型未設定");
 }
 function renderPendingTransfers(){
  $("transferLinkTarget").value=selectedAccount()?accountText(selectedAccount()):"請選擇上方銀行帳戶";
@@ -305,6 +317,48 @@ async function loadPendingTransfers(){
  state.pendingTransfers=await api("/companies/"+state.companyId+"/bank-accounts/pending-transfers?limit=500");
  renderPendingTransfers();
 }
+
+function supplierReconStatusLabel(value){
+ return ({UNLINKED:"尚未連結銀行流水",LINKED_WAITING_STATEMENT:"已連結｜待對帳單",STATEMENT_MATCHED:"銀行流水與對帳單已配對",LINKED_OTHER_ACCOUNT:"已連結其他帳戶"})[value]||"狀態未設定";
+}
+function renderSupplierReconciliation(){
+ const data=state.supplierReconciliation;
+ if(!data){$("supplierReconSummary").innerHTML="";$("supplierReconRows").innerHTML='<div class="empty">請先選擇銀行帳戶</div>';$("supplierReconUnmatchedLines").innerHTML='<div class="empty">請先選擇銀行帳戶</div>';$("supplierReconUnmatchedTitle").textContent="未配對銀行明細";return;}
+ if(!data.available){
+  $("supplierReconSummary").innerHTML="";
+  $("supplierReconRows").innerHTML='<div class="empty">'+esc(data.message||"目前無法查看供應商核對資料。")+'</div>';
+  $("supplierReconUnmatchedLines").innerHTML='<div class="empty">無可顯示資料</div>';
+  $("supplierReconUnmatchedTitle").textContent="未配對銀行明細";
+  return;
+ }
+ const s=data.summary||{};
+ const metrics=[["待連結付款",s.unlinked_payment_count||0],["待連結退回",s.unlinked_reversal_count||0],["已連結待對帳單",s.linked_waiting_statement_count||0],["未配對銀行明細",s.unmatched_statement_line_count||0]];
+ $("supplierReconSummary").innerHTML=metrics.map(([label,value])=>'<article class="item"><span class="muted">'+esc(label)+'</span><strong>'+esc(value)+' 筆</strong></article>').join("");
+ $("supplierReconStatus").textContent="本次列表包含 "+(s.supplier_payment_count||0)+" 筆轉帳付款、"+(s.supplier_reversal_count||0)+" 筆轉帳退回；已與對帳單配對 "+(s.statement_matched_count||0)+" 筆。最多顯示最近 100 筆各類來源及未配對明細，候選資料僅供人工確認。";
+ $("supplierReconRows").innerHTML=data.rows?.length?data.rows.map(row=>{
+  const candidateText=(row.candidate_lines||[]).map(line=>'<div class="muted">候選：'+esc(line.transaction_date)+' · '+esc(line.description)+' · NT$ '+fmtMoney(line.amount)+' · 參考編號 '+esc(line.reference_no||"—")+' · '+esc(line.source_file_name)+'</div>').join("");
+  const statementText=row.statement_match?'<div class="muted">對帳單：'+esc(row.statement_match.source_file_name)+' · '+esc(row.statement_match.transaction_date)+' · '+esc(row.statement_match.description)+'</div>':"";
+  const bankText=row.bank_account_label?'<div class="muted">銀行流水：'+esc(row.bank_account_label)+' · '+esc(row.bank_transaction_date||"日期未設定")+'</div>':"";
+  const relatedText=row.related_payment_no?'<div class="muted">原付款單：'+esc(row.related_payment_no)+'</div>':"";
+  const referenceText=row.reference_no?'<div class="muted">參考編號：'+esc(row.reference_no)+'</div>':"";
+  const candidateHint=row.candidate_lines?.length?'<div class="notice">找到 '+row.candidate_lines.length+' 筆可能對應的未配對明細，請再核對銀行參考編號。'+candidateText+'</div>':"";
+  return '<article class="item"><div class="item-head"><strong>'+esc(row.source_no)+' · '+esc(row.supplier_name)+'</strong><span class="pill">'+esc(supplierReconStatusLabel(row.link_status))+'</span></div><div>'+esc(row.source_label)+' · '+esc(row.occurred_at?fmtDate(row.occurred_at):"日期未設定")+' · '+(row.direction==="OUT"?"銀行支出":"銀行收入")+' · <strong>NT$ '+fmtMoney(row.amount)+'</strong></div>'+relatedText+referenceText+bankText+statementText+candidateHint+'</article>';
+ }).join(""):'<div class="empty">目前沒有符合條件的供應商轉帳付款或退回。</div>';
+ const lines=data.unmatched_statement_lines||[];
+ const otherCount=Math.max(0,(s.unmatched_statement_line_count||0)-lines.length);
+ $("supplierReconUnmatchedTitle").textContent="未配對銀行明細（"+(s.unmatched_statement_line_count||0)+" 筆；目前顯示 "+lines.length+" 筆，其中 "+(s.statement_candidate_line_count||0)+" 筆有供應商候選）";
+ $("supplierReconUnmatchedLines").innerHTML=lines.length?lines.map(line=>{
+  const names=line.candidate_sources?.length?line.candidate_sources.map(source=>esc(source.supplier_name)+" · "+esc(source.source_no)+"（"+(source.link_status==="UNLINKED"?"尚未連結流水":"已連結流水")+"）").join("、"):"尚未找到符合條件的供應商付款來源";
+  return '<article class="item"><div class="item-head"><strong>'+esc(line.transaction_date)+' · '+esc(line.description)+'</strong><span class="pill">'+(line.direction==="OUT"?"銀行支出":"銀行收入")+'</span></div><div>NT$ '+fmtMoney(line.amount)+' · '+esc(line.source_file_name)+' · 參考編號 '+esc(line.reference_no||"—")+'</div><div class="muted">供應商候選：'+names+'</div></article>';
+ }).join("")+(otherCount?'<div class="muted">另有 '+otherCount+' 筆較舊的未配對明細未列出；完整資料仍可在下方匯入批次查看。</div>':""):'<div class="empty">此帳戶目前沒有未配對銀行明細。</div>';
+}
+async function loadSupplierReconciliation(){
+ if(!state.companyId||!state.accountId){state.supplierReconciliation=null;renderSupplierReconciliation();return;}
+ const path="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/supplier-transfer-reconciliation?limit=100";
+ state.supplierReconciliation=await api(path);
+ renderSupplierReconciliation();
+}
+
 function renderImports(){
  $("importSelect").innerHTML='<option value="">請選擇批次</option>'+state.imports.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.source_file_name)+' · '+esc(x.row_count)+' 筆 · '+esc(fmtDate(x.created_at))+'</option>').join("");
 }
@@ -336,7 +390,7 @@ async function loadCompanies(){
 }
 async function onCompanyChange(){
  state.companyId=$("companySelect").value;state.siteId="";state.accountId="";state.sites=[];state.accounts=[];state.imports=[];state.lines=[];state.transactions=[];state.snapshots=[];
- if(!state.companyId){state.pendingTransfers=[];$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();status("scopeStatus","請先選擇公司。");return;}
+ if(!state.companyId){state.pendingTransfers=[];state.supplierReconciliation=null;$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();renderSupplierReconciliation();status("scopeStatus","請先選擇公司。");return;}
  const [sites]=await Promise.all([api("/companies/"+state.companyId+"/sites"),loadAccounts(),loadPendingTransfers()]);
  state.sites=sites;$("siteSelect").innerHTML='<option value="">選擇據點</option>'+sites.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'（'+esc(x.code)+'）</option>').join("");
  if(sites.length===1)$("siteSelect").value=sites[0].id;
@@ -353,13 +407,13 @@ async function loadAccounts(){
  if(state.accountId)await loadAccountDetails();
 }
 async function loadAccountDetails(){
- if(!state.companyId||!state.accountId){state.transactions=[];state.imports=[];state.snapshots=[];renderTransactions();renderImports();renderSnapshots();renderPendingTransfers();return;}
+ if(!state.companyId||!state.accountId){state.transactions=[];state.imports=[];state.snapshots=[];state.supplierReconciliation=null;renderTransactions();renderImports();renderSnapshots();renderPendingTransfers();renderSupplierReconciliation();return;}
  const base="/companies/"+state.companyId+"/bank-accounts/"+state.accountId;
- const [transactions,imports,snapshots]=await Promise.all([
-  api(base+"/transactions?limit=500"),api(base+"/statement-imports"),api(base+"/reconciliation-snapshots")
+ const [transactions,imports,snapshots,supplierReconciliation]=await Promise.all([
+  api(base+"/transactions?limit=500"),api(base+"/statement-imports"),api(base+"/reconciliation-snapshots"),api(base+"/supplier-transfer-reconciliation?limit=100").catch(error=>({available:false,message:error.message,summary:{},rows:[],unmatched_statement_lines:[]}))
  ]);
- state.transactions=transactions;state.imports=imports;state.snapshots=snapshots;
- renderTransactions();renderImports();renderSnapshots();
+ state.transactions=transactions;state.imports=imports;state.snapshots=snapshots;state.supplierReconciliation=supplierReconciliation;
+ renderTransactions();renderImports();renderSnapshots();renderSupplierReconciliation();
  const currentImport=$("importSelect").value;
  if(currentImport&&state.imports.some(x=>x.id===currentImport))await loadLines(currentImport);
  else {$("statementLines").innerHTML='<div class="empty">請選擇匯入批次</div>';state.lines=[];}
@@ -377,6 +431,7 @@ async function refreshAll(){
 }
 $("companySelect").addEventListener("change",()=>onCompanyChange().catch(e=>status("scopeStatus",e.message,"error")));
 $("refreshPendingTransfers").addEventListener("click",()=>loadPendingTransfers().then(()=>status("pendingTransferStatus","待連結清單已更新。","success")).catch(e=>status("pendingTransferStatus",e.message,"error")));
+$("refreshSupplierReconciliation").addEventListener("click",()=>loadSupplierReconciliation().then(()=>status("supplierReconStatus","供應商轉帳核對資料已更新。","success")).catch(e=>status("supplierReconStatus",e.message,"error")));
 $("pendingTransferList").addEventListener("click",async e=>{
  const button=e.target.closest("[data-link-source-type]");
  if(!button)return;

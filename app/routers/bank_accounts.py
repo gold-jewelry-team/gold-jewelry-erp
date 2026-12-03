@@ -1,15 +1,19 @@
 """Bank account and ledger APIs."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.core.company_access import require_current_actor_permission
 from app.models.bank_account import BankAccount, BankTransaction
+from app.models.bank_statement import BankStatementImport, BankStatementLine
+from app.models.supplier import Supplier
+from app.models.supplier_payable import SupplierPayment, SupplierPaymentReversal
 from app.services.bank_accounts import (BankTransactionIdempotencyConflict, BankTransferLinkConflict, create_bank_account, get_bank_account_balance, link_transfer_source_to_bank_account, list_unlinked_transfer_sources, record_cash_deposit, record_cash_withdrawal, transfer_between_bank_accounts)
 
 router=APIRouter(prefix="/companies/{company_id}/bank-accounts",tags=["bank accounts"])
@@ -150,6 +154,302 @@ def get_pending_transfers(
         limit=limit,
         source_types=_allowed_transfer_source_types(db),
     )
+
+
+
+
+_TAIPEI_TZ = ZoneInfo("Asia/Taipei")
+
+
+def _bank_local_date(value: datetime) -> date:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(_TAIPEI_TZ).date()
+
+
+@router.get("/{account_id}/supplier-transfer-reconciliation")
+def get_supplier_transfer_reconciliation(
+    company_id: UUID,
+    account_id: UUID,
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+):
+    """Read-only overview of supplier transfers, bank ledger links, and statement candidates."""
+    try:
+        require_current_actor_permission(db, "supplier_payables.view")
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            return {
+                "available": False,
+                "message": "目前帳號沒有供應商應付帳款檢視權限。",
+                "summary": {},
+                "rows": [],
+                "unmatched_statement_lines": [],
+            }
+        raise
+
+    account = db.scalar(
+        select(BankAccount).where(
+            BankAccount.id == account_id,
+            BankAccount.company_id == company_id,
+        )
+    )
+    if account is None:
+        raise HTTPException(status_code=404, detail="銀行帳戶不存在。")
+
+    sources: list[dict] = []
+    payment_rows = db.execute(
+        select(SupplierPayment, Supplier.name)
+        .join(Supplier, Supplier.id == SupplierPayment.supplier_id)
+        .where(
+            SupplierPayment.company_id == company_id,
+            Supplier.company_id == company_id,
+            SupplierPayment.payment_method == "TRANSFER",
+            SupplierPayment.currency_code == "TWD",
+        )
+        .order_by(SupplierPayment.paid_at.desc(), SupplierPayment.id.desc())
+        .limit(limit)
+    ).all()
+    for payment, supplier_name in payment_rows:
+        sources.append({
+            "source_type": "SUPPLIER_PAYMENT",
+            "source_id": payment.id,
+            "source_label": "供應商付款",
+            "source_no": payment.payment_no,
+            "related_payment_no": None,
+            "supplier_name": supplier_name,
+            "direction": "OUT",
+            "amount": payment.total_amount,
+            "currency_code": payment.currency_code,
+            "occurred_at": payment.paid_at,
+            "reference_no": payment.reference_no or payment.payment_no,
+        })
+
+    reversal_rows = db.execute(
+        select(SupplierPaymentReversal, SupplierPayment.payment_no, Supplier.name)
+        .join(SupplierPayment, SupplierPayment.id == SupplierPaymentReversal.payment_id)
+        .join(Supplier, Supplier.id == SupplierPayment.supplier_id)
+        .where(
+            SupplierPaymentReversal.company_id == company_id,
+            SupplierPayment.company_id == company_id,
+            Supplier.company_id == company_id,
+            SupplierPaymentReversal.payment_method == "TRANSFER",
+            SupplierPaymentReversal.currency_code == "TWD",
+        )
+        .order_by(SupplierPaymentReversal.reversed_at.desc(), SupplierPaymentReversal.id.desc())
+        .limit(limit)
+    ).all()
+    for reversal, payment_no, supplier_name in reversal_rows:
+        sources.append({
+            "source_type": "SUPPLIER_PAYMENT_REVERSAL",
+            "source_id": reversal.id,
+            "source_label": "供應商付款退回",
+            "source_no": reversal.reversal_no,
+            "related_payment_no": payment_no,
+            "supplier_name": supplier_name,
+            "direction": "IN",
+            "amount": reversal.total_amount,
+            "currency_code": reversal.currency_code,
+            "occurred_at": reversal.reversed_at,
+            "reference_no": reversal.reversal_no,
+        })
+
+    sources.sort(
+        key=lambda row: (_bank_local_date(row["occurred_at"]).isoformat(), row["source_no"]),
+        reverse=True,
+    )
+    source_ids = [row["source_id"] for row in sources]
+    source_types = ["SUPPLIER_PAYMENT", "SUPPLIER_PAYMENT_REVERSAL"]
+    transactions = []
+    if source_ids:
+        transactions = list(db.scalars(
+            select(BankTransaction).where(
+                BankTransaction.company_id == company_id,
+                BankTransaction.source_type.in_(source_types),
+                BankTransaction.source_id.in_(source_ids),
+            )
+        ).all())
+    transaction_by_source = {
+        (row.source_type, row.source_id): row for row in transactions
+    }
+
+    account_ids = {row.bank_account_id for row in transactions}
+    account_by_id = {}
+    if account_ids:
+        account_by_id = {
+            row.id: row for row in db.scalars(
+                select(BankAccount).where(
+                    BankAccount.company_id == company_id,
+                    BankAccount.id.in_(account_ids),
+                )
+            ).all()
+        }
+
+    transaction_ids = [row.id for row in transactions]
+    statement_by_transaction = {}
+    if transaction_ids:
+        matched_rows = db.execute(
+            select(BankStatementLine, BankStatementImport.source_file_name)
+            .join(BankStatementImport, BankStatementImport.id == BankStatementLine.import_id)
+            .where(
+                BankStatementLine.company_id == company_id,
+                BankStatementLine.matched_bank_transaction_id.in_(transaction_ids),
+                BankStatementLine.status == "MATCHED",
+            )
+        ).all()
+        statement_by_transaction = {
+            line.matched_bank_transaction_id: {
+                "id": line.id,
+                "transaction_date": line.transaction_date,
+                "description": line.description,
+                "amount": line.amount,
+                "direction": line.direction,
+                "reference_no": line.reference_no,
+                "source_file_name": file_name,
+            }
+            for line, file_name in matched_rows
+        }
+
+    unmatched_rows = db.execute(
+        select(BankStatementLine, BankStatementImport.source_file_name)
+        .join(BankStatementImport, BankStatementImport.id == BankStatementLine.import_id)
+        .where(
+            BankStatementLine.company_id == company_id,
+            BankStatementLine.bank_account_id == account_id,
+            BankStatementLine.status == "UNMATCHED",
+        )
+        .order_by(BankStatementLine.transaction_date.desc(), BankStatementLine.id.desc())
+        .limit(limit)
+    ).all()
+
+    def _matches_statement(source: dict, tx: BankTransaction | None, line: BankStatementLine) -> bool:
+        if tx is not None:
+            expected_date = _bank_local_date(tx.occurred_at)
+            expected_direction = tx.direction
+            expected_amount = tx.amount
+            expected_reference = tx.reference_no
+        else:
+            expected_date = _bank_local_date(source["occurred_at"])
+            expected_direction = source["direction"]
+            expected_amount = source["amount"]
+            expected_reference = source["reference_no"]
+        return (
+            line.transaction_date == expected_date
+            and line.direction == expected_direction
+            and line.amount == expected_amount
+            and (not line.reference_no or line.reference_no == expected_reference)
+        )
+
+    rows = []
+    status_counts = {
+        "UNLINKED": 0,
+        "LINKED_WAITING_STATEMENT": 0,
+        "STATEMENT_MATCHED": 0,
+        "LINKED_OTHER_ACCOUNT": 0,
+    }
+    for source in sources:
+        key = (source["source_type"], source["source_id"])
+        tx = transaction_by_source.get(key)
+        statement_match = statement_by_transaction.get(tx.id) if tx is not None else None
+        if tx is None:
+            link_status = "UNLINKED"
+        elif statement_match is not None:
+            link_status = "STATEMENT_MATCHED"
+        elif tx.bank_account_id == account_id:
+            link_status = "LINKED_WAITING_STATEMENT"
+        else:
+            link_status = "LINKED_OTHER_ACCOUNT"
+        status_counts[link_status] += 1
+
+        linked_account = account_by_id.get(tx.bank_account_id) if tx is not None else None
+        candidate_lines = []
+        if statement_match is None and (tx is None or tx.bank_account_id == account_id):
+            for line, file_name in unmatched_rows:
+                if _matches_statement(source, tx, line):
+                    candidate_lines.append({
+                        "id": line.id,
+                        "transaction_date": line.transaction_date,
+                        "description": line.description,
+                        "amount": line.amount,
+                        "direction": line.direction,
+                        "reference_no": line.reference_no,
+                        "source_file_name": file_name,
+                    })
+                    if len(candidate_lines) >= 5:
+                        break
+
+        rows.append({
+            **source,
+            "link_status": link_status,
+            "bank_transaction_id": tx.id if tx is not None else None,
+            "bank_account_label": (
+                f"{linked_account.bank_name} · {linked_account.account_name}（末四碼 {linked_account.account_last4}）"
+                if linked_account is not None else None
+            ),
+            "bank_transaction_date": _bank_local_date(tx.occurred_at) if tx is not None else None,
+            "statement_match": statement_match,
+            "candidate_lines": candidate_lines,
+        })
+
+    unmatched_statement_lines = []
+    candidate_line_count = 0
+    for line, file_name in unmatched_rows:
+        candidate_sources = []
+        for source in sources:
+            tx = transaction_by_source.get((source["source_type"], source["source_id"]))
+            if tx is not None and tx.bank_account_id != account_id:
+                continue
+            if tx is not None and tx.id in statement_by_transaction:
+                continue
+            if _matches_statement(source, tx, line):
+                candidate_sources.append({
+                    "source_type": source["source_type"],
+                    "source_no": source["source_no"],
+                    "supplier_name": source["supplier_name"],
+                    "source_label": source["source_label"],
+                    "link_status": (
+                        "LINKED_WAITING_STATEMENT" if tx is not None else "UNLINKED"
+                    ),
+                })
+        if candidate_sources:
+            candidate_line_count += 1
+        unmatched_statement_lines.append({
+            "id": line.id,
+            "transaction_date": line.transaction_date,
+            "description": line.description,
+            "amount": line.amount,
+            "direction": line.direction,
+            "reference_no": line.reference_no,
+            "source_file_name": file_name,
+            "candidate_sources": candidate_sources,
+        })
+
+    unmatched_statement_line_count = db.scalar(
+        select(func.count(BankStatementLine.id)).where(
+            BankStatementLine.company_id == company_id,
+            BankStatementLine.bank_account_id == account_id,
+            BankStatementLine.status == "UNMATCHED",
+        )
+    ) or 0
+    summary = {
+        "supplier_payment_count": sum(1 for row in sources if row["source_type"] == "SUPPLIER_PAYMENT"),
+        "supplier_reversal_count": sum(1 for row in sources if row["source_type"] == "SUPPLIER_PAYMENT_REVERSAL"),
+        "unlinked_payment_count": sum(1 for row in rows if row["source_type"] == "SUPPLIER_PAYMENT" and row["link_status"] == "UNLINKED"),
+        "unlinked_reversal_count": sum(1 for row in rows if row["source_type"] == "SUPPLIER_PAYMENT_REVERSAL" and row["link_status"] == "UNLINKED"),
+        "linked_waiting_statement_count": status_counts["LINKED_WAITING_STATEMENT"],
+        "statement_matched_count": status_counts["STATEMENT_MATCHED"],
+        "linked_other_account_count": status_counts["LINKED_OTHER_ACCOUNT"],
+        "unmatched_statement_line_count": unmatched_statement_line_count,
+        "statement_candidate_line_count": candidate_line_count,
+        "source_limit_per_type": limit,
+    }
+    return {
+        "available": True,
+        "message": None,
+        "summary": summary,
+        "rows": rows,
+        "unmatched_statement_lines": unmatched_statement_lines,
+    }
 
 
 @router.post("/{account_id}/transfer-links",response_model=BankTransactionRead,status_code=201)

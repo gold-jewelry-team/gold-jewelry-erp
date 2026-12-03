@@ -99,6 +99,7 @@ def permission_for_request(path: str, method: str) -> str:
             if "statement-imports" in tail
             or "reconciliation-snapshots" in tail
             or "reconciliation-report" in tail
+            or "supplier-transfer-reconciliation" in tail
             else "bank_accounts"
         )
     elif root == "sites":
@@ -236,13 +237,15 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
         })
 
     if root == "bank-accounts" and any(
-        part in {"statement-imports", "reconciliation-snapshots", "reconciliation-report"}
+        part in {"statement-imports", "reconciliation-snapshots", "reconciliation-report", "supplier-transfer-reconciliation"}
         for part in tail
     ):
         required.add("bank_accounts.view")
         if verb == "POST" and endpoint == "adjustment":
             # A statement adjustment creates a new bank-ledger transaction.
             required.add("bank_accounts.create")
+    if root == "bank-accounts" and "supplier-transfer-reconciliation" in tail:
+        required.add("supplier_payables.view")
 
     if root == "bank-accounts" and verb == "POST" and any(
         part in {"cash-deposits", "cash-withdrawals"} for part in tail
