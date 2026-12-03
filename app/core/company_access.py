@@ -244,6 +244,10 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
         if verb == "POST" and endpoint == "adjustment":
             # A statement adjustment creates a new bank-ledger transaction.
             required.add("bank_accounts.create")
+        elif verb == "POST" and endpoint == "confirm-supplier-transfer":
+            # Confirming a supplier transfer creates/reuses a bank ledger row and
+            # matches it to a statement line in one atomic request.
+            required.update({"bank_accounts.create", "supplier_payables.view"})
     if root == "bank-accounts" and "supplier-transfer-reconciliation" in tail:
         required.add("supplier_payables.view")
 

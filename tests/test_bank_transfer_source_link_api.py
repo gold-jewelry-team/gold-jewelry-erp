@@ -605,3 +605,243 @@ def test_supplier_transfer_reconciliation_workbench_is_read_only_and_shows_state
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def _override_bank_reconciliation_db(TestSession):
+    def override():
+        session = TestSession()
+        try:
+            yield session
+        finally:
+            session.close()
+    return override
+
+
+def _supplier_statement_day(TestSession, payment_id):
+    db = TestSession()
+    payment = db.get(SupplierPayment, payment_id)
+    paid_at = payment.paid_at
+    if paid_at.tzinfo is None:
+        paid_at = paid_at.replace(tzinfo=timezone.utc)
+    day = paid_at.astimezone(ZoneInfo("Asia/Taipei")).date().isoformat()
+    db.close()
+    return day
+
+
+def test_confirm_supplier_payment_and_reversal_match_creates_ledger_once():
+    engine, TestSession, ids = _context()
+    try:
+        app.dependency_overrides[bank_reconciliation.get_db] = _override_bank_reconciliation_db(TestSession)
+        client = TestClient(app)
+        company_id = ids["company_id"]
+        base = f"/companies/{company_id}/bank-accounts"
+        account_id = _create_account(
+            client, company_id, "人工配對帳戶", datetime.now(timezone.utc) - timedelta(days=3)
+        )
+        seed = TestSession()
+        payment = seed.get(SupplierPayment, ids["supplier_payment_id"])
+        reversal = SupplierPaymentReversal(
+            company_id=company_id,
+            site_id=ids["site_id"],
+            supplier_id=payment.supplier_id,
+            payment_id=payment.id,
+            reversal_no="SPR-CONFIRM-001",
+            total_amount=Decimal("25.00"),
+            payment_method="TRANSFER",
+            currency_code="TWD",
+            reversed_at=payment.paid_at,
+            reason="供應商匯回部分款項",
+        )
+        seed.add(reversal)
+        seed.commit()
+        reversal_id = reversal.id
+        seed.close()
+
+        day = _supplier_statement_day(TestSession, ids["supplier_payment_id"])
+        imported = client.post(
+            f"{base}/{account_id}/statement-imports",
+            json={
+                "csv_content": (
+                    "transaction_date,description,amount,direction,reference_no\n"
+                    f"{day},供應商轉帳付款,200.00,OUT,SUP-TR-001\n"
+                    f"{day},供應商付款退回,25.00,IN,SPR-CONFIRM-001\n"
+                ),
+                "source_file_name": "supplier-confirm.csv",
+                "imported_by_name": "測試管理者",
+            },
+        )
+        assert imported.status_code == 201, imported.text
+        import_id = imported.json()["id"]
+        statement_lines = client.get(
+            f"{base}/{account_id}/statement-imports/{import_id}/lines"
+        )
+        assert statement_lines.status_code == 200, statement_lines.text
+        by_reference = {line["reference_no"]: line for line in statement_lines.json()}
+        assert set(by_reference) == {"SUP-TR-001", "SPR-CONFIRM-001"}
+
+        confirmations = [
+            ("SUPPLIER_PAYMENT", ids["supplier_payment_id"], "SUP-TR-001", "OUT", "200.00"),
+            ("SUPPLIER_PAYMENT_REVERSAL", reversal_id, "SPR-CONFIRM-001", "IN", "25.00"),
+        ]
+        for source_type, source_id, reference, direction, amount in confirmations:
+            line = by_reference[reference]
+            response = client.post(
+                f"{base}/{account_id}/statement-imports/{import_id}/lines/{line['id']}/confirm-supplier-transfer",
+                json={
+                    "source_type": source_type,
+                    "source_id": str(source_id),
+                    "created_by_name": "測試管理者",
+                },
+            )
+            assert response.status_code == 200, response.text
+            result = response.json()
+            assert result["status"] == "MATCHED"
+            assert result["bank_transaction_created"] is True
+            assert result["direction"] == direction
+            assert result["amount"] == amount
+            assert result["matched_bank_transaction_id"] == result["bank_transaction_id"]
+
+        check = TestSession()
+        assert check.query(BankTransaction).count() == 2
+        check.close()
+        account_rows = client.get(base)
+        assert account_rows.status_code == 200, account_rows.text
+        balance = next(
+            item["current_balance"] for item in account_rows.json()
+            if item["account"]["id"] == account_id
+        )
+        assert balance == "825.00"
+
+        # A second confirmation cannot create a duplicate or post the balance again.
+        payment_line = by_reference["SUP-TR-001"]
+        retry = client.post(
+            f"{base}/{account_id}/statement-imports/{import_id}/lines/{payment_line['id']}/confirm-supplier-transfer",
+            json={
+                "source_type": "SUPPLIER_PAYMENT",
+                "source_id": str(ids["supplier_payment_id"]),
+                "created_by_name": "測試管理者",
+            },
+        )
+        assert retry.status_code == 422, retry.text
+        verify = TestSession()
+        assert verify.query(BankTransaction).count() == 2
+        verify.close()
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_confirm_supplier_transfer_reuses_existing_bank_transaction_without_double_balance():
+    engine, TestSession, ids = _context()
+    try:
+        app.dependency_overrides[bank_reconciliation.get_db] = _override_bank_reconciliation_db(TestSession)
+        client = TestClient(app)
+        company_id = ids["company_id"]
+        base = f"/companies/{company_id}/bank-accounts"
+        account_id = _create_account(
+            client, company_id, "既有流水核對帳戶", datetime.now(timezone.utc) - timedelta(days=3)
+        )
+        linked = client.post(
+            f"{base}/{account_id}/transfer-links",
+            json={
+                "source_type": "SUPPLIER_PAYMENT",
+                "source_id": str(ids["supplier_payment_id"]),
+                "created_by_name": "測試管理者",
+            },
+        )
+        assert linked.status_code == 201, linked.text
+        day = _supplier_statement_day(TestSession, ids["supplier_payment_id"])
+        imported = client.post(
+            f"{base}/{account_id}/statement-imports",
+            json={
+                "csv_content": (
+                    "transaction_date,description,amount,direction,reference_no\n"
+                    f"{day},供應商付款入帳,200.00,OUT,\n"
+                ),
+                "source_file_name": "supplier-existing.csv",
+                "imported_by_name": "測試管理者",
+            },
+        )
+        assert imported.status_code == 201, imported.text
+        import_id = imported.json()["id"]
+        lines = client.get(f"{base}/{account_id}/statement-imports/{import_id}/lines")
+        assert lines.status_code == 200, lines.text
+        line = lines.json()[0]
+        assert line["status"] == "UNMATCHED"
+        response = client.post(
+            f"{base}/{account_id}/statement-imports/{import_id}/lines/{line['id']}/confirm-supplier-transfer",
+            json={
+                "source_type": "SUPPLIER_PAYMENT",
+                "source_id": str(ids["supplier_payment_id"]),
+                "created_by_name": "測試管理者",
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["bank_transaction_created"] is False
+        assert response.json()["matched_bank_transaction_id"] == linked.json()["id"]
+        check = TestSession()
+        assert check.query(BankTransaction).count() == 1
+        check.close()
+        account_rows = client.get(base)
+        balance = next(
+            item["current_balance"] for item in account_rows.json()
+            if item["account"]["id"] == account_id
+        )
+        assert balance == "800.00"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_confirm_supplier_transfer_mismatch_rolls_back_new_bank_transaction():
+    engine, TestSession, ids = _context()
+    try:
+        app.dependency_overrides[bank_reconciliation.get_db] = _override_bank_reconciliation_db(TestSession)
+        client = TestClient(app)
+        company_id = ids["company_id"]
+        base = f"/companies/{company_id}/bank-accounts"
+        account_id = _create_account(
+            client, company_id, "失敗回滾核對帳戶", datetime.now(timezone.utc) - timedelta(days=3)
+        )
+        day = _supplier_statement_day(TestSession, ids["supplier_payment_id"])
+        imported = client.post(
+            f"{base}/{account_id}/statement-imports",
+            json={
+                "csv_content": (
+                    "transaction_date,description,amount,direction,reference_no\n"
+                    f"{day},金額不符的銀行支出,199.00,OUT,SUP-TR-001\n"
+                ),
+                "source_file_name": "supplier-mismatch.csv",
+                "imported_by_name": "測試管理者",
+            },
+        )
+        assert imported.status_code == 201, imported.text
+        import_id = imported.json()["id"]
+        line = client.get(f"{base}/{account_id}/statement-imports/{import_id}/lines").json()[0]
+        response = client.post(
+            f"{base}/{account_id}/statement-imports/{import_id}/lines/{line['id']}/confirm-supplier-transfer",
+            json={
+                "source_type": "SUPPLIER_PAYMENT",
+                "source_id": str(ids["supplier_payment_id"]),
+                "created_by_name": "測試管理者",
+            },
+        )
+        assert response.status_code == 422, response.text
+        assert "金額" in response.json()["detail"]
+        check = TestSession()
+        assert check.query(BankTransaction).count() == 0
+        status_by_id = check.get(BankStatementLine, UUID(line["id"])).status
+        check.close()
+        assert status_by_id == "UNMATCHED"
+        account_rows = client.get(base)
+        balance = next(
+            item["current_balance"] for item in account_rows.json()
+            if item["account"]["id"] == account_id
+        )
+        assert balance == "1000.00"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()

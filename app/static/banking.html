@@ -167,7 +167,7 @@ main{width:100%}
  <p class="sub">銷售收款、退貨退款、供應商付款及已付款費用若選擇「轉帳」，會先留在來源帳務。請選擇正確的銀行帳戶，再將來源紀錄連結成銀行流水；連結不會再次改動現金櫃或原收付款紀錄。</p>
  <div class="notice">同一筆來源只能連結一次。若付款日期早於銀行帳戶期初餘額日期，系統會拒絕連結，避免把已含在期初餘額的交易重複加總。連結後會成為銀行流水，不提供直接刪除；請在確認銀行帳戶無誤後再操作。</div>
  <div class="grid">
-  <div class="field"><label for="transferLinkActor">連結經手人</label><input id="transferLinkActor" maxlength="120" placeholder="輸入經手人"></div>
+  <div class="field"><label for="transferLinkActor">連結／配對經手人</label><input id="transferLinkActor" maxlength="120" placeholder="輸入經手人"></div>
   <div class="field"><label>目前連結目標帳戶</label><input id="transferLinkTarget" value="請選擇上方銀行帳戶" readonly></div>
  </div>
  <div class="actions"><button type="button" class="secondary" id="refreshPendingTransfers">更新待連結清單</button></div>
@@ -177,7 +177,8 @@ main{width:100%}
 
 <section class="panel" id="supplierReconPanel">
  <div class="item-head"><h2>供應商轉帳核對</h2><button type="button" class="secondary" id="refreshSupplierReconciliation">更新核對</button></div>
- <p class="sub">集中檢查供應商轉帳付款、轉帳退回、銀行流水及對帳單配對。候選依日期、方向與金額比對；銀行明細有參考編號時，也會一併核對。系統只提供提示，不會自動連結或修改帳務。</p>
+ <p class="sub">集中檢查供應商轉帳付款、轉帳退回、銀行流水及對帳單配對。候選依日期、方向與金額比對；銀行明細有參考編號時，也會一併核對。只有按下「確認」並再次確認後，系統才會建立／配對流水。</p>
+  <div class="notice">尚未建立流水的來源，確認後會新增銀行流水並更新目前帳戶餘額；已有流水的來源只會配對，不會重複計入。新增流水後不可直接刪除，請先核對帳戶、日期、方向及金額。</div>
  <div id="supplierReconSummary" class="grid"></div>
  <div id="supplierReconStatus" class="status" role="status"></div>
  <div id="supplierReconRows"><div class="empty">請先選擇銀行帳戶</div></div>
@@ -341,7 +342,13 @@ function renderSupplierReconciliation(){
   const bankText=row.bank_account_label?'<div class="muted">銀行流水：'+esc(row.bank_account_label)+' · '+esc(row.bank_transaction_date||"日期未設定")+'</div>':"";
   const relatedText=row.related_payment_no?'<div class="muted">原付款單：'+esc(row.related_payment_no)+'</div>':"";
   const referenceText=row.reference_no?'<div class="muted">參考編號：'+esc(row.reference_no)+'</div>':"";
-  const candidateHint=row.candidate_lines?.length?'<div class="notice">找到 '+row.candidate_lines.length+' 筆可能對應的未配對明細，請再核對銀行參考編號。'+candidateText+'</div>':"";
+  const canConfirm=["UNLINKED","LINKED_WAITING_STATEMENT"].includes(row.link_status);
+  const candidateActions=canConfirm?(row.candidate_lines||[]).map(line=>{
+   const creates=row.link_status==="UNLINKED";
+   const label=creates?"建立銀行流水並配對":"確認配對既有流水";
+   return '<div class="supplier-recon-candidate"><div class="muted">候選：'+esc(line.transaction_date)+' · '+esc(line.description)+' · NT$ '+fmtMoney(line.amount)+' · 參考編號 '+esc(line.reference_no||"—")+' · '+esc(line.source_file_name)+'</div><button type="button" class="secondary" data-confirm-supplier-transfer="1" data-source-type="'+esc(row.source_type)+'" data-source-id="'+esc(row.source_id)+'" data-import-id="'+esc(line.import_id)+'" data-line-id="'+esc(line.id)+'" data-source-no="'+esc(row.source_no)+'" data-supplier-name="'+esc(row.supplier_name)+'" data-line-date="'+esc(line.transaction_date)+'" data-line-description="'+esc(line.description)+'" data-line-amount="'+esc(line.amount)+'" data-direction="'+esc(line.direction)+'" data-create-bank-transaction="'+(creates?"1":"0")+'">'+label+'</button></div>';
+  }).join(""):"";
+  const candidateHint=row.candidate_lines?.length?'<div class="notice">找到 '+row.candidate_lines.length+' 筆可能對應的未配對明細，請核對後逐筆確認。'+candidateActions+'</div>':"";
   return '<article class="item"><div class="item-head"><strong>'+esc(row.source_no)+' · '+esc(row.supplier_name)+'</strong><span class="pill">'+esc(supplierReconStatusLabel(row.link_status))+'</span></div><div>'+esc(row.source_label)+' · '+esc(row.occurred_at?fmtDate(row.occurred_at):"日期未設定")+' · '+(row.direction==="OUT"?"銀行支出":"銀行收入")+' · <strong>NT$ '+fmtMoney(row.amount)+'</strong></div>'+relatedText+referenceText+bankText+statementText+candidateHint+'</article>';
  }).join(""):'<div class="empty">目前沒有符合條件的供應商轉帳付款或退回。</div>';
  const lines=data.unmatched_statement_lines||[];
@@ -453,6 +460,47 @@ $("pendingTransferList").addEventListener("click",async e=>{
   await loadPendingTransfers();
  }catch(error){status("pendingTransferStatus",error.message,"error");}
  finally{button.disabled=false;}
+});
+$("supplierReconRows").addEventListener("click",async e=>{
+ const button=e.target.closest("[data-confirm-supplier-transfer]");
+ if(!button)return;
+ if(!state.companyId||!state.accountId){status("supplierReconStatus","請先選擇銀行帳戶。","error");return;}
+ const actor=$("transferLinkActor").value.trim();
+ if(!actor){status("supplierReconStatus","請先填寫連結／配對經手人。","error");$("transferLinkActor").focus();return;}
+ const willCreate=button.dataset.createBankTransaction==="1";
+ const account=selectedAccount();
+ const confirmText=willCreate
+  ?"此來源尚未建立銀行流水。確認後會新增一筆銀行流水，並與對帳單配對；所選帳戶餘額會依收付方向更新。新增後不可直接刪除。"
+  :"此來源已有銀行流水。確認後只會將既有流水與對帳單配對，不會新增流水或再次影響帳戶餘額。";
+ const details="供應商："+button.dataset.supplierName+"\n來源單號："+button.dataset.sourceNo+"\n銀行帳戶："+(account?accountText(account):"未選擇")+
+  "\n對帳單："+button.dataset.lineDate+" · "+button.dataset.lineDescription+"\n方向："+(button.dataset.direction==="OUT"?"銀行支出":"銀行收入")+
+  "\n金額：NT$ "+fmtMoney(button.dataset.lineAmount);
+ if(!confirm(details+"\n\n"+confirmText+"\n\n確定繼續？"))return;
+ button.disabled=true;
+ status("supplierReconStatus","正在建立／確認銀行流水並配對…");
+ try{
+  const path="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/statement-imports/"+button.dataset.importId+
+   "/lines/"+button.dataset.lineId+"/confirm-supplier-transfer";
+  const result=await api(path,{method:"POST",body:JSON.stringify({
+   source_type:button.dataset.sourceType,
+   source_id:button.dataset.sourceId,
+   created_by_name:actor
+  })});
+  let refreshFailed=false;
+  try{await refreshAll();await loadPendingTransfers();}
+  catch(_refreshError){refreshFailed=true;}
+  if(refreshFailed){
+   status("supplierReconStatus","配對已完成；但畫面重新整理失敗，請按「更新核對」與「更新帳戶與流水」查看最新狀態。","success");
+  }else{
+   status("supplierReconStatus",result.bank_transaction_created
+    ?"已新增銀行流水並完成對帳單配對。帳戶餘額已同步更新。"
+    :"已使用既有銀行流水完成配對，沒有重複新增或計入餘額。","success");
+  }
+ }catch(error){
+  status("supplierReconStatus",error.message,"error");
+ }finally{
+  button.disabled=false;
+ }
 });
 $("siteSelect").addEventListener("change",()=>{state.siteId=$("siteSelect").value;});
 $("accountSelect").addEventListener("change",async()=>{state.accountId=$("accountSelect").value;renderPendingTransfers();await loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error"));});

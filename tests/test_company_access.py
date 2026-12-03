@@ -127,6 +127,8 @@ def test_company_id_is_extracted_only_from_scoped_paths():
         ("/companies/{company_id}/customer-orders/{order_id}/refunds", "POST", ["customer_orders.update", "payments.view"]),
         ("/companies/{company_id}/operating-expenses/{expense_id}/pay", "POST", ["payments.create"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/statement-imports", "GET", ["bank_accounts.view"]),
+        ("/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/confirm-supplier-transfer", "POST", ["bank_accounts.create", "bank_accounts.view", "supplier_payables.view"]),
+        ("/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/confirm-supplier-transfer", "POST", ["bank_accounts.create", "bank_accounts.view", "supplier_payables.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/adjustment", "POST", ["bank_accounts.create", "bank_accounts.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/reconciliation-report", "GET", ["bank_accounts.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/supplier-transfer-reconciliation", "GET", ["bank_accounts.view", "supplier_payables.view"]),
@@ -381,3 +383,8 @@ def test_inventory_recovery_requires_inventory_create_permission(db):
 def test_supplier_transfer_reconciliation_uses_bank_reconciliation_permission():
     path = "/companies/{company_id}/bank-accounts/{account_id}/supplier-transfer-reconciliation"
     assert permission_for_request(path, "GET") == "bank_reconciliation.view"
+
+
+def test_confirm_supplier_transfer_match_requires_bank_reconciliation_create():
+    path = "/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/confirm-supplier-transfer"
+    assert permission_for_request(path, "POST") == "bank_reconciliation.create"
