@@ -396,3 +396,9 @@ def test_company_bank_monthly_overview_uses_reconciliation_permission_and_requir
     path="/companies/{company_id}/bank-accounts/monthly-reconciliation-overview"
     assert permission_for_request(path,"GET")=="bank_reconciliation.view"
     assert additional_permissions_for_request(path,"GET")==["bank_accounts.view"]
+
+
+def test_bank_period_statement_lines_use_reconciliation_view_and_bank_account_view_scope():
+    path="/companies/{company_id}/bank-accounts/{account_id}/reconciliation-report/statement-lines"
+    assert permission_for_request(path,"GET")=="bank_reconciliation.view"
+    assert additional_permissions_for_request(path,"GET")==["bank_accounts.view"]
