@@ -131,6 +131,7 @@ def test_company_id_is_extracted_only_from_scoped_paths():
         ("/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/confirm-supplier-transfer", "POST", ["bank_accounts.create", "bank_accounts.view", "supplier_payables.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/adjustment", "POST", ["bank_accounts.create", "bank_accounts.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/reconciliation-report", "GET", ["bank_accounts.view"]),
+        ("/companies/{company_id}/bank-accounts/monthly-reconciliation-overview", "GET", ["bank_accounts.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/supplier-transfer-reconciliation", "GET", ["bank_accounts.view", "supplier_payables.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/cash-deposits", "POST", ["cash_drawer.create"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/cash-withdrawals", "POST", ["cash_drawer.create"]),
@@ -388,3 +389,10 @@ def test_supplier_transfer_reconciliation_uses_bank_reconciliation_permission():
 def test_confirm_supplier_transfer_match_requires_bank_reconciliation_create():
     path = "/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/confirm-supplier-transfer"
     assert permission_for_request(path, "POST") == "bank_reconciliation.create"
+
+
+
+def test_company_bank_monthly_overview_uses_reconciliation_permission_and_requires_bank_view_scope():
+    path="/companies/{company_id}/bank-accounts/monthly-reconciliation-overview"
+    assert permission_for_request(path,"GET")=="bank_reconciliation.view"
+    assert additional_permissions_for_request(path,"GET")==["bank_accounts.view"]

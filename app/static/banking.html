@@ -79,6 +79,16 @@ main{width:100%}
  .mobile-bank-details .panel{padding:13px}
 }
 
+.portfolio-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:10px 0}
+.portfolio-summary .item{margin-top:0;padding:12px}
+.portfolio-summary .item strong{font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+.portfolio-label{font-size:13px;font-weight:750;color:#405347;margin:12px 0 4px}
+.portfolio-status{display:inline-block;font-size:11px;border-radius:30px;padding:4px 8px;background:#eef2ee;color:#405347}
+.portfolio-status.warn{background:#fff3e5;color:#8a5a14}
+.portfolio-status.ok{background:#eaf3eb;color:#2f6842}
+.portfolio-account{display:grid;gap:5px}
+.portfolio-account strong{font-size:14px}
+@media(max-width:700px){.portfolio-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-summary .item strong{font-size:16px}}
 .reconciliation-tools{grid-template-columns:1fr}
 .recon-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:10px 0}
 .recon-summary .item{margin-top:0;padding:12px}
@@ -137,6 +147,20 @@ main{width:100%}
   <p class="sub">餘額以期初餘額為基準，僅加總期初餘額起算時間（含）之後的銀行流水入帳，再扣除出帳。</p>
   <div id="accountList"><div class="empty">請先選擇公司</div></div>
  </div>
+</section>
+
+<section class="panel" id="bankPortfolioOverviewPanel">
+ <div class="item-head">
+  <div><h2>多銀行帳戶月結總覽</h2><p class="sub">一次查看公司所有啟用中的銀行帳戶。只讀彙整，不會建立快照或改動帳務。</p></div>
+  <button type="button" class="secondary" id="refreshBankPortfolio">更新總覽</button>
+ </div>
+ <div class="grid">
+  <div class="field"><label for="portfolioStart">對帳開始日</label><input id="portfolioStart" type="date" required></div>
+  <div class="field"><label for="portfolioEnd">對帳結束日</label><input id="portfolioEnd" type="date" required></div>
+ </div>
+ <div class="status" id="bankPortfolioStatus" role="status"></div>
+ <div id="bankPortfolioSummary"></div>
+ <div id="bankPortfolioRows"><div class="empty">選擇公司後自動載入多帳戶月結總覽。</div></div>
 </section>
 
 <section class="panel">
@@ -265,7 +289,7 @@ main{width:100%}
 "use strict";
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-const state={companyId:"",siteId:"",accountId:"",accounts:[],sites:[],imports:[],lines:[],transactions:[],snapshots:[],pendingTransfers:[],supplierReconciliation:null};
+const state={companyId:"",siteId:"",accountId:"",accounts:[],sites:[],imports:[],lines:[],transactions:[],snapshots:[],pendingTransfers:[],supplierReconciliation:null,bankPortfolioOverview:null};
 const api=async(path,options={})=>{
  const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
  const data=await response.json().catch(()=>({detail:"伺服器回應格式錯誤"}));
@@ -410,13 +434,14 @@ async function loadCompanies(){
  else status("scopeStatus","請先選擇公司。");
 }
 async function onCompanyChange(){
- state.companyId=$("companySelect").value;state.siteId="";state.accountId="";state.sites=[];state.accounts=[];state.imports=[];state.lines=[];state.transactions=[];state.snapshots=[];
- if(!state.companyId){state.pendingTransfers=[];state.supplierReconciliation=null;$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();renderSupplierReconciliation();status("scopeStatus","請先選擇公司。");return;}
+ state.companyId=$("companySelect").value;state.siteId="";state.accountId="";state.sites=[];state.accounts=[];state.imports=[];state.lines=[];state.transactions=[];state.snapshots=[];state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);
+ if(!state.companyId){state.pendingTransfers=[];state.supplierReconciliation=null;state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();renderSupplierReconciliation();status("scopeStatus","請先選擇公司。");return;}
  const [sites]=await Promise.all([api("/companies/"+state.companyId+"/sites"),loadAccounts(),loadPendingTransfers()]);
  state.sites=sites;$("siteSelect").innerHTML='<option value="">選擇據點</option>'+sites.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'（'+esc(x.code)+'）</option>').join("");
  if(sites.length===1)$("siteSelect").value=sites[0].id;
  state.siteId=$("siteSelect").value;
  renderPendingTransfers();
+ await loadBankPortfolioOverview().catch(error=>status("bankPortfolioStatus",error.message,"error"));
  status("scopeStatus","公司資料已載入。","success");
 }
 async function loadAccounts(){
@@ -448,7 +473,7 @@ async function loadLines(importId){
 }
 async function refreshAll(){
  if(!state.companyId)return;
- await loadAccounts();await loadAccountDetails();
+ await loadAccounts();await loadAccountDetails();await loadBankPortfolioOverview();
 }
 $("companySelect").addEventListener("change",()=>onCompanyChange().catch(e=>status("scopeStatus",e.message,"error")));
 $("refreshPendingTransfers").addEventListener("click",()=>loadPendingTransfers().then(()=>status("pendingTransferStatus","待連結清單已更新。","success")).catch(e=>status("pendingTransferStatus",e.message,"error")));
@@ -520,6 +545,7 @@ $("siteSelect").addEventListener("change",()=>{state.siteId=$("siteSelect").valu
 $("accountSelect").addEventListener("change",async()=>{state.accountId=$("accountSelect").value;renderPendingTransfers();await loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error"));});
 $("refreshBankData").addEventListener("click",()=>refreshAll().catch(e=>status("cashBankStatus",e.message,"error")));
 $("refreshTransactions").addEventListener("click",()=>loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error")));
+$("refreshBankPortfolio").addEventListener("click",()=>loadBankPortfolioOverview().catch(e=>status("bankPortfolioStatus",e.message,"error")));
 
 $("accountList").addEventListener("click",async e=>{const b=e.target.closest("[data-use-account]");if(!b)return;state.accountId=b.dataset.useAccount;$("accountSelect").value=state.accountId;await loadAccountDetails().catch(err=>status("scopeStatus",err.message,"error"));});
 $("accountForm").addEventListener("submit",async e=>{
@@ -531,7 +557,7 @@ $("accountForm").addEventListener("submit",async e=>{
    bank_name:$("bankName").value.trim(),account_name:$("accountName").value.trim(),account_last4:$("accountLast4").value.trim(),
    opening_balance:$("openingBalance").value,opening_balance_at:new Date(value).toISOString()
   })});
-  $("accountForm").reset();$("openingAt").value=dateLocalNow();await loadAccounts();state.accountId=row.id;$("accountSelect").value=row.id;await loadAccountDetails();
+  $("accountForm").reset();$("openingAt").value=dateLocalNow();await loadAccounts();state.accountId=row.id;$("accountSelect").value=row.id;await loadAccountDetails();await loadBankPortfolioOverview();
   status("accountStatus","銀行帳戶已建立。","success");
  }catch(err){status("accountStatus",err.message,"error");}finally{button.disabled=false;}
 });
@@ -636,6 +662,80 @@ $("snapshotForm").addEventListener("submit",async e=>{
   status("snapshotStatus","快照已建立："+(row.status==="RECONCILED"?"已對平":"需檢查")+"；淨額差異 NT$ "+fmtMoney(row.net_difference)+"，期初差異 NT$ "+fmtMoney(row.opening_balance_difference)+"，期末差異 NT$ "+fmtMoney(row.closing_balance_difference),row.status==="RECONCILED"?"success":"error");
  }catch(err){status("snapshotStatus",err.message,"error");}finally{button.disabled=false;}
 });
+function portfolioMoney(value){
+ return value===null||value===undefined?"無法還原":"NT$ "+fmtMoney(value);
+}
+function portfolioStatusLabel(value){
+ return ({
+  NO_STATEMENT:"尚無本期明細",
+  NEEDS_REVIEW:"需要檢查",
+  READY_FOR_SNAPSHOT:"預覽無差異",
+  RECONCILED:"快照已對平",
+  SNAPSHOT_NEEDS_REVIEW:"快照需檢查"
+ })[value]||"尚未建立快照";
+}
+function renderBankPortfolioOverview(data){
+ if(!data){
+  $("bankPortfolioSummary").innerHTML="";
+  $("bankPortfolioRows").innerHTML='<div class="empty">請選擇公司。</div>';
+  return;
+ }
+ const s=data.summary||{};
+ const metrics=[
+  ["啟用銀行帳戶",s.account_count||0,"個帳戶"],
+  ["帳面期末餘額合計",s.account_count===0?"—":s.ledger_balances_available?portfolioMoney(s.ledger_closing_balance):"部分無法還原","本期末"],
+  ["對帳單淨變動總計",portfolioMoney(s.statement_net_amount),"本期"],
+  ["帳面流水淨變動總計",portfolioMoney(s.ledger_net_amount),"本期"],
+  ["對帳單／帳面差異",portfolioMoney(s.net_difference),"淨額差異"],
+  ["未配對明細",((s.unmatched_statement_line_count||0)+(s.unmatched_ledger_count||0)),"帳單＋流水筆數"]
+ ];
+ $("bankPortfolioSummary").innerHTML='<div class="grid portfolio-summary">'+metrics.map(([label,value,unit])=>'<article class="item"><span class="muted">'+esc(label)+'</span><strong>'+esc(value)+' '+esc(unit)+'</strong></article>').join("")+'</div>'+
+  '<div class="recon-metrics">'+
+  '<span class="pill">預覽無差異 '+(s.ready_for_snapshot_count||0)+' 個</span>'+
+  '<span class="pill">需檢查 '+(s.needs_review_count||0)+' 個</span>'+
+  '<span class="pill">尚無對帳明細 '+(s.no_statement_count||0)+' 個</span>'+
+  '<span class="pill">對帳單明細 '+(s.statement_line_count||0)+' 筆</span>'+
+  '</div>';
+ if(!data.accounts?.length){
+  $("bankPortfolioRows").innerHTML='<div class="empty">此公司尚未建立啟用中的銀行帳戶。</div>';
+  return;
+ }
+ const rows=data.accounts.map(row=>{
+  const counts=row.status_counts||{};
+  const preview=row.preview_status;
+  const previewClass=preview==="READY_FOR_SNAPSHOT"?"ok":preview==="NEEDS_REVIEW"?"warn":"";
+  const snap=row.latest_snapshot_status?portfolioStatusLabel(row.latest_snapshot_status==="RECONCILED"?"RECONCILED":"SNAPSHOT_NEEDS_REVIEW"):"尚未建立快照";
+  const account='<strong>'+esc(row.bank_name)+' · '+esc(row.account_name)+'（末四碼 '+esc(row.account_last4)+'）</strong>';
+  return '<tr>'+
+   '<td><div class="portfolio-account">'+account+'<span class="portfolio-status '+previewClass+'">'+esc(portfolioStatusLabel(preview))+'</span><span class="muted">快照：'+esc(snap)+'</span></div></td>'+
+   '<td>'+esc(portfolioMoney(row.ledger_opening_balance))+'</td>'+
+   '<td>'+esc(portfolioMoney(row.ledger_closing_balance))+'</td>'+
+   '<td>NT$ '+fmtMoney(row.statement_net_amount)+'</td>'+
+   '<td>NT$ '+fmtMoney(row.ledger_net_amount)+'</td>'+
+   '<td>NT$ '+fmtMoney(row.net_difference)+'</td>'+
+   '<td>'+esc(counts.UNMATCHED||0)+'／'+esc(row.unmatched_ledger_count||0)+'</td>'+
+   '</tr>';
+ }).join("");
+ $("bankPortfolioRows").innerHTML='<div class="portfolio-label">各帳戶明細（未配對：銀行對帳單／帳面流水）</div>'+
+  '<div class="table-wrap"><table><thead><tr><th>銀行帳戶／預覽狀態</th><th>帳面期初</th><th>帳面期末</th><th>對帳單淨變動</th><th>帳面淨變動</th><th>差異</th><th>未配對</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  '<div class="muted">「預覽無差異」僅代表目前查詢結果沒有待處理差異，並不等於已正式月結；正式留存仍須在個別帳戶建立對帳快照。重複明細不計入淨額，忽略明細仍計入淨額並列為需檢查。</div>';
+}
+async function loadBankPortfolioOverview(){
+ if(!state.companyId){
+  state.bankPortfolioOverview=null;
+  renderBankPortfolioOverview(null);
+  return;
+ }
+ const start=$("portfolioStart").value,end=$("portfolioEnd").value;
+ if(!start||!end)throw new Error("請完整選擇多帳戶月結期間。");
+ if(start>end)throw new Error("多帳戶對帳結束日不可早於開始日。");
+ status("bankPortfolioStatus","正在彙整公司所有啟用銀行帳戶…");
+ const q="?period_start="+encodeURIComponent(start)+"&period_end="+encodeURIComponent(end);
+ const data=await api("/companies/"+state.companyId+"/bank-accounts/monthly-reconciliation-overview"+q);
+ state.bankPortfolioOverview=data;
+ renderBankPortfolioOverview(data);
+ status("bankPortfolioStatus","總覽已更新；查詢為唯讀，沒有建立快照或修改帳務。","success");
+}
 function bankMoney(value){
  return value===null||value===undefined?"尚未提供":"NT$ "+fmtMoney(value);
 }
@@ -695,6 +795,7 @@ $("reportForm").addEventListener("submit",async e=>{
  }catch(err){status("reportStatus",err.message,"error");}finally{button.disabled=false;}
 });
 $("openingAt").value=dateLocalNow();
+$("portfolioStart").value=todayLocal().slice(0,8)+"01";$("portfolioEnd").value=todayLocal();
 $("periodStart").value=todayLocal().slice(0,8)+"01";$("periodEnd").value=todayLocal();
 $("reportStart").value=todayLocal().slice(0,8)+"01";$("reportEnd").value=todayLocal();
 loadCompanies().catch(e=>status("scopeStatus",e.message,"error"));
@@ -742,7 +843,7 @@ responsiveTableObserver.observe(document.querySelector("main"),{childList:true,s
    });
  }
  Array.from(main.children).forEach(section=>{
-   if(section===two || section.querySelector("#accountList") || section.querySelector("#companySelect"))return;
+   if(section===two || section.id==="bankPortfolioOverviewPanel" || section.querySelector("#accountList") || section.querySelector("#companySelect"))return;
    const heading=section.querySelector(":scope > h2");
    if(!heading)return;
    const details=document.createElement("details");

@@ -15,6 +15,7 @@ from app.models.bank_statement import BankStatementImport, BankStatementLine
 from app.models.supplier import Supplier
 from app.models.supplier_payable import SupplierPayment, SupplierPaymentReversal
 from app.services.bank_accounts import (BankTransactionIdempotencyConflict, BankTransferLinkConflict, create_bank_account, get_bank_account_balance, link_transfer_source_to_bank_account, list_unlinked_transfer_sources, record_cash_deposit, record_cash_withdrawal, transfer_between_bank_accounts)
+from app.services.bank_reconciliation_reports import build_company_bank_reconciliation_overview
 
 router=APIRouter(prefix="/companies/{company_id}/bank-accounts",tags=["bank accounts"])
 
@@ -141,6 +142,26 @@ def get_bank_accounts(company_id:UUID,include_inactive:bool=False,db:Session=Dep
     if not include_inactive: q=q.where(BankAccount.is_active.is_(True))
     accounts=list(db.scalars(q.order_by(BankAccount.bank_name,BankAccount.account_name)).all())
     return [{"account":a,"current_balance":get_bank_account_balance(db,a)} for a in accounts]
+
+
+@router.get("/monthly-reconciliation-overview")
+def get_monthly_reconciliation_overview(
+    company_id:UUID,
+    period_start:date=Query(...),
+    period_end:date=Query(...),
+    db:Session=Depends(get_db),
+):
+    """Read-only monthly reconciliation summary for every active company bank account."""
+    try:
+        return build_company_bank_reconciliation_overview(
+            db,
+            company_id=company_id,
+            period_start=period_start,
+            period_end=period_end,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422,detail=str(exc)) from exc
+
 
 @router.get("/pending-transfers")
 def get_pending_transfers(

@@ -10,7 +10,7 @@ from app.models.company import Company
 from app.models.bank_account import BankAccount, BankTransaction
 from app.models.bank_statement import BankStatementImport, BankStatementLine
 from app.models.bank_reconciliation import BankReconciliationSnapshot
-from app.services.bank_reconciliation_reports import build_bank_reconciliation_report
+from app.services.bank_reconciliation_reports import build_bank_reconciliation_report, build_company_bank_reconciliation_overview
 
 def setup_report_db():
     engine=create_engine("sqlite+pysqlite:///:memory:",connect_args={"check_same_thread":False},poolclass=StaticPool)
@@ -112,4 +112,80 @@ def test_report_marks_book_balances_unavailable_before_account_opening_date():
     assert result["ledger_opening_balance"] is None
     assert result["ledger_closing_balance"] is None
     assert "晚於對帳期間開始日" in result["ledger_balance_unavailable_reason"]
+    engine.dispose()
+
+
+
+def test_company_overview_aggregates_active_accounts_and_surfaces_missing_statement():
+    engine,db,company,first_account=setup_report_db()
+    second_account=BankAccount(
+        company_id=company.id,
+        bank_name="第二銀行",
+        account_name="備用帳戶",
+        account_last4="5678",
+        currency_code="TWD",
+        opening_balance=Decimal("500.00"),
+        opening_balance_at=datetime(2026,11,1,tzinfo=timezone.utc),
+    )
+    db.add(second_account)
+    db.flush()
+    inactive_account=BankAccount(
+        company_id=company.id,
+        bank_name="停用銀行",
+        account_name="舊帳戶",
+        account_last4="9999",
+        currency_code="TWD",
+        opening_balance=Decimal("800.00"),
+        opening_balance_at=datetime(2026,11,1,tzinfo=timezone.utc),
+        is_active=False,
+    )
+    db.add(inactive_account)
+    db.commit()
+
+    result=build_company_bank_reconciliation_overview(
+        db,
+        company_id=company.id,
+        period_start=date(2026,11,19),
+        period_end=date(2026,11,30),
+    )
+
+    assert result["summary"]["account_count"]==2
+    assert result["summary"]["ready_for_snapshot_count"]==1
+    assert result["summary"]["no_statement_count"]==1
+    assert result["summary"]["needs_review_count"]==0
+    assert result["summary"]["statement_net_amount"]==Decimal("-15.00")
+    assert result["summary"]["ledger_net_amount"]==Decimal("-15.00")
+    assert result["summary"]["net_difference"]==Decimal("0.00")
+    assert result["summary"]["ledger_opening_balance"]==Decimal("1500.00")
+    assert result["summary"]["ledger_closing_balance"]==Decimal("1485.00")
+    assert {row["bank_account_id"] for row in result["accounts"]}=={first_account.id,second_account.id}
+    assert next(row for row in result["accounts"] if row["bank_account_id"]==second_account.id)["preview_status"]=="NO_STATEMENT"
+    engine.dispose()
+
+
+def test_company_overview_hides_aggregate_balances_when_any_account_cannot_be_reconstructed():
+    engine,db,company,first_account=setup_report_db()
+    second_account=BankAccount(
+        company_id=company.id,
+        bank_name="第二銀行",
+        account_name="新開戶",
+        account_last4="2222",
+        currency_code="TWD",
+        opening_balance=Decimal("300.00"),
+        opening_balance_at=datetime(2026,11,25,tzinfo=timezone.utc),
+    )
+    db.add(second_account)
+    db.commit()
+
+    result=build_company_bank_reconciliation_overview(
+        db,
+        company_id=company.id,
+        period_start=date(2026,11,19),
+        period_end=date(2026,11,30),
+    )
+
+    assert result["summary"]["ledger_balances_available"] is False
+    assert result["summary"]["ledger_opening_balance"] is None
+    assert result["summary"]["ledger_closing_balance"] is None
+    assert next(row for row in result["accounts"] if row["bank_account_id"]==second_account.id)["preview_status"]=="NO_STATEMENT"
     engine.dispose()
