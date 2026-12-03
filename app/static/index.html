@@ -2191,6 +2191,8 @@ let editingExpenseId="";
 let expensesById=new Map();
 let supplierCatalogProductsById=new Map();
 let supplierBillsById=new Map();
+let supplierBillLinkedRows=[];
+let supplierBillLinkedHistoryLoaded=false;
 let supplierPaymentsById=new Map();
 let editingSupplierBillId="";
 let selectedSupplierBill=null;
@@ -4331,21 +4333,69 @@ async function loadSupplierPayableAging(){
  }).join("");
  box.innerHTML='<div class="muted">統計基準日：'+escapeHtml(report.as_of_date)+'</div>'+currencyCards+supplierRows;
 }
+function renderSupplierBillList(rows, relatedRows, historyLoaded){
+ const box=$("supplierBillList");
+ if(!rows.length){
+  box.innerHTML='<div class="empty">沒有符合條件的供應商帳單</div>';
+  return;
+ }
+ const relatedByPurchaseId=new Map();
+ (Array.isArray(relatedRows)?relatedRows:rows).forEach(bill=>{
+  if(!bill.purchase_id)return;
+  if(!relatedByPurchaseId.has(bill.purchase_id))relatedByPurchaseId.set(bill.purchase_id,[]);
+  relatedByPurchaseId.get(bill.purchase_id).push(bill);
+ });
+ const money=value=>Number(value||0).toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2});
+ box.innerHTML=rows.map(row=>{
+  const pending=readPendingSupplierPayment(companyId,selectedSiteId,row.id);
+  const editable=row.status==="OPEN"&&Number(row.paid_amount)===0&&!pending;
+  const actions=editable?'<button class="secondary" type="button" data-edit-supplier-bill="'+escapeHtml(row.id)+'">編輯帳單</button><button class="secondary" type="button" data-void-supplier-bill="'+escapeHtml(row.id)+'">作廢帳單</button>':'';
+  const pay=pending?'<button class="secondary" type="button" data-pay-supplier-bill="'+escapeHtml(row.id)+'">恢復待確認付款</button>':(row.status!=="PAID"&&row.status!=="VOID"&&row.currency_code==="TWD"?'<button class="secondary" type="button" data-pay-supplier-bill="'+escapeHtml(row.id)+'">登錄付款</button>':'');
+  const purchase=row.purchase_id?purchasesById.get(row.purchase_id):null;
+  const purchaseReference=row.purchase_id
+   ?'<span class="muted">關聯採購單：<strong>'+escapeHtml(purchase?.purchase_no||"採購單資料未載入")+'</strong>'+(purchase?.status?' · '+escapeHtml(statusDisplayLabel(purchase.status,purchaseStatusLabels)):'')+'</span>'
+   :'';
+  const linked=historyLoaded&&row.purchase_id?(relatedByPurchaseId.get(row.purchase_id)||[]):[];
+  const otherActiveBills=linked.filter(bill=>bill.id!==row.id&&bill.status!=="VOID");
+  let linkedHistory="";
+  if(historyLoaded&&row.purchase_id&&otherActiveBills.length){
+   const activeBills=linked.filter(bill=>bill.status!=="VOID");
+   const activeTotal=activeBills.reduce((sum,bill)=>sum+Number(bill.total_amount||0),0);
+   const references=otherActiveBills.slice(0,3).map(bill=>escapeHtml(bill.bill_no)+"（"+money(bill.total_amount)+"）").join("、");
+   const remaining=otherActiveBills.length>3?" 等 "+(otherActiveBills.length-3)+" 張":"";
+   linkedHistory='<div class="muted" style="padding:7px 9px;border-radius:8px;background:#fff7e8;color:#75551f;font-size:12px;line-height:1.6">同採購單另有 '+otherActiveBills.length+' 張有效帳單，可能是分批開票；有效帳單累計 '+money(activeTotal)+' '+escapeHtml(row.currency_code)+'。其他帳單：'+references+remaining+'。</div>';
+  }else if(historyLoaded&&row.purchase_id&&row.status!=="VOID"){
+   linkedHistory='<span class="muted">目前未發現同採購單的其他有效帳單。</span>';
+  }
+  return '<article class="item"><strong>'+escapeHtml(row.bill_no)+'</strong><span class="pill">'+statusDisplayLabel(row.status,{OPEN:"未付款",PARTIALLY_PAID:"部分付款",PAID:"已付清",VOID:"已作廢"})+'</span><span class="muted">供應商：'+escapeHtml(suppliersById.get(row.supplier_id)?.name||"供應商")+' · 帳單日：'+escapeHtml(row.bill_date)+' · 到期日：'+escapeHtml(row.due_date||"未設定")+'</span>'+purchaseReference+linkedHistory+'<span class="muted">總額：'+escapeHtml(row.total_amount)+' '+escapeHtml(row.currency_code)+' · 已付：'+escapeHtml(row.paid_amount)+' · 未付：'+escapeHtml(row.outstanding_amount)+'</span><div class="actions">'+actions+pay+'</div></article>';
+ }).join("");
+}
 async function loadSupplierBills(){
- if(!companyId){$("supplierBillList").innerHTML='<div class="empty">請先選擇公司</div>';return;}
+ if(!companyId){$("supplierBillList").innerHTML='<div class="empty">請先選擇公司</div>';supplierBillsById=new Map();supplierBillLinkedRows=[];supplierBillLinkedHistoryLoaded=false;return;}
  const params=new URLSearchParams();
  if($("billFilterSupplier").value)params.set("supplier_id",$("billFilterSupplier").value);
  if($("billFilterStatus").value)params.set("status",$("billFilterStatus").value);
  if(selectedSiteId)params.set("site_id",selectedSiteId);
  const rows=await api("/companies/"+companyId+"/supplier-payables/bills"+(params.toString()?"?"+params.toString():""));
  supplierBillsById=new Map(rows.map(x=>[x.id,x]));
- $("supplierBillList").innerHTML=rows.length?rows.map(row=>{
-  const pending=readPendingSupplierPayment(companyId,selectedSiteId,row.id);
-  const editable=row.status==="OPEN"&&Number(row.paid_amount)===0&&!pending;
-  const actions=editable?'<button class="secondary" type="button" data-edit-supplier-bill="'+escapeHtml(row.id)+'">編輯帳單</button><button class="secondary" type="button" data-void-supplier-bill="'+escapeHtml(row.id)+'">作廢帳單</button>':'';
-  const pay=pending?'<button class="secondary" type="button" data-pay-supplier-bill="'+escapeHtml(row.id)+'">恢復待確認付款</button>':(row.status!=="PAID"&&row.status!=="VOID"&&row.currency_code==="TWD"?'<button class="secondary" type="button" data-pay-supplier-bill="'+escapeHtml(row.id)+'">登錄付款</button>':'');
-  return '<article class="item"><strong>'+escapeHtml(row.bill_no)+'</strong><span class="pill">'+statusDisplayLabel(row.status,{OPEN:"未付款",PARTIALLY_PAID:"部分付款",PAID:"已付清",VOID:"已作廢"})+'</span><span class="muted">供應商：'+escapeHtml(suppliersById.get(row.supplier_id)?.name||"供應商")+' · 帳單日：'+escapeHtml(row.bill_date)+' · 到期日：'+escapeHtml(row.due_date||"未設定")+'</span><span class="muted">總額：'+escapeHtml(row.total_amount)+' '+escapeHtml(row.currency_code)+' · 已付：'+escapeHtml(row.paid_amount)+' · 未付：'+escapeHtml(row.outstanding_amount)+'</span><div class="actions">'+actions+pay+'</div></article>';
- }).join(""):'<div class="empty">沒有符合條件的供應商帳單</div>';
+ const purchaseIds=[...new Set(rows.map(row=>row.purchase_id).filter(Boolean))];
+ supplierBillLinkedRows=rows;
+ supplierBillLinkedHistoryLoaded=purchaseIds.length===0;
+ if(purchaseIds.length){
+  const relatedParams=new URLSearchParams();
+  if(selectedSiteId)relatedParams.set("site_id",selectedSiteId);
+  purchaseIds.forEach(id=>relatedParams.append("purchase_ids",id));
+  relatedParams.set("limit","500");
+  try{
+   supplierBillLinkedRows=await api("/companies/"+companyId+"/supplier-payables/bills?"+relatedParams.toString());
+   supplierBillLinkedHistoryLoaded=true;
+  }catch(error){
+   // Keep the bill list usable; hide duplicate-clear claims when the advisory lookup is unavailable.
+   supplierBillLinkedRows=rows;
+   supplierBillLinkedHistoryLoaded=false;
+  }
+ }
+ renderSupplierBillList(rows,supplierBillLinkedRows,supplierBillLinkedHistoryLoaded);
  try{await loadSupplierPayableAging();}
  catch(error){$("supplierPayableAging").innerHTML='<div class="empty">帳齡摘要載入失敗：'+escapeHtml(error.message)+'</div>';}
 }
@@ -4906,6 +4956,7 @@ async function loadPurchases(){
  purchasesById=new Map(rows.map(x=>[x.id,x]));
  renderBillPurchaseOptions();
  renderPurchaseReceiveRecovery();
+ if(typeof supplierBillsById!=="undefined"&&supplierBillsById.size&&typeof renderSupplierBillList==="function")renderSupplierBillList([...supplierBillsById.values()],supplierBillLinkedRows,supplierBillLinkedHistoryLoaded);
  const visibleRows=statusFilter?rows.filter(x=>x.status===statusFilter):rows;
  box.innerHTML=visibleRows.length?visibleRows.map(row=>{const orderedQty=row.lines.reduce((sum,line)=>sum+Number(line.quantity||0),0);const receivedQty=row.lines.reduce((sum,line)=>sum+Number(line.received_quantity||0),0);const lineSummary=row.lines.map(line=>{const product=inventoryProducts.find(p=>p.id===line.product_id);return '<span>'+escapeHtml(product?.product_code||"商品")+' <strong>'+escapeHtml(line.received_quantity)+'／'+escapeHtml(line.quantity)+'</strong></span>';}).join("");const actions=(row.status==="DRAFT"?'<button class="secondary" type="button" data-edit-purchase="'+escapeHtml(row.id)+'">編輯草稿</button><button class="secondary" type="button" data-submit-purchase="'+escapeHtml(row.id)+'">送出採購單</button>':'')+(["DRAFT","ORDERED"].includes(row.status)?'<button class="secondary" type="button" data-cancel-purchase="'+escapeHtml(row.id)+'">取消採購單</button>':'')+(["ORDERED","PARTIALLY_RECEIVED"].includes(row.status)?'<button class="secondary" type="button" data-open-receive="'+escapeHtml(row.id)+'">到貨驗收</button>':'');return '<article class="item transaction-item purchase-order-item"><div class="transaction-item-head"><div class="transaction-item-identity"><strong>'+escapeHtml(row.purchase_no)+'</strong><span class="pill">'+escapeHtml(statusDisplayLabel(row.status,purchaseStatusLabels))+'</span></div><div class="transaction-item-primary"><small>已驗收／訂購</small><strong>'+escapeHtml(receivedQty)+'／'+escapeHtml(orderedQty)+'</strong></div></div><div class="transaction-item-meta"><span><small>供應商</small><strong>'+escapeHtml(suppliersById.get(row.supplier_id)?.name||"供應商")+'</strong></span><span><small>下單日期</small><strong>'+escapeHtml(row.order_date)+'</strong></span><span><small>預計到貨</small><strong>'+escapeHtml(row.expected_date||"未設定")+'</strong></span></div><div class="transaction-item-lines"><small>商品驗收進度（已收／訂購）</small><div>'+lineSummary+'</div></div><div class="actions transaction-item-actions">'+actions+'</div></article>';}).join(""):'<div class="empty">沒有符合條件的採購單</div>';
 }
