@@ -4838,6 +4838,7 @@ function renderBillPurchaseOptions(){
  const rows=[...purchasesById.values()].filter(x=>["ORDERED","PARTIALLY_RECEIVED","RECEIVED"].includes(x.status)&&(!supplierId||x.supplier_id===supplierId));
  $("billPurchase").innerHTML='<option value="">不關聯採購單</option>'+rows.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.purchase_no)+'（'+escapeHtml(statusDisplayLabel(x.status,purchaseStatusLabels))+'）</option>').join("");
  if(rows.some(x=>x.id===selectedPurchaseId))$("billPurchase").value=selectedPurchaseId;
+ renderSupplierBillReconciliation();
 }
 function renderSupplierBillReconciliation(){
  const box=$("supplierBillReconciliation");
