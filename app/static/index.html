@@ -1777,6 +1777,11 @@ button.secondary:disabled{opacity:.42}
 <section class="panel span2" id="purchasingPanel">
 <h2>採購與到貨驗收</h2>
 <p class="sub">採購單先建立草稿並送出；到貨時逐筆驗收，系統依實際驗收數量建立庫存入庫流水，可分批到貨。</p>
+<section id="purchaseReceiveRecoveryPanel" class="panel hidden" aria-live="polite">
+ <h3>待確認的到貨驗收</h3>
+ <p class="sub">若上次網路中斷、重新整理或關閉頁面，請從這裡恢復原驗收。系統會使用原重送識別碼核對；已經入庫的同一筆請求不會重複新增。</p>
+ <div id="purchaseReceiveRecoveryList"></div>
+</section>
 <form id="purchaseHeaderForm">
 <div class="grid">
 <div class="field"><label for="purchaseSupplier">供應商</label><select id="purchaseSupplier" required><option value="">請選擇供應商</option></select></div>
@@ -3917,7 +3922,7 @@ $("laborCodeSettingsForm").addEventListener("submit",async event=>{
  finally{button.disabled=false;}
 });
 
-$("siteSelect").addEventListener("change",async()=>{resetCustomerOrderEditor();resetSupplierBillEditor();resetPurchaseEditor();resetExpenseEditor();resetLocationEditor();selectedSiteId=$("siteSelect").value;restoreCashDrawerOperator(true);selectedClosing=null;purchaseCartLines=[];renderPurchaseCart();selectedPurchase=null;selectedPurchaseLine=null;$("purchaseReceivePanel").classList.add("hidden");selectedSupplierBill=null;$("supplierPaymentPanel").classList.add("hidden");$("cashCountPanel").classList.add("hidden");saleCartLines=[];currentSale=null;saleReturns=[];selectedReturn=null;$("salePaymentPanel").classList.add("hidden");$("saleReturnPanel").classList.add("hidden");$("returnPaymentPanel").classList.add("hidden");renderSaleCart();$("saleDraftResult").innerHTML="";$("saleDraftActions").classList.add("hidden");$("newSaleActions").classList.add("hidden");try{await loadStorageLocations();await loadInventoryOptions();await loadGoldPrices();await loadDailyClosings();await loadSalesHistory();await loadSupplierBills();await loadSupplierPayments();await loadPurchases();await loadExpenses();await loadCashDrawerMovements();}catch(e){message("siteStatus",e.message,true);}});
+$("siteSelect").addEventListener("change",async()=>{resetCustomerOrderEditor();resetSupplierBillEditor();resetPurchaseEditor();resetExpenseEditor();resetLocationEditor();selectedSiteId=$("siteSelect").value;renderPurchaseReceiveRecovery();restoreCashDrawerOperator(true);selectedClosing=null;purchaseCartLines=[];renderPurchaseCart();selectedPurchase=null;selectedPurchaseLine=null;$("purchaseReceivePanel").classList.add("hidden");selectedSupplierBill=null;$("supplierPaymentPanel").classList.add("hidden");$("cashCountPanel").classList.add("hidden");saleCartLines=[];currentSale=null;saleReturns=[];selectedReturn=null;$("salePaymentPanel").classList.add("hidden");$("saleReturnPanel").classList.add("hidden");$("returnPaymentPanel").classList.add("hidden");renderSaleCart();$("saleDraftResult").innerHTML="";$("saleDraftActions").classList.add("hidden");$("newSaleActions").classList.add("hidden");try{await loadStorageLocations();await loadInventoryOptions();await loadGoldPrices();await loadDailyClosings();await loadSalesHistory();await loadSupplierBills();await loadSupplierPayments();await loadPurchases();await loadExpenses();await loadCashDrawerMovements();}catch(e){message("siteStatus",e.message,true);}});
 $("siteForm").addEventListener("submit",async event=>{
  event.preventDefault();if(!companyId){message("siteStatus","請先選擇公司。",true);return;}
  const button=$("siteSubmit");button.disabled=true;
@@ -3978,7 +3983,7 @@ $("locationList").addEventListener("click",async event=>{
   finally{toggle.disabled=false;}
  }
 });
-$("companySelect").addEventListener("change",async()=>{resetCustomerOrderEditor();resetSupplierBillEditor();resetPurchaseEditor();resetExpenseEditor();companyId=$("companySelect").value;renderHeaderCompanyName();resetSiteEditor();resetLocationEditor();selectedSiteId="";restoreCashDrawerOperator(true);selectedClosing=null;purchaseCartLines=[];renderPurchaseCart();selectedPurchase=null;selectedPurchaseLine=null;$("purchaseReceivePanel").classList.add("hidden");selectedSupplierBill=null;$("supplierPaymentPanel").classList.add("hidden");saleCartLines=[];currentSale=null;saleReturns=[];selectedReturn=null;$("salePaymentPanel").classList.add("hidden");$("saleReturnPanel").classList.add("hidden");$("returnPaymentPanel").classList.add("hidden");renderSaleCart();$("saleDraftResult").innerHTML="";$("saleDraftActions").classList.add("hidden");$("newSaleActions").classList.add("hidden");$("cashCountPanel").classList.add("hidden");$("productEditPanel").classList.add("hidden");editingProduct=null;try{await loadSites();await loadCategories();await loadSequence();await loadProducts();await loadLaborCodeConfig();await loadSuppliers();await loadSupplierBills();await loadSupplierPayments();await loadPurchases();await loadExpenses();await loadCashDrawerMovements();}catch(e){message("globalStatus",e.message,true);}});
+$("companySelect").addEventListener("change",async()=>{resetCustomerOrderEditor();resetSupplierBillEditor();resetPurchaseEditor();resetExpenseEditor();companyId=$("companySelect").value;renderHeaderCompanyName();resetSiteEditor();resetLocationEditor();selectedSiteId="";renderPurchaseReceiveRecovery();restoreCashDrawerOperator(true);selectedClosing=null;purchaseCartLines=[];renderPurchaseCart();selectedPurchase=null;selectedPurchaseLine=null;$("purchaseReceivePanel").classList.add("hidden");selectedSupplierBill=null;$("supplierPaymentPanel").classList.add("hidden");saleCartLines=[];currentSale=null;saleReturns=[];selectedReturn=null;$("salePaymentPanel").classList.add("hidden");$("saleReturnPanel").classList.add("hidden");$("returnPaymentPanel").classList.add("hidden");renderSaleCart();$("saleDraftResult").innerHTML="";$("saleDraftActions").classList.add("hidden");$("newSaleActions").classList.add("hidden");$("cashCountPanel").classList.add("hidden");$("productEditPanel").classList.add("hidden");editingProduct=null;try{await loadSites();await loadCategories();await loadSequence();await loadProducts();await loadLaborCodeConfig();await loadSuppliers();await loadSupplierBills();await loadSupplierPayments();await loadPurchases();await loadExpenses();await loadCashDrawerMovements();}catch(e){message("globalStatus",e.message,true);}});
 $("reloadCompanies").addEventListener("click",()=>loadCompanies(companyId).catch(e=>message("globalStatus",e.message,true)));
 $("generateCode").addEventListener("click",async()=>{if(!companyId){message("sequenceStatus","請先選擇公司",true);return;}try{const data=await api("/companies/"+companyId+"/product-code-sequence/next",{method:"POST",body:JSON.stringify({prefix:$("productPrefix").value.trim()})});$("productCode").value=data.product_code;await loadSequence();message("sequenceStatus","已產生編號："+data.product_code+"；此號碼已保留，未使用也不會回收。");}catch(err){message("sequenceStatus",err.message,true);}});
 $("saveSequence").addEventListener("click",async()=>{if(!companyId){message("sequenceStatus","請先選擇公司",true);return;}try{const data=await api("/companies/"+companyId+"/product-code-sequence",{method:"PATCH",body:JSON.stringify({next_number:Number($("nextNumber").value),number_width:Number($("numberWidth").value)})});$("nextNumber").value=data.next_number;message("sequenceStatus","編號設定已儲存");}catch(err){message("sequenceStatus",err.message,true);}});
@@ -4831,13 +4836,14 @@ function renderBillPurchaseOptions(){
 }
 async function loadPurchases(){
  const box=$("purchaseList");
- if(!companyId||!selectedSiteId){box.innerHTML='<div class="empty">請先選擇公司與據點</div>';purchasesById=new Map();$("billPurchase").innerHTML='<option value="">不關聯採購單</option>';return;}
+ if(!companyId||!selectedSiteId){box.innerHTML='<div class="empty">請先選擇公司與據點</div>';purchasesById=new Map();$("billPurchase").innerHTML='<option value="">不關聯採購單</option>';renderPurchaseReceiveRecovery();return;}
  const params=new URLSearchParams({site_id:selectedSiteId});
  const statusFilter=$("purchaseFilterStatus").value;
- // Keep every purchase available for supplier-bill linking; filter only the visible purchase list.
+ // Keep every purchase available for supplier-bill linking and receipt recovery; filter only the visible purchase list.
  const rows=await api("/companies/"+companyId+"/purchases?"+params.toString());
  purchasesById=new Map(rows.map(x=>[x.id,x]));
  renderBillPurchaseOptions();
+ renderPurchaseReceiveRecovery();
  const visibleRows=statusFilter?rows.filter(x=>x.status===statusFilter):rows;
  box.innerHTML=visibleRows.length?visibleRows.map(row=>{const orderedQty=row.lines.reduce((sum,line)=>sum+Number(line.quantity||0),0);const receivedQty=row.lines.reduce((sum,line)=>sum+Number(line.received_quantity||0),0);const lineSummary=row.lines.map(line=>{const product=inventoryProducts.find(p=>p.id===line.product_id);return '<span>'+escapeHtml(product?.product_code||"商品")+' <strong>'+escapeHtml(line.received_quantity)+'／'+escapeHtml(line.quantity)+'</strong></span>';}).join("");const actions=(row.status==="DRAFT"?'<button class="secondary" type="button" data-edit-purchase="'+escapeHtml(row.id)+'">編輯草稿</button><button class="secondary" type="button" data-submit-purchase="'+escapeHtml(row.id)+'">送出採購單</button>':'')+(["DRAFT","ORDERED"].includes(row.status)?'<button class="secondary" type="button" data-cancel-purchase="'+escapeHtml(row.id)+'">取消採購單</button>':'')+(["ORDERED","PARTIALLY_RECEIVED"].includes(row.status)?'<button class="secondary" type="button" data-open-receive="'+escapeHtml(row.id)+'">到貨驗收</button>':'');return '<article class="item transaction-item purchase-order-item"><div class="transaction-item-head"><div class="transaction-item-identity"><strong>'+escapeHtml(row.purchase_no)+'</strong><span class="pill">'+escapeHtml(statusDisplayLabel(row.status,purchaseStatusLabels))+'</span></div><div class="transaction-item-primary"><small>已驗收／訂購</small><strong>'+escapeHtml(receivedQty)+'／'+escapeHtml(orderedQty)+'</strong></div></div><div class="transaction-item-meta"><span><small>供應商</small><strong>'+escapeHtml(suppliersById.get(row.supplier_id)?.name||"供應商")+'</strong></span><span><small>下單日期</small><strong>'+escapeHtml(row.order_date)+'</strong></span><span><small>預計到貨</small><strong>'+escapeHtml(row.expected_date||"未設定")+'</strong></span></div><div class="transaction-item-lines"><small>商品驗收進度（已收／訂購）</small><div>'+lineSummary+'</div></div><div class="actions transaction-item-actions">'+actions+'</div></article>';}).join(""):'<div class="empty">沒有符合條件的採購單</div>';
 }
@@ -5209,6 +5215,93 @@ function savePendingPurchaseReceive(purchaseId,lineId,payload){
 function clearPendingPurchaseReceive(purchaseId,lineId){
  try{localStorage.removeItem(purchaseReceiveStorageKey(purchaseId,lineId));}catch(error){}
 }
+function listPendingPurchaseReceives(){
+ if(!companyId||!selectedSiteId)return [];
+ const prefix="gold-erp-purchase-receive:"+companyId+":";
+ const entries=[];
+ for(let index=localStorage.length-1;index>=0;index--){
+  const storageKey=localStorage.key(index);
+  if(!storageKey||!storageKey.startsWith(prefix))continue;
+  const ids=storageKey.slice(prefix.length).split(":");
+  if(ids.length<2)continue;
+  const purchaseId=ids.shift(),lineId=ids.join(":");
+  if(!purchaseId||!lineId)continue;
+  const purchase=purchasesById.get(purchaseId);
+  if(!purchase||purchase.site_id!==selectedSiteId)continue;
+  const line=(purchase.lines||[]).find(item=>item.id===lineId);
+  if(!line)continue;
+  const pending=readPendingPurchaseReceive(purchaseId,lineId);
+  if(!pending||!pending.fingerprint)continue;
+  let originalPayload;
+  try{originalPayload=JSON.parse(pending.fingerprint);}catch(error){continue;}
+  if(!originalPayload||originalPayload.purchase_line_id!==lineId||
+     originalPayload.location_id!==pending.location_id||
+     String(originalPayload.received_quantity)!==String(pending.received_quantity))continue;
+  entries.push({
+   purchase,line,pending,
+   product:inventoryProducts.find(item=>item.id===line.product_id)||null,
+   location:inventoryLocations.find(item=>item.id===pending.location_id)||null
+  });
+ }
+ return entries.sort((a,b)=>String(a.purchase.purchase_no).localeCompare(String(b.purchase.purchase_no))||
+  String(a.product?.product_code||"").localeCompare(String(b.product?.product_code||"")));
+}
+function renderPurchaseReceiveRecovery(){
+ const panel=$("purchaseReceiveRecoveryPanel"),list=$("purchaseReceiveRecoveryList");
+ if(!panel||!list)return;
+ if(!companyId||!selectedSiteId||!purchasesById.size){
+  panel.classList.add("hidden");list.innerHTML="";return;
+ }
+ try{
+  const entries=listPendingPurchaseReceives();
+  if(!entries.length){panel.classList.add("hidden");list.innerHTML="";return;}
+  panel.classList.remove("hidden");
+  list.innerHTML=entries.map(entry=>{
+   const remaining=Math.max(0,Number(entry.line.quantity)-Number(entry.line.received_quantity));
+   const progress=escapeHtml(entry.line.received_quantity)+"／"+escapeHtml(entry.line.quantity);
+   const productName=(entry.product?.product_code?entry.product.product_code+" · ":"")+(entry.product?.name||"商品");
+   const locationName=entry.location?.name||(entry.location?"原入庫位置":"原入庫位置（目前無法載入名稱）");
+   const locationLabel=entry.location&&!entry.location.is_active?locationName+"（已停用）":locationName;
+   const progressHint=remaining===0?"目前採購明細顯示已全數驗收；仍需核對上次回應。":"目前尚餘 "+escapeHtml(remaining)+" 件；請確認上次實際到貨是否已入庫。";
+   return '<article class="item transaction-item"><div class="transaction-item-head"><div class="transaction-item-identity"><strong>'+escapeHtml(entry.purchase.purchase_no)+'</strong><span>'+escapeHtml(productName)+'</span></div><div class="transaction-item-primary"><small>目前已驗收／訂購</small><strong>'+progress+'</strong></div></div><div class="transaction-item-meta"><span><small>上次輸入數量</small><strong>'+escapeHtml(entry.pending.received_quantity)+'</strong></span><span><small>原入庫位置</small><strong>'+escapeHtml(locationLabel)+'</strong></span></div><small class="muted">'+progressHint+'</small><div class="actions transaction-item-actions"><button class="secondary" type="button" data-restore-purchase-receive="'+escapeHtml(entry.purchase.id)+'" data-line-id="'+escapeHtml(entry.line.id)+'">恢復並核對這筆驗收</button></div></article>';
+  }).join("");
+ }catch(error){
+  panel.classList.remove("hidden");
+  list.innerHTML='<div class="status error" role="alert">無法讀取瀏覽器內的待恢復驗收紀錄：'+escapeHtml(error.message||"儲存空間讀取失敗")+'。請勿另建同一筆驗收。</div>';
+ }
+}
+function restorePendingPurchaseReceive(purchaseId,lineId){
+ const purchase=purchasesById.get(purchaseId);
+ const line=purchase&&(purchase.lines||[]).find(item=>item.id===lineId);
+ const pending=purchase&&line?readPendingPurchaseReceive(purchaseId,lineId):null;
+ if(!purchase||!line||!pending){
+  message("purchaseReceiveStatus","這筆待恢復紀錄已不存在或不屬於目前據點，請更新採購單清單。",true);
+  renderPurchaseReceiveRecovery();return;
+ }
+ selectedPurchase=purchase;selectedPurchaseLine=lineId;
+ const activeLocations=inventoryLocations.filter(item=>item.is_active);
+ $("purchaseReceiveLocation").innerHTML='<option value="">請選擇位置</option>'+activeLocations.map(item=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.name)+'（'+escapeHtml(item.code)+'）</option>').join("");
+ if(!activeLocations.some(item=>item.id===pending.location_id)){
+  const originalLocation=inventoryLocations.find(item=>item.id===pending.location_id);
+  const label=originalLocation?originalLocation.name+"（原位置已停用）":"原入庫位置（目前無法載入）";
+  $("purchaseReceiveLocation").innerHTML+='<option value="'+escapeHtml(pending.location_id)+'">'+escapeHtml(label)+' · 原請求</option>';
+ }
+ $("purchaseReceiveLocation").value=pending.location_id;
+ const remaining=Math.max(0,Number(line.quantity)-Number(line.received_quantity));
+ $("purchaseReceiveQuantity").max=String(Math.max(remaining,Number(pending.received_quantity)));
+ $("purchaseReceiveQuantity").value=pending.received_quantity;
+ const product=inventoryProducts.find(item=>item.id===line.product_id);
+ $("selectedPurchaseLine").innerHTML='<article class="item transaction-item"><div class="transaction-item-identity"><strong>'+escapeHtml(product?.product_code||"商品")+' · '+escapeHtml(product?.name||"")+'</strong><span class="muted">'+escapeHtml(purchase.purchase_no)+' · 目前已驗收 '+escapeHtml(line.received_quantity)+'／'+escapeHtml(line.quantity)+'</span></div><div class="transaction-item-meta"><span><small>原驗收數量</small><strong>'+escapeHtml(pending.received_quantity)+'</strong></span><span><small>原入庫位置</small><strong>'+escapeHtml($("purchaseReceiveLocation").selectedOptions?.[0]?.textContent||"原入庫位置")+'</strong></span></div></article>';
+ $("purchaseReceivePanel").classList.remove("hidden");
+ $("purchaseReceiveForm").classList.remove("hidden");
+ message("purchaseReceiveStatus","已載入原驗收數量與入庫位置。上次結果尚未確認；按「確認驗收並入庫」會以相同識別碼核對／補送。若上次已成功入庫，系統會回傳原結果，不會重複新增。");
+ focusPurchaseField("purchaseReceiveQuantity");
+}
+$("purchaseReceiveRecoveryList").addEventListener("click",event=>{
+ const button=event.target.closest("[data-restore-purchase-receive]");
+ if(!button)return;
+ restorePendingPurchaseReceive(button.dataset.restorePurchaseReceive,button.dataset.lineId);
+});
 $("selectedPurchaseLine").addEventListener("click",event=>{
  const button=event.target.closest("[data-receive-line]");
  if(!button)return;
@@ -5272,7 +5365,7 @@ $("purchaseReceiveForm").addEventListener("submit",async event=>{
    message("purchaseReceiveStatus","到貨驗收已成功入庫，但清單更新失敗："+refreshError.message+"。請按「更新採購單」確認結果，不要重複驗收。",true);
   }
  }catch(error){
-  if(error.status===422)clearPendingPurchaseReceive(purchaseId,purchaseLineId);
+  if(error.status===422){clearPendingPurchaseReceive(purchaseId,purchaseLineId);renderPurchaseReceiveRecovery();}
   message("purchaseReceiveStatus",error.message,true);
  }
  finally{button.disabled=false;}
