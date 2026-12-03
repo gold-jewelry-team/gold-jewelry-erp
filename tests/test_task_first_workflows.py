@@ -151,7 +151,10 @@ def test_inventory_search_filters_cached_stock_as_the_user_types():
     render_start = html.index("function renderInventoryStock(){")
     render_end = html.index("async function loadInventoryStock(){", render_start)
     render_function = html[render_start:render_end]
-    assert "inventoryStockRows.filter" in render_function
+    load_start = render_end
+    load_end = html.index("async function loadInventoryMovements(){", load_start)
+    assert "filterInventoryStockRowsForDisplay(inventoryStockRows" in render_function
+    assert "const filtered=displayRows.filter" in render_function
     assert "siteQuantityMilliByProduct=sumInventoryStockByProduct(inventoryStockRows)" in render_function
     assert "filterInventoryStockRowsForDisplay(inventoryStockRows,inventoryProducts,siteQuantityMilliByProduct" in render_function
     assert "enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct)" in render_function
@@ -169,8 +172,6 @@ def test_inventory_search_filters_cached_stock_as_the_user_types():
     assert "function sortInventoryStockGroups(groups,mode)" in html
     assert "api(" not in render_function, "typing a search must filter the already loaded stock locally"
 
-    load_start = render_end
-    load_end = html.index("async function loadInventoryMovements(){", load_start)
     assert "inventoryStockRows=await api(" in html[load_start:load_end]
 
 
