@@ -5821,7 +5821,14 @@ $("inventorySearch").addEventListener("keydown",async e=>{
  }
 });
 $("stockLocationFilter").addEventListener("change",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
-$("inventoryStockSort").addEventListener("change",renderInventoryStock);
+$("inventoryStockSort").addEventListener("change",()=>{
+ if($("inventoryStockSort").value==="zero-first"&&!$("includeZeroStock").checked){
+  $("includeZeroStock").checked=true;
+  loadInventoryStock().catch(e=>message("globalStatus",e.message,true));
+  return;
+ }
+ renderInventoryStock();
+});
 $("includeZeroStock").addEventListener("change",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
 $("refreshMovements").addEventListener("click",()=>loadInventoryMovements().catch(e=>message("globalStatus",e.message,true)));
 $("refreshInventoryOperationRequests").addEventListener("click",()=>loadInventoryOperationRequests().catch(e=>message("globalStatus",e.message,true)));
