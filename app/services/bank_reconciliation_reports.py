@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 from app.models.bank_account import BankAccount, BankTransaction
-from app.models.bank_statement import BankStatementLine
+from app.models.bank_statement import BankStatementImport, BankStatementLine
 from app.models.bank_reconciliation import BankReconciliationSnapshot
 
 TAIPEI=ZoneInfo("Asia/Taipei")
@@ -226,4 +226,73 @@ def build_company_bank_reconciliation_overview(
         "period_end":period_end,
         "summary":summary,
         "accounts":rows,
+    }
+
+
+def list_bank_statement_lines_for_period(
+    session:Session,
+    *,
+    company_id:UUID,
+    bank_account_id:UUID,
+    period_start:date,
+    period_end:date,
+    status:str|None=None,
+    limit:int=500,
+)->dict:
+    """Return a bounded, read-only list of statement lines across all import batches."""
+    if period_end<period_start:
+        raise ValueError("報表結束日不可早於開始日。")
+    if status is not None and status not in {"MATCHED","UNMATCHED","DUPLICATE","IGNORED"}:
+        raise ValueError("不支援的對帳明細狀態。")
+    if session.scalar(select(BankAccount.id).where(
+        BankAccount.id==bank_account_id,
+        BankAccount.company_id==company_id,
+    )) is None:
+        raise ValueError("銀行帳戶不存在或不屬於此公司。")
+
+    query=select(
+        BankStatementLine,
+        BankStatementImport.source_file_name,
+    ).join(
+        BankStatementImport,
+        (BankStatementImport.id==BankStatementLine.import_id)
+        & (BankStatementImport.company_id==company_id),
+    ).where(
+        BankStatementLine.company_id==company_id,
+        BankStatementLine.bank_account_id==bank_account_id,
+        BankStatementLine.transaction_date>=period_start,
+        BankStatementLine.transaction_date<=period_end,
+    )
+    if status:
+        query=query.where(BankStatementLine.status==status)
+
+    total_count=session.scalar(
+        select(func.count()).select_from(query.order_by(None).subquery())
+    ) or 0
+    rows=session.execute(
+        query.order_by(
+            BankStatementLine.transaction_date,
+            BankStatementImport.created_at,
+            BankStatementLine.id,
+        ).limit(limit)
+    ).all()
+    items=[]
+    for line,source_file_name in rows:
+        items.append({
+            "id":line.id,
+            "import_id":line.import_id,
+            "transaction_date":line.transaction_date,
+            "description":line.description,
+            "amount":line.amount,
+            "direction":line.direction,
+            "reference_no":line.reference_no,
+            "status":line.status,
+            "matched_bank_transaction_id":line.matched_bank_transaction_id,
+            "source_file_name":source_file_name,
+        })
+    return {
+        "items":items,
+        "total_count":total_count,
+        "limit":limit,
+        "truncated":total_count>len(items),
     }
