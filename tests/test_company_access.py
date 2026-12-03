@@ -131,6 +131,7 @@ def test_company_id_is_extracted_only_from_scoped_paths():
         ("/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/confirm-supplier-transfer", "POST", ["bank_accounts.create", "bank_accounts.view", "supplier_payables.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/statement-imports/{import_id}/lines/{line_id}/adjustment", "POST", ["bank_accounts.create", "bank_accounts.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/reconciliation-report", "GET", ["bank_accounts.view"]),
+        ("/companies/{company_id}/bank-accounts/monthly-reconciliation-overview", "GET", ["bank_accounts.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/supplier-transfer-reconciliation", "GET", ["bank_accounts.view", "supplier_payables.view"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/cash-deposits", "POST", ["cash_drawer.create"]),
         ("/companies/{company_id}/bank-accounts/{account_id}/cash-withdrawals", "POST", ["cash_drawer.create"]),
