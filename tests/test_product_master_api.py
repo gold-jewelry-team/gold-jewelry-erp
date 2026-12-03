@@ -103,6 +103,45 @@ def test_category_and_product_create_list_update_flow():
     assert updated.json()["style_code"] == "NK-02"
 
 
+
+def test_product_reorder_point_is_optional_validated_and_editable():
+    company_id = setup_company()
+    created = client.post(
+        f"/companies/{company_id}/products",
+        json={"product_code": "G00R-00991", "name": "補貨警戒測試戒指"},
+    )
+    assert created.status_code == 201, created.text
+    product_id = created.json()["id"]
+    assert created.json()["reorder_point"] is None
+
+    configured = client.patch(
+        f"/companies/{company_id}/products/{product_id}",
+        json={"reorder_point": "3.500"},
+    )
+    assert configured.status_code == 200, configured.text
+    assert configured.json()["reorder_point"] == "3.500"
+
+    rejected_negative = client.patch(
+        f"/companies/{company_id}/products/{product_id}",
+        json={"reorder_point": "-0.001"},
+    )
+    assert rejected_negative.status_code == 422
+
+    rejected_precision = client.patch(
+        f"/companies/{company_id}/products/{product_id}",
+        json={"reorder_point": "1.0001"},
+    )
+    assert rejected_precision.status_code == 422
+
+    cleared = client.patch(
+        f"/companies/{company_id}/products/{product_id}",
+        json={"reorder_point": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["reorder_point"] is None
+
+
+
 def test_product_update_rejects_duplicate_code_suffix_and_barcode():
     company_id = setup_company()
     first = client.post(
