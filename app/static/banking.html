@@ -177,7 +177,7 @@ main{width:100%}
 
 <section class="panel" id="supplierReconPanel">
  <div class="item-head"><h2>供應商轉帳核對</h2><button type="button" class="secondary" id="refreshSupplierReconciliation">更新核對</button></div>
- <p class="sub">集中檢查供應商轉帳付款、轉帳退回、銀行流水及對帳單配對。系統只顯示完全符合日期、方向、金額與參考編號的候選資料；不會自動連結或修改任何帳務。</p>
+ <p class="sub">集中檢查供應商轉帳付款、轉帳退回、銀行流水及對帳單配對。候選依日期、方向與金額比對；銀行明細有參考編號時，也會一併核對。系統只提供提示，不會自動連結或修改帳務。</p>
  <div id="supplierReconSummary" class="grid"></div>
  <div id="supplierReconStatus" class="status" role="status"></div>
  <div id="supplierReconRows"><div class="empty">請先選擇銀行帳戶</div></div>
@@ -409,7 +409,7 @@ async function loadAccountDetails(){
  if(!state.companyId||!state.accountId){state.transactions=[];state.imports=[];state.snapshots=[];state.supplierReconciliation=null;renderTransactions();renderImports();renderSnapshots();renderPendingTransfers();renderSupplierReconciliation();return;}
  const base="/companies/"+state.companyId+"/bank-accounts/"+state.accountId;
  const [transactions,imports,snapshots,supplierReconciliation]=await Promise.all([
-  api(base+"/transactions?limit=500"),api(base+"/statement-imports"),api(base+"/reconciliation-snapshots"),api(base+"/supplier-transfer-reconciliation?limit=100")
+  api(base+"/transactions?limit=500"),api(base+"/statement-imports"),api(base+"/reconciliation-snapshots"),api(base+"/supplier-transfer-reconciliation?limit=100").catch(error=>({available:false,message:error.message,summary:{},rows:[],unmatched_statement_lines:[]}))
  ]);
  state.transactions=transactions;state.imports=imports;state.snapshots=snapshots;state.supplierReconciliation=supplierReconciliation;
  renderTransactions();renderImports();renderSnapshots();renderSupplierReconciliation();

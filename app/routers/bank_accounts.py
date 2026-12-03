@@ -203,6 +203,7 @@ def get_supplier_transfer_reconciliation(
         .join(Supplier, Supplier.id == SupplierPayment.supplier_id)
         .where(
             SupplierPayment.company_id == company_id,
+            Supplier.company_id == company_id,
             SupplierPayment.payment_method == "TRANSFER",
             SupplierPayment.currency_code == "TWD",
         )
@@ -230,6 +231,8 @@ def get_supplier_transfer_reconciliation(
         .join(Supplier, Supplier.id == SupplierPayment.supplier_id)
         .where(
             SupplierPaymentReversal.company_id == company_id,
+            SupplierPayment.company_id == company_id,
+            Supplier.company_id == company_id,
             SupplierPaymentReversal.payment_method == "TRANSFER",
             SupplierPaymentReversal.currency_code == "TWD",
         )
