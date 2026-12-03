@@ -75,6 +75,13 @@ def export_report_csv(
     writer.writerow(["帳號末四碼", safe_csv_text(str(report["account_last4"]))])
     writer.writerow(["對帳期間", f"{period_start.isoformat()} ~ {period_end.isoformat()}"])
     writer.writerow(["對帳單明細筆數", report["statement_line_count"]])
+    writer.writerow(["帳面期初餘額", report["ledger_opening_balance"] if report["ledger_balance_available"] else "無法還原"])
+    writer.writerow(["帳面收入合計", report["ledger_in_amount"]])
+    writer.writerow(["帳面支出合計", report["ledger_out_amount"]])
+    writer.writerow(["帳面淨變動", report["ledger_net_amount"]])
+    writer.writerow(["帳面期末餘額", report["ledger_closing_balance"] if report["ledger_balance_available"] else "無法還原"])
+    writer.writerow(["未配對銀行流水", report["unmatched_ledger_count"]])
+    writer.writerow(["流水與對帳單淨額差異", report["net_difference"]])
     for key, label in (
         ("MATCHED", "已配對"),
         ("UNMATCHED", "未配對"),
@@ -98,6 +105,12 @@ def export_report_csv(
     writer.writerow([])
     writer.writerow(["最新快照狀態", safe_csv_text(str(snap["status"])) if snap else "尚無快照"])
     if snap:
+        writer.writerow(["快照對帳單期初餘額", snap["statement_opening_balance"]])
+        writer.writerow(["快照對帳單期末餘額", snap["statement_closing_balance"]])
+        writer.writerow(["快照已配對明細", snap["matched_line_count"]])
+        writer.writerow(["快照未配對明細", snap["unmatched_line_count"]])
+        writer.writerow(["快照重複明細", snap["duplicate_line_count"]])
+        writer.writerow(["快照忽略明細", snap["ignored_line_count"]])
         writer.writerow(["帳單與流水淨額差異", snap["net_difference"]])
         writer.writerow(["對帳單期初期末變動差異", snap["balance_difference"]])
         writer.writerow(["帳面期初餘額", snap["ledger_opening_balance"]])
