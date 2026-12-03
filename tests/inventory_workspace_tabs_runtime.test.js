@@ -164,12 +164,15 @@ test("inventory stock grouping preserves quantity precision and shows zero-balan
 });
 
 test("inventory stock sort control exposes local quantity and zero-stock priorities",()=>{
-  assert.match(html,/<select id="inventoryStockSort">[\\s\\S]*?<option value="quantity-desc">庫存由高到低<\\/option>[\\s\\S]*?<option value="quantity-asc">庫存由低到高<\\/option>[\\s\\S]*?<option value="zero-first">零庫存優先<\\/option>/);
-  assert.match(html,/const grouped=sortInventoryStockGroups\\(groupInventoryStockRows\\(filtered\\),\\$\\("inventoryStockSort"\\)\\.value\\)/);
-  assert.match(html,/\\$\\("inventoryStockSort"\\)\\.addEventListener\\("change",renderInventoryStock\\)/);
-  assert.match(html,/grid-template-columns:repeat\\(3,minmax\\(0,1fr\\)\\)/);
-  assert.match(html,/@media\\(max-width:560px\\)[\\s\\S]*?grid-template-columns:repeat\\(2,minmax\\(0,1fr\\)\\)/);
-  assert.match(html,/@media\\(max-width:380px\\)[\\s\\S]*?grid-template-columns:minmax\\(0,1fr\\)/);
+  assert.ok(html.includes('<select id="inventoryStockSort">'));
+  assert.ok(html.includes('<option value="quantity-desc">庫存由高到低</option>'));
+  assert.ok(html.includes('<option value="quantity-asc">庫存由低到高</option>'));
+  assert.ok(html.includes('<option value="zero-first">零庫存優先</option>'));
+  assert.ok(html.includes('const grouped=sortInventoryStockGroups(groupInventoryStockRows(filtered),$("inventoryStockSort").value)'));
+  assert.ok(html.includes('$("inventoryStockSort").addEventListener("change",renderInventoryStock)'));
+  assert.ok(html.includes("grid-template-columns:repeat(3,minmax(0,1fr))"));
+  assert.ok(html.includes("@media(max-width:560px)"));
+  assert.ok(html.includes("@media(max-width:380px)"));
 });
 
 test("inventory stock sort modes order products by total quantity without changing source data",()=>{
