@@ -64,6 +64,7 @@ test("purchase status filtering does not remove eligible supplier-bill purchase 
     escapeHtml: (value) => String(value ?? ""),
     statusDisplayLabel: (value) => value,
     renderPurchaseReceiveRecovery: () => {},
+    renderSupplierBillReconciliation: () => {},
   };
   vm.createContext(context);
   vm.runInContext(source, context);
@@ -84,4 +85,80 @@ test("purchase status filtering does not remove eligible supplier-bill purchase 
   assert.match(elements.purchaseList.innerHTML, /PO-ORDERED/);
   assert.doesNotMatch(elements.purchaseList.innerHTML, /PO-DRAFT|PO-PARTIAL|PO-RECEIVED/);
   assert.equal(elements.billPurchase.value, "purchase-partial", "Refreshing purchase options must preserve a still-valid bill link");
+});
+
+
+test("linked supplier bill preview shows purchase and received cost estimates without changing bill amount", () => {
+  const start=html.indexOf("function renderSupplierBillReconciliation(){");
+  const end=html.indexOf("async function loadPurchases(){",start);
+  assert.notEqual(start,-1,"Supplier bill reconciliation renderer must exist");
+  assert.notEqual(end,-1,"Supplier bill renderer must have a stable end marker");
+  const source=html.slice(start,end);
+  const panel={innerHTML:"",hidden:true,classList:{add(name){if(name==="hidden")panel.hidden=true;},remove(name){if(name==="hidden")panel.hidden=false;}}};
+  const elements={
+    supplierBillReconciliation:panel,
+    billPurchase:{value:"purchase-1"},
+    billAmount:{value:"500"},
+    billCurrency:{value:"TWD"},
+  };
+  const purchase={id:"purchase-1",purchase_no:"PO-001",status:"PARTIALLY_RECEIVED",currency_code:"TWD",lines:[
+    {quantity:"5",received_quantity:"2",unit_cost:"100",cost_labor_fee:"10"},
+    {quantity:"2",received_quantity:"1",unit_cost:"200",cost_labor_fee:"5"},
+  ]};
+  const context={
+    $:id=>elements[id],
+    purchasesById:new Map([[purchase.id,purchase]]),
+    purchaseStatusLabels:{},
+    statusDisplayLabel:value=>value,
+    escapeHtml:value=>String(value??""),
+  };
+  vm.createContext(context);
+  vm.runInContext(source,context);
+  context.renderSupplierBillReconciliation();
+  assert.equal(panel.hidden,false);
+  assert.match(panel.innerHTML,/PO-001/);
+  assert.match(panel.innerHTML,/960\.00/,"order estimate should include per-unit labor");
+  assert.match(panel.innerHTML,/425\.00/,"received estimate should use received quantities");
+  assert.match(panel.innerHTML,/460\.00/);
+  assert.match(panel.innerHTML,/75\.00/);
+  assert.equal(elements.billAmount.value,"500","preview must not overwrite the amount entered by the user");
+});
+
+test("linked supplier bill preview flags currency mismatch and hides when purchase is cleared", () => {
+  const start=html.indexOf("function renderSupplierBillReconciliation(){");
+  const end=html.indexOf("async function loadPurchases(){",start);
+  const source=html.slice(start,end);
+  const panel={innerHTML:"",hidden:true,classList:{add(name){if(name==="hidden")panel.hidden=true;},remove(name){if(name==="hidden")panel.hidden=false;}}};
+  const elements={
+    supplierBillReconciliation:panel,
+    billPurchase:{value:"purchase-2"},
+    billAmount:{value:"1200"},
+    billCurrency:{value:"JPY"},
+  };
+  const purchase={id:"purchase-2",purchase_no:"PO-002",status:"RECEIVED",currency_code:"TWD",lines:[
+    {quantity:"1",received_quantity:"1",unit_cost:"1200",cost_labor_fee:"0"},
+  ]};
+  const context={
+    $:id=>elements[id],
+    purchasesById:new Map([[purchase.id,purchase]]),
+    purchaseStatusLabels:{},
+    statusDisplayLabel:value=>value,
+    escapeHtml:value=>String(value??""),
+  };
+  vm.createContext(context);
+  vm.runInContext(source,context);
+  context.renderSupplierBillReconciliation();
+  assert.match(panel.innerHTML,/幣別不一致/);
+  assert.match(panel.innerHTML,/採購單為 TWD，帳單目前為 JPY/);
+  elements.billPurchase.value="";
+  context.renderSupplierBillReconciliation();
+  assert.equal(panel.hidden,true);
+  assert.equal(panel.innerHTML,"");
+});
+
+test("supplier bill form wires purchase selection and amount edits to reconciliation preview", () => {
+  assert.match(html, /id="supplierBillReconciliation"/);
+  assert.match(html, /\$\("billAmount"\)\.addEventListener\("input",renderSupplierBillReconciliation\)/);
+  assert.match(html, /\$\("billCurrency"\)\.addEventListener\("change",renderSupplierBillReconciliation\)/);
+  assert.match(html, /renderSupplierBillReconciliation\(\);\s*\$\("billSupplier"\)\.disabled=true/);
 });
