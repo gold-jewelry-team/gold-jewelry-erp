@@ -170,6 +170,8 @@ jobs:
         run: node --test tests/purchase_draft_edit_runtime.test.js
       - name: Run purchase send and receiving safety runtime tests
         run: node --test tests/purchase_send_receiving_safety_runtime.test.js
+      - name: Run purchase receipt recovery inbox runtime tests
+        run: node --test tests/purchase_receipt_recovery_inbox_runtime.test.js
       - name: Run supplier bill management runtime tests
         run: node --test tests/supplier_bill_management_runtime.test.js
       - name: Run bank operation retry conflict runtime tests
