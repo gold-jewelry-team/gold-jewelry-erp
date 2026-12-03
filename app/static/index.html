@@ -5135,7 +5135,7 @@ $("purchaseList").addEventListener("click",async event=>{
      "送出本身不會立即增加庫存或扣款。",
      "",
      "請核對無誤後再繼續。"
-    ].join("\\n")
+    ].join("\n")
    :[
      "確定要取消這張採購單？",
      "採購單號："+purchase.purchase_no,
@@ -5146,7 +5146,7 @@ $("purchaseList").addEventListener("click",async event=>{
      "取消不會刪除歷史資料，也不會修改庫存。",
      "",
      "請確認是否取消。"
-    ].join("\\n");
+    ].join("\n");
   if(!window.confirm(confirmationMessage))return;
   const button=submit||cancel;button.disabled=true;
   try{
