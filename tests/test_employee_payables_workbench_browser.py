@@ -146,6 +146,13 @@ def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent
                 "currency_code": "TWD",
                 "reversed_at": "2026-11-30T02:00:00+00:00",
                 "reason": reversal["reason"],
+                "allocations": [{
+                    "id": "reversal-allocation-1",
+                    "reversal_id": "reversal-1",
+                    "payment_allocation_id": "allocation-1",
+                    "amount": reversal["total_amount"],
+                    "created_at": "2026-11-30T02:00:00+00:00",
+                }],
             }]
         return {
             "id": "payment-1",
@@ -304,6 +311,10 @@ def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent
         page.locator("#pendingArea").wait_for(state="hidden")
         page.get_by_role("button", name="付款紀錄").click()
         page.get_by_text("測試部分退款", exact=False).wait_for()
+        page.get_by_role("button", name="帳單與應付").click()
+        page.get_by_text("付款與退回紀錄（現金）", exact=True).wait_for()
+        page.get_by_text("實際沖付", exact=False).wait_for()
+        page.locator("#billsList").get_by_text("測試部分退款", exact=False).wait_for()
 
         assert len(reversal_attempts) == 2
         assert reversal_attempts[1] == reversal_attempts[0]
