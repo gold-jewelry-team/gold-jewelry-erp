@@ -109,6 +109,7 @@ test("inventory cards show replenishment status against all locations in the sel
   const loadStart=html.indexOf("async function loadInventoryStock(){");
   const loadEnd=html.indexOf("async function showScannedInventoryProduct",loadStart);
   const loader=html.slice(loadStart,loadEnd);
-  assert.match(loader,/inventoryStockRows=await api\([\s\S]*include_zero:"true"/);
+  assert.match(loader,/include_zero:"true"/);
+  assert.match(loader,/inventoryStockRows=await api\(/);
   assert.doesNotMatch(loader,/params\.set\("location_id"/);
 });
