@@ -313,8 +313,9 @@ def test_employee_payables_payment_and_reversal_retries_are_exact_and_idempotent
         page.locator("#paymentsPane").get_by_text("測試部分退款", exact=False).wait_for()
         page.get_by_role("button", name="帳單與應付").click()
         page.get_by_text("付款與退回紀錄", exact=True).click()
-        page.get_by_text("實際沖付", exact=False).wait_for()
-        page.locator("#billsList").get_by_text("測試部分退款", exact=False).wait_for()
+        history = page.locator("#billsList details")
+        history.get_by_text("實際沖付 $50.00", exact=False).wait_for()
+        history.get_by_text("測試部分退款", exact=False).wait_for()
 
         assert len(reversal_attempts) == 2
         assert reversal_attempts[1] == reversal_attempts[0]
