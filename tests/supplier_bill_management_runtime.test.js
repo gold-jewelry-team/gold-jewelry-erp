@@ -162,3 +162,64 @@ test("supplier bill form wires purchase selection and amount edits to reconcilia
   assert.match(html, /\$\("billCurrency"\)\.addEventListener\("change",renderSupplierBillReconciliation\)/);
   assert.match(html, /renderSupplierBillReconciliation\(\);\s*\$\("billSupplier"\)\.disabled=true/);
 });
+
+
+test("supplier bill list shows linked purchase and warns about other non-void bills without treating void bills as active", () => {
+  const start=html.indexOf("function renderSupplierBillList(");
+  const end=html.indexOf("async function loadSupplierBills(",start);
+  assert.notEqual(start,-1,"Supplier bill list renderer must exist");
+  assert.notEqual(end,-1,"Supplier bill list renderer must have a stable end marker");
+  const source=html.slice(start,end);
+  const elements={supplierBillList:{innerHTML:""}};
+  const bills=[
+    {id:"bill-1",bill_no:"BILL-001",supplier_id:"supplier-1",purchase_id:"purchase-1",bill_date:"2026-12-01",due_date:null,total_amount:"100.00",paid_amount:"0.00",outstanding_amount:"100.00",currency_code:"TWD",status:"OPEN"},
+    {id:"bill-2",bill_no:"BILL-002",supplier_id:"supplier-1",purchase_id:"purchase-1",bill_date:"2026-12-02",due_date:null,total_amount:"150.00",paid_amount:"50.00",outstanding_amount:"100.00",currency_code:"TWD",status:"PARTIALLY_PAID"},
+    {id:"bill-void",bill_no:"BILL-VOID",supplier_id:"supplier-1",purchase_id:"purchase-1",bill_date:"2026-12-03",due_date:null,total_amount:"900.00",paid_amount:"0.00",outstanding_amount:"900.00",currency_code:"TWD",status:"VOID"},
+  ];
+  const context={
+    $:id=>elements[id],
+    companyId:"company-1",
+    selectedSiteId:"site-1",
+    suppliersById:new Map([["supplier-1",{name:"測試供應商"}]]),
+    purchasesById:new Map([["purchase-1",{purchase_no:"PO-001",status:"RECEIVED"}]]),
+    purchaseStatusLabels:{RECEIVED:"已收貨"},
+    statusDisplayLabel:(value,labels)=>labels?.[value]||value,
+    escapeHtml:value=>String(value??""),
+    readPendingSupplierPayment:()=>null,
+  };
+  vm.createContext(context);
+  vm.runInContext(source,context);
+  context.renderSupplierBillList(bills,bills,true);
+  assert.match(elements.supplierBillList.innerHTML,/關聯採購單：<strong>PO-001/);
+  assert.match(elements.supplierBillList.innerHTML,/同採購單另有 1 張有效帳單/);
+  assert.match(elements.supplierBillList.innerHTML,/有效帳單累計 250\.00 TWD/);
+  assert.match(elements.supplierBillList.innerHTML,/BILL-002/);
+  assert.doesNotMatch(elements.supplierBillList.innerHTML,/BILL-VOID（900\.00）/);
+});
+
+test("supplier bill list does not claim no duplicates when linked-bill history lookup failed", () => {
+  const start=html.indexOf("function renderSupplierBillList(");
+  const end=html.indexOf("async function loadSupplierBills(",start);
+  const source=html.slice(start,end);
+  const elements={supplierBillList:{innerHTML:""}};
+  const row={id:"bill-1",bill_no:"BILL-001",supplier_id:"supplier-1",purchase_id:"purchase-1",bill_date:"2026-12-01",due_date:null,total_amount:"100.00",paid_amount:"0.00",outstanding_amount:"100.00",currency_code:"TWD",status:"OPEN"};
+  const context={
+    $:id=>elements[id],companyId:"company-1",selectedSiteId:"site-1",
+    suppliersById:new Map([["supplier-1",{name:"測試供應商"}]]),
+    purchasesById:new Map([["purchase-1",{purchase_no:"PO-001",status:"ORDERED"}]]),
+    purchaseStatusLabels:{ORDERED:"已下單"},statusDisplayLabel:(value,labels)=>labels?.[value]||value,
+    escapeHtml:value=>String(value??""),readPendingSupplierPayment:()=>null,
+  };
+  vm.createContext(context);
+  vm.runInContext(source,context);
+  context.renderSupplierBillList([row],[row],false);
+  assert.match(elements.supplierBillList.innerHTML,/關聯採購單：<strong>PO-001/);
+  assert.doesNotMatch(elements.supplierBillList.innerHTML,/目前未發現同採購單的其他有效帳單/);
+});
+
+test("supplier bill list performs a separate purchase-history lookup without reusing the status filter", () => {
+  assert.match(html,/purchaseIds\.forEach\(id=>relatedParams\.append\("purchase_ids",id\)\)/);
+  assert.match(html,/relatedParams\.set\("limit","500"\)/);
+  assert.match(router,/purchase_ids: list\[UUID\] \| None = Query\(default=None\)/);
+  assert.match(router,/statement = statement\.where\(SupplierBill\.purchase_id\.in_\(purchase_ids\)\)/);
+});
