@@ -57,6 +57,15 @@ def test_report_summarizes_statuses_amounts_adjustments_and_snapshot():
     assert result["statement_line_count"]==2
     assert result["status_counts"]["MATCHED"]==2
     assert result["statement_net_amount"]==Decimal("-15.00")
+    assert result["ledger_in_amount"]==Decimal("5.00")
+    assert result["ledger_out_amount"]==Decimal("20.00")
+    assert result["ledger_net_amount"]==Decimal("-15.00")
+    assert result["ledger_opening_balance"]==Decimal("1000.00")
+    assert result["ledger_closing_balance"]==Decimal("985.00")
+    assert result["matched_ledger_count"]==2
+    assert result["unmatched_ledger_count"]==0
+    assert result["net_difference"]==Decimal("0.00")
+    assert result["ledger_balance_available"] is True
     assert result["adjustments"][0]["out_amount"]==Decimal("20.00")
     assert result["adjustments"][1]["in_amount"]==Decimal("5.00")
     assert result["latest_snapshot"]["status"]=="RECONCILED"
@@ -67,4 +76,40 @@ def test_report_rejects_invalid_period_and_unknown_account():
     with pytest.raises(ValueError,match="結束日"):
         build_bank_reconciliation_report(db,company_id=company.id,bank_account_id=account.id,
             period_start=date(2026,11,20),period_end=date(2026,11,19))
+    engine.dispose()
+
+
+def test_report_flags_unmatched_ledger_and_exposes_live_net_difference():
+    engine,db,company,account=setup_report_db()
+    extra=BankTransaction(company_id=company.id,bank_account_id=account.id,
+        transaction_type="CASH_DEPOSIT",direction="IN",amount=Decimal("100.00"),
+        currency_code="TWD",description="尚未對帳的存款",
+        created_by_name="測試",occurred_at=datetime(2026,11,20,3,tzinfo=timezone.utc))
+    db.add(extra)
+    db.commit()
+
+    result=build_bank_reconciliation_report(db,company_id=company.id,bank_account_id=account.id,
+        period_start=date(2026,11,19),period_end=date(2026,11,30))
+
+    assert result["ledger_transaction_count"]==3
+    assert result["matched_ledger_count"]==2
+    assert result["unmatched_ledger_count"]==1
+    assert result["ledger_net_amount"]==Decimal("85.00")
+    assert result["statement_net_amount"]==Decimal("-15.00")
+    assert result["net_difference"]==Decimal("-100.00")
+    engine.dispose()
+
+
+def test_report_marks_book_balances_unavailable_before_account_opening_date():
+    engine,db,company,account=setup_report_db()
+    account.opening_balance_at=datetime(2026,11,20,tzinfo=timezone.utc)
+    db.commit()
+
+    result=build_bank_reconciliation_report(db,company_id=company.id,bank_account_id=account.id,
+        period_start=date(2026,11,19),period_end=date(2026,11,19))
+
+    assert result["ledger_balance_available"] is False
+    assert result["ledger_opening_balance"] is None
+    assert result["ledger_closing_balance"] is None
+    assert "晚於對帳期間開始日" in result["ledger_balance_unavailable_reason"]
     engine.dispose()
