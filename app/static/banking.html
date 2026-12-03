@@ -79,6 +79,21 @@ main{width:100%}
  .mobile-bank-details .panel{padding:13px}
 }
 
+.reconciliation-tools{grid-template-columns:1fr}
+.recon-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:10px 0}
+.recon-summary .item{margin-top:0;padding:12px}
+.recon-summary .item strong{font-size:18px;line-height:1.35;overflow-wrap:anywhere}
+.recon-details{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.recon-detail{border:1px solid #e7eae6;border-radius:11px;padding:11px;min-width:0}
+.recon-detail strong{display:block;font-size:16px;margin-top:4px;overflow-wrap:anywhere}
+.recon-section-title{font-size:13px;font-weight:750;color:#405347;margin:14px 0 4px}
+.recon-metrics{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.recon-metrics .pill{padding:5px 9px}
+@media(max-width:700px){
+ .recon-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .recon-details{grid-template-columns:1fr}
+ .recon-summary .item strong{font-size:17px}
+}
 </style>
 <link rel="stylesheet" href="/theme.css?v=botanical-jewelry-bunny-global-20261127e">
 </head>
@@ -214,7 +229,7 @@ main{width:100%}
  <div id="lineActionStatus" class="status" role="status"></div>
 </section>
 
-<section class="two">
+<section class="two reconciliation-tools">
  <div class="panel">
   <h2>建立對帳快照</h2>
   <p class="sub">快照會保存指定匯入批次的對帳結果，不會自動改寫銀行流水。被標記為忽略的明細仍會計入銀行對帳單淨額，但只要有忽略明細，快照就會標示「需檢查」；請優先配對或建立調整。</p>
@@ -232,18 +247,17 @@ main{width:100%}
   <div id="snapshotStatus" class="status" role="status"></div>
   <div id="snapshotList"></div>
  </div>
- <div class="panel">
-  <h2>對帳報表</h2>
-  <p class="sub">依期間彙整銀行對帳單、配對狀態與最新快照。</p>
+ <div class="panel" id="reconciliationReportPanel">
+  <div class="item-head"><div><h2>銀行月結對帳總覽</h2><p class="sub">先預覽本期帳單與帳面流水，確認差異及未配對資料；查詢只讀，不會建立快照或修改任何帳務。</p></div><span class="pill">唯讀預覽</span></div>
   <form id="reportForm">
    <div class="grid">
-    <div class="field"><label for="reportStart">開始日</label><input id="reportStart" type="date" required></div>
-    <div class="field"><label for="reportEnd">結束日</label><input id="reportEnd" type="date" required></div>
+    <div class="field"><label for="reportStart">對帳開始日</label><input id="reportStart" type="date" required></div>
+    <div class="field"><label for="reportEnd">對帳結束日</label><input id="reportEnd" type="date" required></div>
    </div>
-   <div class="actions"><button type="submit">查詢報表</button></div>
+   <div class="actions"><button type="submit">產生月結預覽</button></div>
   </form>
   <div id="reportStatus" class="status" role="status"></div>
-  <div id="reportResult"></div>
+  <div id="reportResult"><div class="empty">選擇銀行帳戶後，按「產生月結預覽」查看本期差異。</div></div>
  </div>
 </section>
 </main>
@@ -622,17 +636,62 @@ $("snapshotForm").addEventListener("submit",async e=>{
   status("snapshotStatus","快照已建立："+(row.status==="RECONCILED"?"已對平":"需檢查")+"；淨額差異 NT$ "+fmtMoney(row.net_difference)+"，期初差異 NT$ "+fmtMoney(row.opening_balance_difference)+"，期末差異 NT$ "+fmtMoney(row.closing_balance_difference),row.status==="RECONCILED"?"success":"error");
  }catch(err){status("snapshotStatus",err.message,"error");}finally{button.disabled=false;}
 });
+function bankMoney(value){
+ return value===null||value===undefined?"尚未提供":"NT$ "+fmtMoney(value);
+}
+function renderBankMonthEndOverview(row,start,end,base,q){
+ const snap=row.latest_snapshot;
+ const counts=row.status_counts||{};
+ const snapshotLabel=snap?(snap.status==="RECONCILED"?"快照當時已對平":"快照當時需檢查"):"尚未建立月結快照";
+ const metrics=[
+  ["對帳單淨變動",bankMoney(row.statement_net_amount)],
+  ["帳面流水淨變動",bankMoney(row.ledger_net_amount)],
+  ["對帳單－帳面差異",bankMoney(row.net_difference)],
+  ["未配對筆數",(counts.UNMATCHED||0)+" 筆帳單／"+(row.unmatched_ledger_count||0)+" 筆流水"]
+ ];
+ const cards=metrics.map(([label,value])=>'<article class="item"><span class="muted">'+esc(label)+'</span><strong>'+esc(value)+'</strong></article>').join("");
+ const details=[
+  ["帳面期初餘額",row.ledger_balance_available?bankMoney(row.ledger_opening_balance):"無法還原"],
+  ["帳面期末餘額",row.ledger_balance_available?bankMoney(row.ledger_closing_balance):"無法還原"],
+  ["銀行對帳單期初餘額",snap?bankMoney(snap.statement_opening_balance):"建立快照時輸入"],
+  ["銀行對帳單期末餘額",snap?bankMoney(snap.statement_closing_balance):"建立快照時輸入"],
+  ["銀行帳面收入／支出","收入 "+bankMoney(row.ledger_in_amount)+" · 支出 "+bankMoney(row.ledger_out_amount)],
+  ["對帳單收入／支出","收入 "+bankMoney(row.statement_in_amount)+" · 支出 "+bankMoney(row.statement_out_amount)]
+ ];
+ const detailCards=details.map(([label,value])=>'<div class="recon-detail"><span class="muted">'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>').join("");
+ const countsMarkup=[
+  ["對帳單明細",row.statement_line_count||0],
+  ["已配對",counts.MATCHED||0],
+  ["未配對",counts.UNMATCHED||0],
+  ["重複",counts.DUPLICATE||0],
+  ["已忽略",counts.IGNORED||0],
+  ["未配對銀行流水",row.unmatched_ledger_count||0]
+ ].map(([label,value])=>'<span class="pill">'+esc(label)+' '+esc(value)+' 筆</span>').join("");
+ const balanceWarning=row.ledger_balance_available?"":'<div class="notice">'+esc(row.ledger_balance_unavailable_reason||"無法還原此期間帳面餘額。")+'</div>';
+ const snapshotText=snap
+  ?'<div class="notice">最新快照：'+esc(snapshotLabel)+' · 建立時間 '+esc(snap.created_at)+' · 對帳人 '+esc(snap.reconciled_by_name||"—")+'<br>快照淨額差異：NT$ '+fmtMoney(snap.net_difference)+' · 期初餘額差異：'+(snap.opening_balance_difference==null?"無法還原":"NT$ "+fmtMoney(snap.opening_balance_difference))+' · 期末餘額差異：'+(snap.closing_balance_difference==null?"無法還原":"NT$ "+fmtMoney(snap.closing_balance_difference))+'</div>'
+  :'<div class="notice">目前是即時唯讀預覽，尚未輸入銀行對帳單期初／期末餘額，也尚未建立不可變月結快照。需要正式留存月結結果時，請在上方「建立對帳快照」另外確認並提交。</div>';
+ $("reportResult").innerHTML=
+  '<article class="item"><div class="item-head"><strong>'+esc(row.bank_name)+' · '+esc(row.account_name)+'（末四碼 '+esc(row.account_last4)+'）</strong><span class="pill">唯讀預覽</span></div><div class="muted">對帳期間：'+esc(start)+' ～ '+esc(end)+' · 最新快照：'+esc(snapshotLabel)+'</div></article>'+
+  '<div class="grid recon-summary">'+cards+'</div>'+
+  '<div class="recon-section-title">期間餘額與收支</div><div class="grid recon-details">'+detailCards+'</div>'+
+  '<div class="recon-section-title">配對狀態</div><div class="recon-metrics">'+countsMarkup+'</div>'+
+  balanceWarning+snapshotText+
+  '<div class="muted">淨額差異定義：對帳單收入－支出，再減去帳面流水收入－支出。重複明細不計入淨額；已忽略明細仍計入淨額，並會保留在狀態統計中供檢查。</div>'+
+  '<div class="actions"><a href="'+esc(base+"/export.csv"+q)+'">下載完整 CSV 對帳報表</a></div>';
+}
 $("reportForm").addEventListener("submit",async e=>{
- e.preventDefault();const button=e.submitter;button.disabled=true;status("reportStatus","正在查詢報表…");$("reportResult").innerHTML="";
+ e.preventDefault();const button=e.submitter;button.disabled=true;status("reportStatus","正在計算本期帳單、銀行流水及餘額…");$("reportResult").innerHTML="";
  try{
   if(!state.companyId||!state.accountId)throw new Error("請先選擇公司及銀行帳戶。");
   const start=$("reportStart").value,end=$("reportEnd").value;
+  if(!start||!end)throw new Error("請完整選擇對帳期間。");
+  if(start>end)throw new Error("對帳結束日不可早於開始日。");
   const q="?period_start="+encodeURIComponent(start)+"&period_end="+encodeURIComponent(end);
   const base="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/reconciliation-report";
   const row=await api(base+q);
-  const snap=row.latest_snapshot;
-  $("reportResult").innerHTML='<article class="item"><strong>'+esc(row.bank_name)+' · '+esc(row.account_name)+'（末四碼 '+esc(row.account_last4)+'）</strong><div class="muted">期間：'+esc(start)+' ～ '+esc(end)+'</div><div class="muted">明細 '+row.statement_line_count+' 筆 · 已配對 '+row.status_counts.MATCHED+' · 未配對 '+row.status_counts.UNMATCHED+' · 重複 '+row.status_counts.DUPLICATE+' · 忽略 '+row.status_counts.IGNORED+'</div><div class="muted">收入 NT$ '+fmtMoney(row.statement_in_amount)+' · 支出 NT$ '+fmtMoney(row.statement_out_amount)+' · 淨變動 NT$ '+fmtMoney(row.statement_net_amount)+'</div><div class="muted">最新快照：'+(snap?esc(snap.status)+" · 淨額差異 NT$ "+fmtMoney(snap.net_difference)+(snap.ledger_opening_balance==null?" · 帳面期初：無法還原":" · 帳面期初差異 NT$ "+fmtMoney(snap.opening_balance_difference))+(snap.ledger_closing_balance==null?" · 帳面期末：無法還原":" · 帳面期末差異 NT$ "+fmtMoney(snap.closing_balance_difference)):"尚無快照")+'</div><div class="actions"><a href="'+esc(base+"/export.csv"+q)+'">下載 CSV 報表</a></div></article>';
-  status("reportStatus","報表已載入。","success");
+  renderBankMonthEndOverview(row,start,end,base,q);
+  status("reportStatus","月結預覽已更新；本次查詢沒有寫入任何帳務資料。","success");
  }catch(err){status("reportStatus",err.message,"error");}finally{button.disabled=false;}
 });
 $("openingAt").value=dateLocalNow();
