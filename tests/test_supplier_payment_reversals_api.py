@@ -248,6 +248,8 @@ def test_cash_supplier_payment_refund_by_bank_transfer_is_linked_and_kept_out_of
         assert payment_history.status_code == 200, payment_history.text
         payment_row = next(row for row in payment_history.json() if row["id"] == payment["id"])
         assert payment_row["reversals"][0]["payment_method"] == "TRANSFER"
+        assert payment_row["reversals"][0]["allocations"][0]["payment_allocation_id"] == payment["allocations"][0]["id"]
+        assert payment_row["reversals"][0]["allocations"][0]["amount"] == "1000.00"
         reversal_history = client.get(f"{base}/payments/{payment['id']}/reversals")
         assert reversal_history.status_code == 200, reversal_history.text
         assert reversal_history.json()[0]["payment_method"] == "TRANSFER"
