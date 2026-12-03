@@ -45,6 +45,7 @@ class ProductCreate(BaseModel):
     net_weight: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=4)
     weight_unit_code: str = Field(default="QIAN", pattern="^(QIAN|GRAM|TAEL)$")
     labor_fee: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
+    reorder_point: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=3)
     chain_length: str | None = Field(default=None, max_length=40)
     style_code: str | None = Field(default=None, max_length=40)
     note: str | None = Field(default=None, max_length=500)
@@ -61,6 +62,7 @@ class ProductUpdate(BaseModel):
     net_weight: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
     weight_unit_code: str | None = Field(default=None, pattern="^(QIAN|GRAM|TAEL)$")
     labor_fee: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    reorder_point: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=3)
     chain_length: str | None = Field(default=None, max_length=40)
     style_code: str | None = Field(default=None, max_length=40)
     note: str | None = Field(default=None, max_length=500)
@@ -80,6 +82,7 @@ class ProductRead(BaseModel):
     net_weight: Decimal
     weight_unit_code: str
     labor_fee: Decimal
+    reorder_point: Decimal | None
     chain_length: str | None
     style_code: str | None
     note: str | None
