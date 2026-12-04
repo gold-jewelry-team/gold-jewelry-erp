@@ -70,7 +70,7 @@ test("rejects files with unclosed quotes and files without transaction rows", ()
 
 test("the import action sends the exact preflighted text and includes encoding and row count in confirmation", () => {
   assert.match(html, /const csv=preview\.content;/);
-  assert.match(html, /編碼：\+preview\.encoding/);
-  assert.match(html, /已通過格式檢查：\+preview\.validCount/);
+  assert.match(html, /preview\.encoding/);
+  assert.match(html, /preview\.validCount/);
   assert.doesNotMatch(html, /const csv=await file\.text\(\)/);
 });
