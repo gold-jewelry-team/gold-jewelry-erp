@@ -362,9 +362,9 @@ def test_import_rejects_duplicate_links_outside_company_or_account_scope(scope):
 def test_read_only_preview_counts_auto_match_and_repeated_rows_without_writing():
     engine, db, company, account, transaction = _setup()
     csv_content = (
-        "transaction_date,description,amount,direction,reference_no\\n"
-        "2026-11-19,活存利息,5.00,IN,INT-001\\n"
-        "2026-11-19,活存利息,5.00,IN,INT-001\\n"
+        "transaction_date,description,amount,direction,reference_no\n"
+        "2026-11-19,活存利息,5.00,IN,INT-001\n"
+        "2026-11-19,活存利息,5.00,IN,INT-001\n"
     )
 
     preview = preview_bank_statement_csv(
@@ -439,8 +439,8 @@ def test_read_only_preview_marks_multiple_matching_ledgers_for_manual_review():
         company_id=company.id,
         bank_account_id=account.id,
         csv_content=(
-            "transaction_date,description,amount,direction,reference_no\\n"
-            "2026-11-19,活存利息,5.00,IN,INT-001\\n"
+            "transaction_date,description,amount,direction,reference_no\n"
+            "2026-11-19,活存利息,5.00,IN,INT-001\n"
         ),
     )
 
