@@ -359,6 +359,8 @@ main{width:100%}
   <div class="field"><label for="lineStatusFilter">明細狀態</label><select id="lineStatusFilter"><option value="">全部狀態</option><option value="UNMATCHED">未配對</option><option value="MATCHED">已配對</option><option value="DUPLICATE">重複</option><option value="IGNORED">已忽略</option></select></div>
  </div>
  <div id="statementLines"><div class="empty">請選擇匯入批次</div></div>
+ <div class="actions"><button type="button" class="secondary" id="acknowledgeStatementReview">我已逐筆檢查這個批次</button></div>
+ <div class="muted" id="statementReviewAcknowledgementNote">此確認只更新本頁的操作指引，不會更改或儲存任何銀行交易資料。</div>
  <div class="grid" style="margin-top:12px">
   <div class="field"><label for="adjustmentType">未配對明細調整類型</label><select id="adjustmentType"><option value="BANK_FEE">銀行手續費</option><option value="INTEREST_IN">利息收入</option><option value="OTHER_ADJUSTMENT">其他調整</option></select></div>
   <div class="field"><label for="adjustmentActor">調整經手人</label><input id="adjustmentActor" maxlength="120"></div>
@@ -557,6 +559,8 @@ async function onCompanyChange(){
  renderPendingTransfers();
  await loadBankPortfolioOverview().catch(error=>status("bankPortfolioStatus",error.message,"error"));
  status("scopeStatus","公司資料已載入。","success");
+ state.guideLinesAcknowledgedForImport="";state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;
+ renderBankWorkflowGuide();
 }
 async function loadAccounts(){
  if(!state.companyId)return;
@@ -577,6 +581,7 @@ async function loadAccountDetails(){
  const currentImport=$("importSelect").value;
  if(currentImport&&state.imports.some(x=>x.id===currentImport))await loadLines(currentImport);
  else {$("statementLines").innerHTML='<div class="empty">請選擇匯入批次</div>';state.lines=[];}
+ renderBankWorkflowGuide();
 }
 async function loadLines(importId){
  if(!importId||!state.accountId)return;
@@ -584,6 +589,7 @@ async function loadLines(importId){
  const filter=$("lineStatusFilter").value;
  state.lines=await api(base+(filter?"?status="+encodeURIComponent(filter):""));
  renderLines();
+ renderBankWorkflowGuide();
 }
 async function refreshAll(){
  if(!state.companyId)return;
@@ -656,7 +662,12 @@ $("supplierReconRows").addEventListener("click",async e=>{
  }
 });
 $("siteSelect").addEventListener("change",()=>{state.siteId=$("siteSelect").value;});
-$("accountSelect").addEventListener("change",async()=>{state.accountId=$("accountSelect").value;renderPendingTransfers();await loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error"));});
+$("accountSelect").addEventListener("change",async()=>{
+ state.accountId=$("accountSelect").value;
+ state.guideLinesAcknowledgedForImport="";state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;
+ renderPendingTransfers();renderBankWorkflowGuide();
+ await loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error"));
+});
 $("refreshBankData").addEventListener("click",()=>refreshAll().catch(e=>status("cashBankStatus",e.message,"error")));
 $("refreshTransactions").addEventListener("click",()=>loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error")));
 $("refreshBankPortfolio").addEventListener("click",()=>loadBankPortfolioOverview().catch(e=>status("bankPortfolioStatus",e.message,"error")));
@@ -1276,13 +1287,15 @@ function renderBankWorkflowGuide(){
 $("bankGuideNext").addEventListener("click",()=>goToBankGuide(state.guideNextTarget));
 $("bankWorkflowGuide").addEventListener("click",event=>{
  const step=event.target.closest("[data-bank-guide-target]");
- if(step){
-  if(step.dataset.bankGuideTarget==="statementLines"&&$("importSelect").value){
-   state.guideLinesAcknowledgedForImport=$("importSelect").value;
-   renderBankWorkflowGuide();
-  }
-  goToBankGuide(step.dataset.bankGuideTarget);
- }
+ if(step)goToBankGuide(step.dataset.bankGuideTarget);
+});
+$("acknowledgeStatementReview").addEventListener("click",()=>{
+ const importId=$("importSelect").value;
+ if(!importId){status("lineActionStatus","請先選擇對帳單匯入批次。","error");return;}
+ state.guideLinesAcknowledgedForImport=importId;
+ $("statementReviewAcknowledgementNote").textContent="已記錄你已檢查此批次（僅本次頁面有效，沒有更改帳務資料）。";
+ status("lineActionStatus","已更新本頁作業指引；請確認所有差異均已依實際情況處理。","success");
+ renderBankWorkflowGuide();
 });
 $("importSelect").addEventListener("change",()=>{
  state.guideLinesAcknowledgedForImport="";
