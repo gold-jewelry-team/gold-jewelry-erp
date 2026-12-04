@@ -743,6 +743,10 @@ $("accountList").addEventListener("click",async e=>{
  try{
   state.accountId=accountId;
   $("accountSelect").value=accountId;
+  state.guideLinesAcknowledgedForImport="";
+  state.guideReportPreviewDone=false;
+  state.guideSnapshotCreated=false;
+  renderPendingTransfers();
   await loadAccountDetails();
   renderAccounts();
   const dailyGroup=$("bankDailyOperations");
