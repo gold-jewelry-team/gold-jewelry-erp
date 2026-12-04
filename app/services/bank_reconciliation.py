@@ -68,7 +68,7 @@ def preview_bank_statement_csv(
     if len(csv_content.encode("utf-8")) > 2_000_000:
         raise ValueError("CSV 檔案不可超過 2 MB。")
     try:
-        reader = csv.DictReader(io.StringIO(csv_content.lstrip("\\ufeff")))
+        reader = csv.DictReader(io.StringIO(csv_content.lstrip("\ufeff")))
         headers = {header.strip() for header in (reader.fieldnames or [])}
         if not REQUIRED_HEADERS.issubset(headers):
             raise ValueError("CSV 必須包含 transaction_date、description、amount、direction 欄位。")
