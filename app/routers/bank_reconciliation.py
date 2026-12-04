@@ -24,6 +24,9 @@ class StatementImportCreate(BaseModel):
     source_file_name:str=Field(default="statement.csv",max_length=200)
     imported_by_name:str=Field(min_length=1,max_length=120)
 
+class StatementImportPreviewCreate(BaseModel):
+    csv_content: str = Field(min_length=1)
+
 class StatementImportPreviewSample(BaseModel):
     row_number: int
     status: str
