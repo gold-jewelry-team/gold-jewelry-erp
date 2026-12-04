@@ -105,6 +105,21 @@ main{width:100%}
  .recon-details{grid-template-columns:1fr}
  .recon-summary .item strong{font-size:17px}
 }
+
+.portfolio-review-workspace{margin:14px 0;padding:14px;border:1px solid #e3e8e1;border-radius:14px;background:#fbfcfa}
+.portfolio-review-workspace h3{margin:0 0 4px;font-size:16px}
+.review-summary{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.review-state{display:inline-flex;align-items:center;padding:4px 8px;border-radius:20px;background:#f0f2ef;color:#45564a;font-size:12px;font-weight:700}
+.review-state.in-progress{background:#fff4e2;color:#805715}
+.review-state.resolved{background:#eaf3eb;color:#2e6441}
+.review-state.not-an-issue{background:#eff0f2;color:#555d66}
+.review-editor{margin-top:12px;padding:14px;border:1px solid #d8dfd7;border-radius:12px;background:#fff}
+.review-editor h4{margin:0 0 10px}
+.review-history{display:grid;gap:8px;margin-top:12px}
+.review-history article{padding:9px 11px;border:1px solid #e8ece7;border-radius:9px;background:#fbfcfa}
+.review-history article p{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.review-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+@media(max-width:700px){.portfolio-review-workspace{padding:10px}.review-editor{padding:10px}.review-actions button{flex:1}}
 </style>
 <link rel="stylesheet" href="/theme.css?v=botanical-jewelry-bunny-global-20261127e">
 </head>
@@ -165,6 +180,32 @@ main{width:100%}
  <div id="bankPortfolioDrilldown" class="portfolio-drilldown hidden">
   <div class="item-head"><div><h3 id="bankPortfolioDrilldownTitle">月結異常追蹤</h3><p class="sub">跨所有匯入批次查詢此帳戶在本期的對帳明細；下方報表及清單均為唯讀。</p></div><button type="button" class="secondary" id="closeBankPortfolioDrilldown">收合</button></div>
   <div id="bankPortfolioDrilldownReport"></div>
+  <section class="portfolio-review-workspace" aria-label="逐筆差異人工覆核">
+   <div class="item-head">
+    <div><h3>逐筆差異人工覆核</h3><p class="sub">可指派負責人、記錄處理進度與結論；每次儲存都會保留歷程，不會修改銀行流水或自動配對。</p></div>
+    <div class="actions"><button type="button" class="secondary" id="refreshBankReviewQueue">更新覆核清單</button><button type="button" class="secondary" id="exportBankReviewQueue">匯出覆核 CSV</button></div>
+   </div>
+   <div class="grid">
+    <div class="field"><label for="bankReviewStatusFilter">覆核進度</label><select id="bankReviewStatusFilter"><option value="OPEN">待處理</option><option value="IN_PROGRESS">處理中</option><option value="RESOLVED">已解決</option><option value="NOT_AN_ISSUE">確認非問題</option><option value="">全部</option></select></div>
+    <div class="field"><label for="bankReviewSourceFilter">差異來源</label><select id="bankReviewSourceFilter"><option value="">全部來源</option><option value="STATEMENT_LINE">銀行對帳單明細</option><option value="BANK_TRANSACTION">帳面銀行流水</option></select></div>
+   </div>
+   <div id="bankReviewSummary" class="review-summary"></div>
+   <div id="bankReviewStatus" class="status" role="status"></div>
+   <div id="bankReviewItems"><div class="empty">選擇銀行帳戶後，載入逐筆覆核清單。</div></div>
+   <div id="bankReviewEditor" class="review-editor hidden">
+    <div class="item-head"><div><h4 id="bankReviewEditorTitle">覆核資料</h4><p class="sub" id="bankReviewEditorSubtitle"></p></div><button type="button" class="secondary" id="closeBankReviewEditor">收合</button></div>
+    <div class="grid">
+     <div class="field"><label for="bankReviewStatusValue">覆核進度</label><select id="bankReviewStatusValue"><option value="OPEN">待處理</option><option value="IN_PROGRESS">處理中</option><option value="RESOLVED">已解決</option><option value="NOT_AN_ISSUE">確認非問題</option></select></div>
+     <div class="field"><label for="bankReviewResolution">處理結論</label><select id="bankReviewResolution"><option value="">尚未判定</option><option value="LEDGER_ALREADY_RECORDED">帳面已有其他流水</option><option value="STATEMENT_IMPORT_MISSING">銀行對帳單漏匯入</option><option value="DATE_MISMATCH">日期需核對</option><option value="AMOUNT_MISMATCH">金額不符</option><option value="DUPLICATE_CONFIRMED">確認為重複明細</option><option value="IGNORE_CONFIRMED">確認可忽略</option><option value="BANK_CONFIRMATION_REQUIRED">需向銀行確認</option><option value="OTHER">其他原因</option></select></div>
+     <div class="field"><label for="bankReviewAssignee">負責人</label><input id="bankReviewAssignee" maxlength="120" placeholder="指派負責人（可留白）"></div>
+     <div class="field"><label for="bankReviewActor">本次覆核人</label><input id="bankReviewActor" maxlength="120" placeholder="輸入覆核人" required></div>
+     <div class="field wide"><label for="bankReviewNote">處理備註</label><textarea id="bankReviewNote" rows="3" maxlength="500" placeholder="記錄查核結果、後續動作或尚待確認事項"></textarea></div>
+    </div>
+    <div class="review-actions"><button type="button" id="saveBankReview">新增覆核紀錄</button><button type="button" class="secondary" id="cancelBankReview">取消</button></div>
+    <div id="bankReviewHistory" class="review-history"></div>
+   </div>
+  </section>
+
   <div class="grid">
    <div class="field"><label for="portfolioLineStatus">明細狀態</label><select id="portfolioLineStatus"><option value="UNMATCHED">未配對</option><option value="DUPLICATE">重複</option><option value="IGNORED">已忽略</option><option value="">全部明細</option><option value="MATCHED">已配對</option></select></div>
   </div>
@@ -299,7 +340,7 @@ main{width:100%}
 "use strict";
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-const state={companyId:"",siteId:"",accountId:"",accounts:[],sites:[],imports:[],lines:[],transactions:[],snapshots:[],pendingTransfers:[],supplierReconciliation:null,bankPortfolioOverview:null};
+const state={companyId:"",siteId:"",accountId:"",accounts:[],sites:[],imports:[],lines:[],transactions:[],snapshots:[],pendingTransfers:[],supplierReconciliation:null,bankPortfolioOverview:null,bankPortfolioReviewQueue:null,activeBankReviewItem:null};
 const api=async(path,options={})=>{
  const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
  const data=await response.json().catch(()=>({detail:"伺服器回應格式錯誤"}));
@@ -587,6 +628,25 @@ $("bankPortfolioDrilldownLines").addEventListener("click",async e=>{
  finally{button.disabled=false;}
 });
 
+
+$("bankReviewItems").addEventListener("click",e=>{
+ const button=e.target.closest("[data-open-bank-review]");
+ if(!button)return;
+ const item=(state.bankPortfolioReviewQueue?.items||[]).find(row=>row.source_type===button.dataset.sourceType&&String(row.source_id)===button.dataset.sourceId);
+ if(item)renderBankReviewEditor(item);
+});
+$("refreshBankReviewQueue").addEventListener("click",async e=>{
+ const button=e.currentTarget;button.disabled=true;
+ try{await loadBankPortfolioReviewQueue();}catch(error){status("bankReviewStatus",error.message,"error");}
+ finally{button.disabled=false;}
+});
+$("bankReviewStatusFilter").addEventListener("change",()=>loadBankPortfolioReviewQueue().catch(error=>status("bankReviewStatus",error.message,"error")));
+$("bankReviewSourceFilter").addEventListener("change",()=>loadBankPortfolioReviewQueue().catch(error=>status("bankReviewStatus",error.message,"error")));
+$("saveBankReview").addEventListener("click",()=>saveBankReviewEvent().catch(error=>status("bankReviewStatus",error.message,"error")));
+$("closeBankReviewEditor").addEventListener("click",closeBankReviewEditor);
+$("cancelBankReview").addEventListener("click",closeBankReviewEditor);
+$("exportBankReviewQueue").addEventListener("click",()=>{try{exportBankReviewQueueCsv();}catch(error){status("bankReviewStatus",error.message,"error");}});
+
 $("accountList").addEventListener("click",async e=>{const b=e.target.closest("[data-use-account]");if(!b)return;state.accountId=b.dataset.useAccount;$("accountSelect").value=state.accountId;await loadAccountDetails().catch(err=>status("scopeStatus",err.message,"error"));});
 $("accountForm").addEventListener("submit",async e=>{
  e.preventDefault();const button=e.submitter;button.disabled=true;status("accountStatus","正在建立帳戶…");
@@ -777,6 +837,142 @@ async function loadBankPortfolioOverview(){
  renderBankPortfolioOverview(data);
  status("bankPortfolioStatus","總覽已更新；查詢為唯讀，沒有建立快照或修改帳務。","success");
 }
+
+const bankReviewStatusLabels={OPEN:"待處理",IN_PROGRESS:"處理中",RESOLVED:"已解決",NOT_AN_ISSUE:"確認非問題"};
+const bankReviewResolutionLabels={
+ LEDGER_ALREADY_RECORDED:"帳面已有其他流水",STATEMENT_IMPORT_MISSING:"銀行對帳單漏匯入",
+ DATE_MISMATCH:"日期需核對",AMOUNT_MISMATCH:"金額不符",DUPLICATE_CONFIRMED:"確認為重複明細",
+ IGNORE_CONFIRMED:"確認可忽略",BANK_CONFIRMATION_REQUIRED:"需向銀行確認",OTHER:"其他原因"
+};
+function bankReviewStateClass(value){return value==="IN_PROGRESS"?"in-progress":value==="RESOLVED"?"resolved":value==="NOT_AN_ISSUE"?"not-an-issue":"";}
+function renderBankReviewQueue(data){
+ state.bankPortfolioReviewQueue=data;
+ const counts=data?.counts||{};
+ $("bankReviewSummary").innerHTML=Object.keys(bankReviewStatusLabels).map(key=>
+  '<span class="pill">'+esc(bankReviewStatusLabels[key])+' '+esc(counts[key]||0)+' 筆</span>'
+ ).join("");
+ const items=data?.items||[];
+ if(!items.length){
+  $("bankReviewItems").innerHTML='<div class="empty">目前篩選條件沒有待覆核資料。可切換「全部」查看已完成的覆核項目。</div>';
+  $("bankReviewEditor").classList.add("hidden");
+  state.activeBankReviewItem=null;
+  return;
+ }
+ const rows=items.map(item=>{
+  const sourceLabel=item.source_type==="STATEMENT_LINE"?"銀行對帳單":"帳面銀行流水";
+  const originalStatus=item.source_type==="STATEMENT_LINE"?statusName(item.record_status):"未配對流水";
+  const detail=item.source_type==="STATEMENT_LINE"?(item.source_file_name||"對帳單明細"):(item.transaction_type||"銀行流水");
+  const direction=item.direction==="IN"?"收入":"支出";
+  return '<tr><td>'+esc(item.transaction_date)+'</td>'+
+   '<td><strong>'+esc(sourceLabel)+'</strong><div>'+esc(item.description)+'</div><span class="muted">'+esc(detail)+'</span></td>'+
+   '<td>'+esc(direction)+'<br>NT$ '+fmtMoney(item.amount)+'</td>'+
+   '<td>'+esc(originalStatus)+'</td>'+
+   '<td><span class="review-state '+bankReviewStateClass(item.review_status)+'">'+esc(bankReviewStatusLabels[item.review_status]||item.review_status)+'</span></td>'+
+   '<td>'+esc(item.assigned_to_name||"未指派")+'</td>'+
+   '<td><button type="button" class="secondary" data-open-bank-review data-source-type="'+esc(item.source_type)+'" data-source-id="'+esc(item.source_id)+'">覆核／更新</button></td></tr>';
+ }).join("");
+ $("bankReviewItems").innerHTML='<div class="muted">目前顯示 '+esc(items.length)+' 筆；待處理項目會保留在清單中，已完成項目可透過篩選查看。'+(data.truncated?'清單超過顯示上限，請縮小日期範圍。':'')+'</div>'+
+  '<div class="table-wrap"><table><thead><tr><th>日期</th><th>差異來源／摘要</th><th>方向／金額</th><th>原始狀態</th><th>覆核進度</th><th>負責人</th><th>操作</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+ if(state.activeBankReviewItem){
+  const key=state.activeBankReviewItem.source_type+":"+state.activeBankReviewItem.source_id;
+  const latest=items.find(item=>item.source_type+":"+item.source_id===key);
+  if(latest)renderBankReviewEditor(latest);else{$("bankReviewEditor").classList.add("hidden");state.activeBankReviewItem=null;}
+ }
+}
+async function loadBankPortfolioReviewQueue(){
+ if(!state.companyId||!state.accountId)return;
+ const start=$("portfolioStart").value,end=$("portfolioEnd").value;
+ if(!start||!end||start>end)throw new Error("請先確認月結總覽的對帳日期。");
+ const params=new URLSearchParams({period_start:start,period_end:end,limit:"1000"});
+ const selectedStatus=$("bankReviewStatusFilter").value;
+ const selectedSource=$("bankReviewSourceFilter").value;
+ if(selectedStatus)params.set("status",selectedStatus);
+ if(selectedSource)params.set("source_type",selectedSource);
+ status("bankReviewStatus","正在載入逐筆人工覆核清單…");
+ const url="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/reconciliation-report/reviews?"+params.toString();
+ const data=await api(url);
+ renderBankReviewQueue(data);
+ status("bankReviewStatus","覆核清單已更新；這裡只保存覆核歷程，不會修改原始帳務。","success");
+}
+function renderBankReviewEditor(item){
+ state.activeBankReviewItem=item;
+ const latest=item.latest_review||{};
+ $("bankReviewEditorTitle").textContent=(item.source_type==="STATEMENT_LINE"?"銀行對帳單明細":"帳面銀行流水")+"｜"+item.transaction_date;
+ $("bankReviewEditorSubtitle").textContent=item.description+" · "+(item.direction==="IN"?"收入":"支出")+" NT$ "+fmtMoney(item.amount)+" · 原始狀態："+(item.source_type==="STATEMENT_LINE"?statusName(item.record_status):"未配對流水");
+ $("bankReviewStatusValue").value=latest.status||"OPEN";
+ $("bankReviewResolution").value=latest.resolution_code||"";
+ $("bankReviewAssignee").value=latest.assigned_to_name||"";
+ $("bankReviewActor").value=$("bankReviewActor").value||latest.reviewer_name||"";
+ $("bankReviewNote").value=latest.note||"";
+ const history=(item.review_history||[]).slice().reverse();
+ $("bankReviewHistory").innerHTML=history.length
+  ?'<div class="recon-section-title">歷次覆核紀錄（最新在前）</div>'+history.map(event=>
+   '<article><div class="item-head"><strong>'+esc(bankReviewStatusLabels[event.status]||event.status)+'</strong><span class="muted">'+esc(fmtDate(event.created_at))+'</span></div>'+
+   '<div class="muted">覆核人：'+esc(event.reviewer_name||"—")+' · 負責人：'+esc(event.assigned_to_name||"未指派")+' · 結論：'+esc(bankReviewResolutionLabels[event.resolution_code]||"尚未判定")+'</div>'+
+   (event.note?'<p>'+esc(event.note)+'</p>':"")+'</article>'
+  ).join("")
+  :'<div class="empty">尚無覆核紀錄。儲存後會從第一筆開始保留歷程。</div>';
+ $("bankReviewEditor").classList.remove("hidden");
+ $("bankReviewEditor").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function closeBankReviewEditor(){
+ state.activeBankReviewItem=null;
+ $("bankReviewEditor").classList.add("hidden");
+}
+async function saveBankReviewEvent(){
+ const item=state.activeBankReviewItem;
+ if(!item)throw new Error("請先選擇一筆差異資料。");
+ const reviewer=$("bankReviewActor").value.trim();
+ const selectedStatus=$("bankReviewStatusValue").value;
+ const resolution=$("bankReviewResolution").value||null;
+ const note=$("bankReviewNote").value.trim()||null;
+ if(!reviewer)throw new Error("請輸入本次覆核人。");
+ if(["RESOLVED","NOT_AN_ISSUE"].includes(selectedStatus)&&!resolution)throw new Error("結案或確認非問題時，必須選擇處理結論。");
+ if(resolution==="OTHER"&&!note)throw new Error("選擇其他原因時，請填寫處理備註。");
+ const button=$("saveBankReview");button.disabled=true;
+ status("bankReviewStatus","正在新增覆核歷程…");
+ try{
+  const body={
+   source_type:item.source_type,source_id:item.source_id,status:selectedStatus,
+   resolution_code:resolution,assigned_to_name:$("bankReviewAssignee").value.trim()||null,
+   reviewer_name:reviewer,note
+  };
+  const url="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/reconciliation-report/reviews";
+  await api(url,{method:"POST",body:JSON.stringify(body)});
+  const key=item.source_type+":"+item.source_id;
+  await loadBankPortfolioReviewQueue();
+  const updated=(state.bankPortfolioReviewQueue?.items||[]).find(row=>row.source_type+":"+row.source_id===key);
+  if(updated)renderBankReviewEditor(updated);
+  status("bankReviewStatus","覆核紀錄已新增；先前歷程保留，沒有變更銀行流水或配對狀態。","success");
+ }finally{button.disabled=false;}
+}
+function exportBankReviewQueueCsv(){
+ const items=state.bankPortfolioReviewQueue?.items||[];
+ if(!items.length)throw new Error("目前清單沒有可匯出的覆核資料。");
+ const cell=value=>{
+  let textValue=String(value??"");
+  if(/^[\\s]*[=+\\-@]/.test(textValue))textValue="'"+textValue;
+  return '"'+textValue.replace(/"/g,'""')+'"';
+ };
+ const rows=[["日期","來源類型","摘要","方向","金額","原始狀態","覆核進度","負責人","處理結論","覆核人","最近備註"]];
+ for(const item of items){
+  const latest=item.latest_review||{};
+  rows.push([
+   item.transaction_date,item.source_type==="STATEMENT_LINE"?"銀行對帳單":"帳面銀行流水",
+   item.description,item.direction==="IN"?"收入":"支出",item.amount,
+   item.source_type==="STATEMENT_LINE"?statusName(item.record_status):"未配對流水",
+   bankReviewStatusLabels[item.review_status]||item.review_status,item.assigned_to_name||"",
+   bankReviewResolutionLabels[latest.resolution_code]||"",latest.reviewer_name||"",latest.note||""
+  ]);
+ }
+ const csv="\\uFEFF"+rows.map(row=>row.map(cell).join(",")).join("\\r\\n");
+ const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+ const url=URL.createObjectURL(blob);
+ const link=document.createElement("a");link.href=url;
+ link.download="銀行差異人工覆核_"+$("portfolioStart").value+"_"+$("portfolioEnd").value+".csv";
+ document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+}
+
 async function loadBankPortfolioPeriodLines(){
  if(!state.companyId||!state.accountId)return;
  const start=$("portfolioStart").value,end=$("portfolioEnd").value;
@@ -821,6 +1017,7 @@ async function openBankPortfolioDrilldown(accountId){
  const report=await api(base+q);
  renderBankMonthEndOverview(report,start,end,base,q,"bankPortfolioDrilldownReport");
  await loadBankPortfolioPeriodLines();
+ await loadBankPortfolioReviewQueue();
  $("bankPortfolioDrilldown").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function bankMoney(value){
