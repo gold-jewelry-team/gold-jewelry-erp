@@ -12,7 +12,7 @@ from app.db.base import Base
 from app.models.company import Company
 from app.models.bank_account import BankAccount, BankTransaction
 from app.models.bank_statement import BankStatementImport, BankStatementLine
-from app.services.bank_reconciliation import import_bank_statement_csv
+from app.services.bank_reconciliation import import_bank_statement_csv, preview_bank_statement_csv
 
 
 def _setup():
@@ -356,4 +356,101 @@ def test_import_rejects_duplicate_links_outside_company_or_account_scope(scope):
             imported_by_name="測試人員",
         )
     db.rollback()
+    engine.dispose()
+
+
+def test_read_only_preview_counts_auto_match_and_repeated_rows_without_writing():
+    engine, db, company, account, transaction = _setup()
+    csv_content = (
+        "transaction_date,description,amount,direction,reference_no\n"
+        "2026-11-19,活存利息,5.00,IN,INT-001\n"
+        "2026-11-19,活存利息,5.00,IN,INT-001\n"
+    )
+
+    preview = preview_bank_statement_csv(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        csv_content=csv_content,
+    )
+
+    assert preview["total_count"] == 2
+    assert preview["duplicate_count"] == 0
+    assert preview["auto_match_count"] == 1
+    assert preview["unmatched_count"] == 1
+    assert preview["ambiguous_count"] == 0
+    assert preview["reference_missing_count"] == 0
+    assert [sample["status"] for sample in preview["samples"]] == ["MATCHED", "UNMATCHED"]
+    assert "唯一既有銀行流水" in preview["samples"][0]["message"]
+    assert db.scalar(select(BankStatementImport.id)) is None
+    assert db.scalar(select(BankStatementLine.id)) is None
+
+    # A later preview of the same statement identifies both prior rows as
+    # duplicates and still does not create a batch or statement lines.
+    imported = import_bank_statement_csv(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        csv_content=csv_content,
+        source_file_name="first-import.csv",
+        imported_by_name="測試人員",
+    )
+    db.commit()
+    imports_before = len(list(db.scalars(select(BankStatementImport.id)).all()))
+    lines_before = len(list(db.scalars(select(BankStatementLine.id)).all()))
+
+    repeated_preview = preview_bank_statement_csv(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        csv_content=csv_content,
+    )
+
+    assert repeated_preview["duplicate_count"] == 2
+    assert repeated_preview["auto_match_count"] == 0
+    assert repeated_preview["unmatched_count"] == 0
+    assert all(sample["status"] == "DUPLICATE" for sample in repeated_preview["samples"])
+    assert len(list(db.scalars(select(BankStatementImport.id)).all())) == imports_before
+    assert len(list(db.scalars(select(BankStatementLine.id)).all())) == lines_before
+    assert imported.row_count == 2
+    assert transaction.id is not None
+    engine.dispose()
+
+
+def test_read_only_preview_marks_multiple_matching_ledgers_for_manual_review():
+    engine, db, company, account, transaction = _setup()
+    second = BankTransaction(
+        company_id=company.id,
+        bank_account_id=account.id,
+        transaction_type="INTEREST_IN",
+        direction="IN",
+        amount=Decimal("5.00"),
+        currency_code="TWD",
+        reference_no="INT-001",
+        description="另一筆候選流水",
+        created_by_name="測試",
+        occurred_at=datetime(2026, 11, 19, 4, 0, tzinfo=timezone.utc),
+    )
+    db.add(second)
+    db.commit()
+
+    preview = preview_bank_statement_csv(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        csv_content=(
+            "transaction_date,description,amount,direction,reference_no\n"
+            "2026-11-19,活存利息,5.00,IN,INT-001\n"
+        ),
+    )
+
+    assert preview["duplicate_count"] == 0
+    assert preview["auto_match_count"] == 0
+    assert preview["unmatched_count"] == 1
+    assert preview["ambiguous_count"] == 1
+    assert preview["samples"][0]["status"] == "UNMATCHED"
+    assert "多筆候選" in preview["samples"][0]["message"]
+    assert db.scalar(select(BankStatementImport.id)) is None
+    assert db.scalar(select(BankStatementLine.id)) is None
+    assert transaction.id != second.id
     engine.dispose()

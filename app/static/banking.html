@@ -965,22 +965,53 @@ function renderBankStatementPreview(preview){
  const container=$("statementFilePreview");
  if(!container)return;
  const valid=preview.errorCount===0;
- const chips='<span class="preview-chip">'+esc(preview.encoding)+'</span>'+
-  '<span class="preview-chip">共 '+esc(preview.totalCount)+' 筆</span>'+
-  '<span class="preview-chip">'+(valid?'格式檢查通過':'可用 '+esc(preview.validCount)+' 筆')+'</span>'+
-  '<span class="preview-chip'+(valid?'':' error')+'">錯誤 '+esc(preview.errorCount)+' 筆</span>';
+ const chips=[
+  '<span class="preview-chip">'+esc(preview.encoding)+'</span>',
+  '<span class="preview-chip">共 '+esc(preview.totalCount)+' 筆</span>',
+  '<span class="preview-chip">'+(valid?'格式檢查通過':'可用 '+esc(preview.validCount)+' 筆')+'</span>',
+  '<span class="preview-chip'+(valid?'':' error')+'">錯誤 '+esc(preview.errorCount)+' 筆</span>'
+ ];
+ const server=preview.serverPreview;
+ const serverChips=[];
+ if(server){
+  serverChips.push('<span class="preview-chip'+(server.duplicate_count?' error':'')+'">可能重複 '+esc(server.duplicate_count)+' 筆</span>');
+  serverChips.push('<span class="preview-chip">可自動配對 '+esc(server.auto_match_count)+' 筆</span>');
+  serverChips.push('<span class="preview-chip">待人工核對 '+esc(server.unmatched_count)+' 筆</span>');
+  if(server.ambiguous_count)serverChips.push('<span class="preview-chip error">多筆候選 '+esc(server.ambiguous_count)+' 筆</span>');
+  if(server.reference_missing_count)serverChips.push('<span class="preview-chip">缺少參考編號 '+esc(server.reference_missing_count)+' 筆</span>');
+ }else if(preview.serverChecking){
+  serverChips.push('<span class="preview-chip">正在核對既有對帳資料…</span>');
+ }else if(preview.serverPreviewError){
+  serverChips.push('<span class="preview-chip error">伺服器核對未完成</span>');
+ }
  const errors=preview.errors.length
   ?'<ul class="preview-errors">'+preview.errors.slice(0,8).map(item=>'<li>'+esc(item)+'</li>').join("")+
    (preview.errors.length>8?'<li>另有 '+(preview.errors.length-8)+' 筆錯誤未列出，請先修正檔案。</li>':"")+'</ul>'
   :"";
+ const sampleStatus=server?new Map(server.samples.map(item=>[item.row_number,item])):new Map();
  const table=preview.previewRows.length
-  ?'<div class="table-wrap preview-table"><table><thead><tr><th>筆數</th><th>日期</th><th>交易摘要</th><th>方向</th><th>金額</th><th>參考編號</th><th>檢查</th></tr></thead><tbody>'+
-   preview.previewRows.map(row=>'<tr><td>'+esc(row.rowNumber)+'</td><td>'+esc(row.date)+'</td><td>'+esc(row.description||"—")+'</td><td>'+esc(row.direction==="IN"?"收入":row.direction==="OUT"?"支出":row.direction||"—")+'</td><td>'+esc(row.amount===undefined?row.rawAmount:"NT$ "+fmtMoney(row.amount))+'</td><td>'+esc(row.reference||"—")+'</td><td class="'+(row.errors.length?"preview-row-error":"")+'">'+(row.errors.length?esc(row.errors.join("、")):"通過")+'</td></tr>').join("")+
-   '</tbody></table></div><div class="muted">以上只顯示前 '+preview.previewRows.length+' 筆供檢查；完整 '+preview.totalCount+' 筆均已執行格式檢查。</div>'
+  ?'<div class="table-wrap preview-table"><table><thead><tr><th>筆數</th><th>日期</th><th>交易摘要</th><th>方向</th><th>金額</th><th>參考編號</th><th>格式檢查</th><th>帳務核對</th></tr></thead><tbody>'+
+   preview.previewRows.map(row=>{
+    const serverRow=sampleStatus.get(row.rowNumber);
+    const serverLabel=serverRow
+     ?({DUPLICATE:"可能重複",MATCHED:"可自動配對",UNMATCHED:"待人工核對"})[serverRow.status]||"待核對"
+     :preview.serverPreview?"已完成":"尚未完成";
+    const serverClass=serverRow?.status==="DUPLICATE"?"preview-row-error":"";
+    return '<tr><td>'+esc(row.rowNumber)+'</td><td>'+esc(row.date)+'</td><td>'+esc(row.description||"—")+'</td><td>'+esc(row.direction==="IN"?"收入":row.direction==="OUT"?"支出":row.direction||"—")+'</td><td>'+esc(row.amount===undefined?row.rawAmount:"NT$ "+fmtMoney(row.amount))+'</td><td>'+esc(row.reference||"—")+'</td><td class="'+(row.errors.length?"preview-row-error":"")+'">'+(row.errors.length?esc(row.errors.join("、")):"通過")+'</td><td class="'+serverClass+'">'+esc(serverRow?.message||serverLabel)+'</td></tr>';
+   }).join("")+
+   '</tbody></table></div><div class="muted">以上只顯示前 '+preview.previewRows.length+' 筆供檢查；完整 '+preview.totalCount+' 筆均已執行格式檢查。'+(server?"完整 "+server.total_count+" 筆也已完成歷史重複及既有流水核對。":"")+'</div>'
   :"";
- container.innerHTML='<div class="preview-summary">'+chips+'</div>'+
-  '<div class="muted">'+(valid?"此為本機預覽，尚未寫入任何銀行流水或對帳資料。":"格式檢查未通過，請修正 CSV 後重新選取；目前不會送出匯入。")+'</div>'+
-  errors+table;
+ const note=preview.serverPreview
+  ?"伺服器端核對只讀取既有對帳明細及銀行流水，不會建立匯入批次、寫入流水或修改帳戶餘額；實際匯入時會再依最新資料判斷。"
+  :preview.serverPreviewError
+   ?"伺服器端歷史資料核對失敗，為避免重複匯入，目前暫不開放送出。"+preview.serverPreviewError
+   :preview.serverChecking
+    ?"本機格式檢查完成，正在比對這個帳戶先前匯入的明細及既有銀行流水…"
+    :valid
+     ?"此為本機預覽，尚未寫入任何銀行流水或對帳資料。"
+     :"格式檢查未通過，請修正 CSV 後重新選取；目前不會送出匯入。";
+ container.innerHTML='<div class="preview-summary">'+chips.concat(serverChips).join("")+'</div>'+
+  '<div class="muted">'+esc(note)+'</div>'+errors+table;
 }
 function renderBankStatementPreviewError(message){
  const container=$("statementFilePreview");
@@ -1004,8 +1035,33 @@ async function previewBankStatementFile(){
   const decoded=await decodeBankStatementFile(file);
   const validation=validateBankStatementCsv(decoded.content);
   if(sequence!==statementPreviewSequence)return;
-  statementPreview={file,content:decoded.content,encoding:decoded.encoding,valid:validation.errorCount===0,...validation};
+  statementPreview={
+   file,content:decoded.content,encoding:decoded.encoding,
+   companyId:state.companyId,accountId:state.accountId,
+   valid:validation.errorCount===0,serverChecking:false,...validation
+  };
+  if(statementPreview.valid){
+   if(!state.companyId||!state.accountId){
+    statementPreview.serverPreviewError="請先選擇公司及銀行帳戶，再執行歷史資料核對。";
+   }else{
+    statementPreview.serverChecking=true;
+   }
+  }
   renderBankStatementPreview(statementPreview);
+  if(!statementPreview.valid||statementPreview.serverPreviewError)return;
+  const endpoint="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/statement-imports/preview";
+  try{
+   const serverPreview=await api(endpoint,{method:"POST",body:JSON.stringify({csv_content:decoded.content})});
+   if(sequence!==statementPreviewSequence)return;
+   statementPreview.serverPreview=serverPreview;
+   statementPreview.serverChecking=false;
+   renderBankStatementPreview(statementPreview);
+  }catch(serverError){
+   if(sequence!==statementPreviewSequence)return;
+   statementPreview.serverChecking=false;
+   statementPreview.serverPreviewError=serverError.message||"無法完成伺服器端核對。";
+   renderBankStatementPreview(statementPreview);
+  }
  }catch(error){
   if(sequence!==statementPreviewSequence)return;
   statementPreview={file,valid:false,error:error.message};
@@ -1013,9 +1069,13 @@ async function previewBankStatementFile(){
  }
 }
 async function ensureBankStatementPreview(file){
- if(!statementPreview||statementPreview.file!==file)await previewBankStatementFile();
+ const scopeChanged=statementPreview&&(
+  statementPreview.companyId!==state.companyId||statementPreview.accountId!==state.accountId
+ );
+ if(!statementPreview||statementPreview.file!==file||scopeChanged||(statementPreview.valid&&!statementPreview.serverPreview))await previewBankStatementFile();
  if(!statementPreview||statementPreview.file!==file)throw new Error("請重新選擇 CSV，並等候檔案預檢完成。");
  if(!statementPreview.valid)throw new Error(statementPreview.error||"CSV 格式檢查未通過，請修正檔案後再匯入。");
+ if(!statementPreview.serverPreview)throw new Error(statementPreview.serverPreviewError||"伺服器端重複及流水核對尚未完成，請重新選擇檔案或更新頁面後再試。");
  return statementPreview;
 }
 $("statementFile").addEventListener("change",()=>previewBankStatementFile());
@@ -1029,8 +1089,10 @@ $("importForm").addEventListener("submit",async e=>{
   const account=selectedAccount();
   if(!confirm("準備匯入銀行對帳單：\n銀行帳戶："+(account?accountText(account):"未選擇")+
    "\n檔案："+file.name+"\n大小："+(file.size/1024).toFixed(1)+" KB\n編碼："+preview.encoding+
-   "\n已通過格式檢查："+preview.validCount+" 筆\n匯入人："+$("importActor").value.trim()+
-   "\n\n系統會建立對帳單匯入批次，並嘗試比對既有流水。請再次確認檔案屬於這個帳戶及正確月份。\n確定匯入？"))return;
+   "\n已通過格式檢查："+preview.validCount+" 筆"+
+   "\n伺服器核對：可能重複 "+preview.serverPreview.duplicate_count+" 筆、可自動配對 "+preview.serverPreview.auto_match_count+" 筆、待人工核對 "+preview.serverPreview.unmatched_count+" 筆"+
+   "\n匯入人："+$("importActor").value.trim()+
+   "\n\n匯入只會建立對帳單批次與明細，不會因匯入本身新增銀行流水或改變帳戶餘額。系統會在匯入時再次依最新資料判斷重複與配對。\n請確認檔案屬於這個帳戶及正確月份。\n確定匯入？"))return;
   const csv=preview.content;
   const row=await api("/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/statement-imports",{method:"POST",body:JSON.stringify({
    csv_content:csv,source_file_name:file.name,imported_by_name:$("importActor").value.trim()
