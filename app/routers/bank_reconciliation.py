@@ -11,7 +11,7 @@ from app.db.session import SessionLocal
 from app.core.company_access import require_current_actor_permission
 from app.models.bank_statement import BankStatementImport, BankStatementLine
 from app.services.bank_accounts import BankTransferLinkConflict, link_transfer_source_to_bank_account
-from app.services.bank_reconciliation import import_bank_statement_csv, match_statement_line, ignore_statement_line, create_statement_adjustment
+from app.services.bank_reconciliation import preview_bank_statement_csv, import_bank_statement_csv, match_statement_line, ignore_statement_line, create_statement_adjustment
 
 router=APIRouter(prefix="/companies/{company_id}/bank-accounts/{account_id}/statement-imports",tags=["bank reconciliation"])
 def get_db():
@@ -23,6 +23,20 @@ class StatementImportCreate(BaseModel):
     csv_content:str=Field(min_length=1)
     source_file_name:str=Field(default="statement.csv",max_length=200)
     imported_by_name:str=Field(min_length=1,max_length=120)
+
+class StatementImportPreviewSample(BaseModel):
+    row_number: int
+    status: str
+    message: str
+
+class StatementImportPreviewRead(BaseModel):
+    total_count: int
+    duplicate_count: int
+    auto_match_count: int
+    unmatched_count: int
+    ambiguous_count: int
+    reference_missing_count: int
+    samples: list[StatementImportPreviewSample]
 
 class StatementImportRead(BaseModel):
     model_config=ConfigDict(from_attributes=True)
@@ -72,6 +86,18 @@ class ActionResult(BaseModel):
     id:UUID
     status:str
     matched_bank_transaction_id:UUID|None
+
+@router.post("/preview", response_model=StatementImportPreviewRead)
+def preview_import(company_id:UUID,account_id:UUID,payload:StatementImportCreate,db:Session=Depends(get_db)):
+    try:
+        return preview_bank_statement_csv(
+            db,
+            company_id=company_id,
+            bank_account_id=account_id,
+            csv_content=payload.csv_content,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @router.post("",response_model=StatementImportRead,status_code=201)
 def create_import(company_id:UUID,account_id:UUID,payload:StatementImportCreate,db:Session=Depends(get_db)):
