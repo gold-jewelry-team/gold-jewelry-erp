@@ -74,3 +74,11 @@ test("the import action sends the exact preflighted text and includes encoding a
   assert.match(html, /preview\.validCount/);
   assert.doesNotMatch(html, /const csv=await file\.text\(\)/);
 });
+
+test("requires a read-only server preflight before allowing a bank CSV import", () => {
+  assert.match(html, /statement-imports\\/preview/);
+  assert.match(html, /preview\\.serverPreview\\.duplicate_count/);
+  assert.match(html, /preview\\.serverPreview\\.auto_match_count/);
+  assert.match(html, /伺服器端重複及流水核對尚未完成/);
+  assert.match(html, /不會因匯入本身新增銀行流水或改變帳戶餘額/);
+});
