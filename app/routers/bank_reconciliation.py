@@ -91,7 +91,7 @@ class ActionResult(BaseModel):
     matched_bank_transaction_id:UUID|None
 
 @router.post("/preview", response_model=StatementImportPreviewRead)
-def preview_import(company_id:UUID,account_id:UUID,payload:StatementImportCreate,db:Session=Depends(get_db)):
+def preview_import(company_id:UUID,account_id:UUID,payload:StatementImportPreviewCreate,db:Session=Depends(get_db)):
     try:
         return preview_bank_statement_csv(
             db,
