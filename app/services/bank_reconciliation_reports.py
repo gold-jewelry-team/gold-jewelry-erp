@@ -192,17 +192,20 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
     # A possible amount mismatch is shown only when the statement and ledger
     # share a bank-provided reference number, local date and direction. It is a
     # review hint, not a match, and is intentionally separate from impact totals.
+    unmatched_ledger_by_reference={}
+    for tx in unmatched_transactions:
+        if not tx.reference_no:
+            continue
+        key=(tx.reference_no,tx.direction,taipei_transaction_date(tx))
+        unmatched_ledger_by_reference.setdefault(key,[]).append(tx)
+
     amount_mismatch_candidates=[]
     for line in unmatched_statement_lines:
         if not line.reference_no:
             continue
-        for tx in unmatched_transactions:
-            if (
-                tx.reference_no!=line.reference_no
-                or tx.direction!=line.direction
-                or taipei_transaction_date(tx)!=line.transaction_date
-                or tx.amount==line.amount
-            ):
+        key=(line.reference_no,line.direction,line.transaction_date)
+        for tx in unmatched_ledger_by_reference.get(key,[]):
+            if tx.amount==line.amount:
                 continue
             amount_mismatch_candidates.append({
                 "statement_line_id":line.id,
