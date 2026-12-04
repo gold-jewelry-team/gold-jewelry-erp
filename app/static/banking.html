@@ -154,6 +154,14 @@ main{width:100%}
 .bank-workflow-content>.two{gap:12px}
 .bank-workflow-content>.two>.panel{box-shadow:none}
 .bank-guide-section-focus{outline:3px solid #d8be80;outline-offset:3px;transition:outline-color .3s}
+.statement-file-preview{margin-top:12px;display:grid;gap:9px}
+.statement-file-preview .preview-summary{display:flex;flex-wrap:wrap;gap:7px}
+.statement-file-preview .preview-chip{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;background:#f2f4ef;color:#425344;font-size:12px;font-weight:700}
+.statement-file-preview .preview-chip.error{background:#fff0eb;color:#9a4b39}
+.statement-file-preview .preview-errors{margin:0;padding:10px 14px 10px 30px;border:1px solid #ead1c9;border-radius:11px;background:#fff8f5;color:#894737;font-size:12px;line-height:1.7}
+.statement-file-preview .preview-table{margin-top:4px}
+.statement-file-preview .preview-table table{min-width:650px}
+.statement-file-preview .preview-row-error{color:#a04432;font-weight:700}
 @media(max-width:700px){
  .bank-guide-heading{display:block}
  .bank-guide-helper{display:inline-block;margin:0 0 8px}
@@ -354,6 +362,7 @@ main{width:100%}
   </div>
   <div class="actions"><button type="submit">匯入對帳單</button></div>
  </form>
+ <div id="statementFilePreview" class="statement-file-preview" aria-live="polite"><div class="empty">選擇 CSV 後，系統會先檢查欄位與資料內容；預檢不會寫入帳務。</div></div>
  <div id="importStatus" class="status" role="status"></div>
  <h3>匯入批次</h3>
  <div class="grid">
@@ -857,21 +866,176 @@ $("transferForm").addEventListener("submit",async e=>{
   catch(_refreshError){status("transferStatus","帳戶轉帳已成功寫入；但清單更新失敗，請重新整理銀行流水。","error");}
  }catch(err){status("transferStatus",err.message,"error");}finally{button.disabled=false;}
 });
+let statementPreview=null;
+let statementPreviewSequence=0;
+function parseBankCsvRows(csvText){
+ const source=String(csvText??"").replace(/^\uFEFF/,"");
+ const rows=[];let row=[],field="",quoted=false;
+ for(let index=0;index<source.length;index++){
+  const character=source[index];
+  if(quoted){
+   if(character==='"'){
+    if(source[index+1]==='"'){field+='"';index++;}
+    else quoted=false;
+   }else field+=character;
+   continue;
+  }
+  if(character==='"'&&field.length===0){quoted=true;continue;}
+  if(character===","){row.push(field);field="";continue;}
+  if(character==="\r"||character==="\n"){
+   if(character==="\r"&&source[index+1]==="\n")index++;
+   row.push(field);
+   if(row.some(value=>String(value).trim()!==""))rows.push(row);
+   row=[];field="";continue;
+  }
+  field+=character;
+ }
+ if(quoted)throw new Error("CSV 格式錯誤：有欄位的雙引號未關閉。");
+ row.push(field);
+ if(row.some(value=>String(value).trim()!==""))rows.push(row);
+ return rows;
+}
+function validateBankStatementCsv(csvContent){
+ const rows=parseBankCsvRows(csvContent);
+ if(!rows.length)throw new Error("CSV 是空白檔案，找不到欄位標題。");
+ const headers=rows[0].map(value=>String(value??"").trim());
+ const duplicates=headers.filter((value,index)=>value&&headers.indexOf(value)!==index);
+ if(duplicates.length)throw new Error("CSV 欄位名稱重複："+[...new Set(duplicates)].join("、")+"。請先整理欄位標題。");
+ const required=["transaction_date","description","amount","direction"];
+ const missing=required.filter(name=>!headers.includes(name));
+ if(missing.length)throw new Error("缺少必要欄位："+missing.join("、")+"。請確認欄位名稱與範例完全一致。");
+ const positions=Object.fromEntries(headers.map((name,index)=>[name,index]));
+ const records=rows.slice(1);
+ if(!records.length)throw new Error("CSV 只有欄位標題，沒有可匯入的交易明細。");
+ const errors=[];const previewRows=[];let validCount=0;
+ records.forEach((cells,index)=>{
+  const value=name=>String(cells[positions[name]]??"").trim();
+  const record={
+   rowNumber:index+1,
+   date:value("transaction_date"),
+   description:value("description"),
+   rawAmount:value("amount"),
+   direction:value("direction").toUpperCase(),
+   reference:value("reference_no"),
+   errors:[]
+  };
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(record.date)){
+   record.errors.push("日期格式須為 YYYY-MM-DD");
+  }else{
+   const [year,month,day]=record.date.split("-").map(Number);
+   const dateCheck=new Date(Date.UTC(year,month-1,day));
+   if(dateCheck.getUTCFullYear()!==year||dateCheck.getUTCMonth()!==month-1||dateCheck.getUTCDate()!==day)
+    record.errors.push("日期不存在");
+  }
+  const normalizedAmount=record.rawAmount.replace(/,/g,"");
+  const amountMatch=normalizedAmount.match(/^\+?(\d+)(?:\.(\d+))?$/);
+  if(!amountMatch){
+   record.errors.push("金額格式錯誤");
+  }else{
+   const fraction=amountMatch[2]||"";
+   if(fraction.length>2&&/[^0]/.test(fraction.slice(2)))
+    record.errors.push("金額最多兩位小數");
+   const numericAmount=Number(normalizedAmount);
+   if(!Number.isFinite(numericAmount)||numericAmount<=0)
+    record.errors.push("金額必須大於 0");
+   else record.amount=numericAmount;
+  }
+  if(!["IN","OUT"].includes(record.direction))record.errors.push("方向只能填 IN 或 OUT");
+  if(!record.description)record.errors.push("交易摘要不可空白");
+  if(record.errors.length){
+   errors.push("第 "+record.rowNumber+" 筆資料："+record.errors.join("、"));
+  }else validCount++;
+  previewRows.push(record);
+ });
+ return {headers,totalCount:records.length,validCount,errorCount:errors.length,errors,previewRows:previewRows.slice(0,5)};
+}
+async function decodeBankStatementFile(file){
+ const buffer=await file.arrayBuffer();
+ try{
+  return {content:new TextDecoder("utf-8",{fatal:true}).decode(buffer),encoding:"UTF-8"};
+ }catch(_utf8Error){
+  try{
+   return {content:new TextDecoder("big5",{fatal:true}).decode(buffer),encoding:"Big5"};
+  }catch(_big5Error){
+   throw new Error("無法辨識檔案編碼。請從銀行重新匯出 UTF-8 或 Big5 格式的 CSV。");
+  }
+ }
+}
+function renderBankStatementPreview(preview){
+ const container=$("statementFilePreview");
+ if(!container)return;
+ const valid=preview.errorCount===0;
+ const chips='<span class="preview-chip">'+esc(preview.encoding)+'</span>'+
+  '<span class="preview-chip">共 '+esc(preview.totalCount)+' 筆</span>'+
+  '<span class="preview-chip">'+(valid?'格式檢查通過':'可用 '+esc(preview.validCount)+' 筆')+'</span>'+
+  '<span class="preview-chip'+(valid?'':' error')+'">錯誤 '+esc(preview.errorCount)+' 筆</span>';
+ const errors=preview.errors.length
+  ?'<ul class="preview-errors">'+preview.errors.slice(0,8).map(item=>'<li>'+esc(item)+'</li>').join("")+
+   (preview.errors.length>8?'<li>另有 '+(preview.errors.length-8)+' 筆錯誤未列出，請先修正檔案。</li>':"")+'</ul>'
+  :"";
+ const table=preview.previewRows.length
+  ?'<div class="table-wrap preview-table"><table><thead><tr><th>筆數</th><th>日期</th><th>交易摘要</th><th>方向</th><th>金額</th><th>參考編號</th><th>檢查</th></tr></thead><tbody>'+
+   preview.previewRows.map(row=>'<tr><td>'+esc(row.rowNumber)+'</td><td>'+esc(row.date)+'</td><td>'+esc(row.description||"—")+'</td><td>'+esc(row.direction==="IN"?"收入":row.direction==="OUT"?"支出":row.direction||"—")+'</td><td>'+esc(row.amount===undefined?row.rawAmount:"NT$ "+fmtMoney(row.amount))+'</td><td>'+esc(row.reference||"—")+'</td><td class="'+(row.errors.length?"preview-row-error":"")+'">'+(row.errors.length?esc(row.errors.join("、")):"通過")+'</td></tr>').join("")+
+   '</tbody></table></div><div class="muted">以上只顯示前 '+preview.previewRows.length+' 筆供檢查；完整 '+preview.totalCount+' 筆均已執行格式檢查。</div>'
+  :"";
+ container.innerHTML='<div class="preview-summary">'+chips+'</div>'+
+  '<div class="muted">'+(valid?"此為本機預覽，尚未寫入任何銀行流水或對帳資料。":"格式檢查未通過，請修正 CSV 後重新選取；目前不會送出匯入。")+'</div>'+
+  errors+table;
+}
+function renderBankStatementPreviewError(message){
+ const container=$("statementFilePreview");
+ if(container)container.innerHTML='<div class="preview-errors">'+esc(message)+'</div>';
+}
+async function previewBankStatementFile(){
+ const file=$("statementFile").files[0];
+ const sequence=++statementPreviewSequence;
+ statementPreview=null;
+ if(!file){
+  $("statementFilePreview").innerHTML='<div class="empty">選擇 CSV 後，系統會先檢查欄位與資料內容；預檢不會寫入帳務。</div>';
+  return;
+ }
+ if(file.size>2000000){
+  statementPreview={file,valid:false,error:"CSV 檔案不可超過 2 MB。"};
+  renderBankStatementPreviewError(statementPreview.error);
+  return;
+ }
+ $("statementFilePreview").innerHTML='<div class="muted">正在讀取檔案並檢查欄位及資料…</div>';
+ try{
+  const decoded=await decodeBankStatementFile(file);
+  const validation=validateBankStatementCsv(decoded.content);
+  if(sequence!==statementPreviewSequence)return;
+  statementPreview={file,content:decoded.content,encoding:decoded.encoding,valid:validation.errorCount===0,...validation};
+  renderBankStatementPreview(statementPreview);
+ }catch(error){
+  if(sequence!==statementPreviewSequence)return;
+  statementPreview={file,valid:false,error:error.message};
+  renderBankStatementPreviewError(error.message);
+ }
+}
+async function ensureBankStatementPreview(file){
+ if(!statementPreview||statementPreview.file!==file)await previewBankStatementFile();
+ if(!statementPreview||statementPreview.file!==file)throw new Error("請重新選擇 CSV，並等候檔案預檢完成。");
+ if(!statementPreview.valid)throw new Error(statementPreview.error||"CSV 格式檢查未通過，請修正檔案後再匯入。");
+ return statementPreview;
+}
+$("statementFile").addEventListener("change",()=>previewBankStatementFile());
 $("importForm").addEventListener("submit",async e=>{
- e.preventDefault();const button=e.submitter;button.disabled=true;status("importStatus","正在讀取並匯入 CSV…");
+ e.preventDefault();const button=e.submitter;button.disabled=true;status("importStatus","正在檢查 CSV 並準備匯入…");
  try{
   if(!state.companyId||!state.accountId)throw new Error("請先選擇公司及銀行帳戶。");
   const file=$("statementFile").files[0];if(!file)throw new Error("請選擇 CSV 檔案。");
-  if(file.size>2*1024*1024)throw new Error("CSV 檔案不可超過 2 MB。");
+  if(file.size>2000000)throw new Error("CSV 檔案不可超過 2 MB。");
+  const preview=await ensureBankStatementPreview(file);
   const account=selectedAccount();
   if(!confirm("準備匯入銀行對帳單：\n銀行帳戶："+(account?accountText(account):"未選擇")+
-   "\n檔案："+file.name+"\n大小："+(file.size/1024).toFixed(1)+" KB\n匯入人："+$("importActor").value.trim()+
-   "\n\n系統會建立對帳單匯入批次，並嘗試比對既有流水。請確認檔案屬於這個帳戶及正確月份。\n確定匯入？"))return;
-  const csv=await file.text();
+   "\n檔案："+file.name+"\n大小："+(file.size/1024).toFixed(1)+" KB\n編碼："+preview.encoding+
+   "\n已通過格式檢查："+preview.validCount+" 筆\n匯入人："+$("importActor").value.trim()+
+   "\n\n系統會建立對帳單匯入批次，並嘗試比對既有流水。請再次確認檔案屬於這個帳戶及正確月份。\n確定匯入？"))return;
+  const csv=preview.content;
   const row=await api("/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/statement-imports",{method:"POST",body:JSON.stringify({
    csv_content:csv,source_file_name:file.name,imported_by_name:$("importActor").value.trim()
   })});
-  $("importForm").reset();await loadAccountDetails();$("importSelect").value=row.id;await loadLines(row.id);
+  $("importForm").reset();statementPreview=null;await previewBankStatementFile();await loadAccountDetails();$("importSelect").value=row.id;await loadLines(row.id);
   state.guideLinesAcknowledgedForImport="";state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;
   renderBankWorkflowGuide();
   status("importStatus","匯入完成，共 "+row.row_count+" 筆明細；請檢查未配對及重複項目。","success");
