@@ -121,7 +121,7 @@ def export_report_csv(
     writer.writerow(["銀行淨變動", report["statement_net_amount"]])
     analysis = report.get("difference_analysis") or {}
     writer.writerow([])
-    writer.writerow(["差異原因分類", "筆數", "對淨額差異影響", "說明"])
+    writer.writerow(["差異原因分類", "筆數", "淨額影響／排除金額", "說明"])
     for item in analysis.get("items", []):
         writer.writerow([
             safe_csv_text(str(item.get("label", ""))),
