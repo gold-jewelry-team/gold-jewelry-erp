@@ -48,6 +48,171 @@ def _duplicate_root_id(
         current_id = parent_id
     raise ValueError("歷史對帳單重複關聯存在循環，請先修復資料。")
 
+
+def preview_bank_statement_csv(
+    session: Session,
+    *,
+    company_id: UUID,
+    bank_account_id: UUID,
+    csv_content: str,
+) -> dict:
+    """Read-only preflight for duplicate imports and exact ledger matches."""
+    account = session.execute(
+        select(BankAccount).where(
+            BankAccount.id == bank_account_id,
+            BankAccount.company_id == company_id,
+        )
+    ).scalar_one_or_none()
+    if account is None or not account.is_active:
+        raise ValueError("銀行帳戶不存在、非本公司帳戶或已停用。")
+    if len(csv_content.encode("utf-8")) > 2_000_000:
+        raise ValueError("CSV 檔案不可超過 2 MB。")
+    try:
+        reader = csv.DictReader(io.StringIO(csv_content.lstrip("\\ufeff")))
+        headers = {header.strip() for header in (reader.fieldnames or [])}
+        if not REQUIRED_HEADERS.issubset(headers):
+            raise ValueError("CSV 必須包含 transaction_date、description、amount、direction 欄位。")
+
+        fingerprint_roots: dict[str, list[UUID | None]] = {}
+        fingerprint_occurrences: dict[str, int] = {}
+        matched_transaction_ids: set[UUID] = set()
+        total_count = duplicate_count = auto_match_count = unmatched_count = 0
+        ambiguous_count = reference_missing_count = 0
+        samples: list[dict] = []
+
+        for row_number, raw in enumerate(reader, start=1):
+            row = {
+                str(key).strip(): (value or "").strip()
+                for key, value in raw.items()
+                if key is not None
+            }
+            try:
+                day = date.fromisoformat(row["transaction_date"])
+                amount = Decimal(row["amount"].replace(",", ""))
+            except (ValueError, InvalidOperation, KeyError) as exc:
+                raise ValueError(
+                    "CSV 日期或金額格式錯誤；日期請用 YYYY-MM-DD。"
+                ) from exc
+
+            direction = row["direction"].upper()
+            description = row["description"]
+            reference = row.get("reference_no") or None
+            if (
+                direction not in {"IN", "OUT"}
+                or not amount.is_finite()
+                or amount <= 0
+                or amount.quantize(Decimal("0.01")) != amount
+                or not description
+            ):
+                raise ValueError(
+                    "CSV 每筆明細必須有正數兩位小數金額、IN/OUT 方向及交易摘要。"
+                )
+
+            fingerprint = _fingerprint(day, description, amount, direction, reference)
+            if fingerprint not in fingerprint_roots:
+                historical_ids = list(session.scalars(
+                    select(BankStatementLine.id).where(
+                        BankStatementLine.company_id == company_id,
+                        BankStatementLine.bank_account_id == bank_account_id,
+                        BankStatementLine.fingerprint == fingerprint,
+                    ).order_by(BankStatementLine.created_at, BankStatementLine.id)
+                ).all())
+                roots: list[UUID | None] = []
+                seen_roots: set[UUID] = set()
+                for historical_id in historical_ids:
+                    root_id = _duplicate_root_id(
+                        session,
+                        historical_id,
+                        company_id=company_id,
+                        bank_account_id=bank_account_id,
+                    )
+                    if root_id not in seen_roots:
+                        roots.append(root_id)
+                        seen_roots.add(root_id)
+                fingerprint_roots[fingerprint] = roots
+
+            occurrence = fingerprint_occurrences.get(fingerprint, 0) + 1
+            roots = fingerprint_roots[fingerprint]
+            duplicate_id = (
+                roots[occurrence - 1]
+                if reference and occurrence <= len(roots)
+                else None
+            )
+            fingerprint_occurrences[fingerprint] = occurrence
+
+            if duplicate_id is not None:
+                status = "DUPLICATE"
+                message = "與先前匯入的相同明細重複"
+                duplicate_count += 1
+            else:
+                roots.append(None)
+                candidates = []
+                if reference:
+                    candidates = list(session.scalars(
+                        select(BankTransaction).where(
+                            BankTransaction.company_id == company_id,
+                            BankTransaction.bank_account_id == bank_account_id,
+                            BankTransaction.direction == direction,
+                            BankTransaction.amount == amount,
+                            BankTransaction.reference_no == reference,
+                            BankTransaction.occurred_at >= datetime.combine(
+                                day, time.min, tzinfo=TAIPEI
+                            ).astimezone(UTC),
+                            BankTransaction.occurred_at < datetime.combine(
+                                day + timedelta(days=1), time.min, tzinfo=TAIPEI
+                            ).astimezone(UTC),
+                            ~BankTransaction.id.in_(
+                                select(BankStatementLine.matched_bank_transaction_id).where(
+                                    BankStatementLine.matched_bank_transaction_id.is_not(None)
+                                )
+                            ),
+                        )
+                    ).all())
+                    candidates = [
+                        candidate for candidate in candidates
+                        if candidate.id not in matched_transaction_ids
+                    ]
+
+                if len(candidates) == 1:
+                    status = "MATCHED"
+                    message = "找到唯一既有銀行流水，可自動配對"
+                    auto_match_count += 1
+                    matched_transaction_ids.add(candidates[0].id)
+                else:
+                    status = "UNMATCHED"
+                    unmatched_count += 1
+                    if not reference:
+                        message = "沒有銀行參考編號，保留人工核對"
+                        reference_missing_count += 1
+                    elif len(candidates) > 1:
+                        message = "找到多筆候選，需人工選擇"
+                        ambiguous_count += 1
+                    else:
+                        message = "尚無唯一對應流水，匯入後需人工核對"
+
+            total_count += 1
+            if len(samples) < 5:
+                samples.append({
+                    "row_number": row_number,
+                    "status": status,
+                    "message": message,
+                })
+
+        if total_count == 0:
+            raise ValueError("CSV 沒有可匯入的交易明細。")
+
+        return {
+            "total_count": total_count,
+            "duplicate_count": duplicate_count,
+            "auto_match_count": auto_match_count,
+            "unmatched_count": unmatched_count,
+            "ambiguous_count": ambiguous_count,
+            "reference_missing_count": reference_missing_count,
+            "samples": samples,
+        }
+    except csv.Error as exc:
+        raise ValueError("CSV 格式無法解析。") from exc
+
 def import_bank_statement_csv(session: Session, *, company_id: UUID, bank_account_id: UUID,
                               csv_content: str, source_file_name: str, imported_by_name: str) -> BankStatementImport:
     account=session.execute(select(BankAccount).where(BankAccount.id==bank_account_id,
