@@ -397,6 +397,7 @@ def test_report_classifies_statement_and_ledger_difference_causes_without_double
 def test_report_marks_cause_analysis_incomplete_when_statement_was_not_imported():
     engine,db,company,account=setup_report_db()
     db.query(BankStatementLine).delete()
+    db.query(BankTransaction).delete()
     db.add(BankTransaction(
         company_id=company.id,
         bank_account_id=account.id,
