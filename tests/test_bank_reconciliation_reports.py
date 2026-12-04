@@ -285,3 +285,142 @@ def test_period_statement_line_query_rejects_invalid_period_and_unknown_account(
             period_end=date(2026,11,30),
         )
     engine.dispose()
+
+
+
+def test_report_classifies_statement_and_ledger_difference_causes_without_double_counting():
+    engine,db,company,account=setup_report_db()
+    batch=db.query(BankStatementImport).one()
+    unmatched_line=BankStatementLine(
+        import_id=batch.id,
+        company_id=company.id,
+        bank_account_id=account.id,
+        transaction_date=date(2026,11,25),
+        description="跨行手續費",
+        amount=Decimal("8.00"),
+        direction="OUT",
+        reference_no="MATCH-001",
+        fingerprint="c"*64,
+        status="UNMATCHED",
+    )
+    ignored_line=BankStatementLine(
+        import_id=batch.id,
+        company_id=company.id,
+        bank_account_id=account.id,
+        transaction_date=date(2026,11,26),
+        description="銀行利息",
+        amount=Decimal("2.00"),
+        direction="IN",
+        reference_no="INT-001",
+        fingerprint="d"*64,
+        status="IGNORED",
+    )
+    db.add_all([unmatched_line,ignored_line])
+    db.flush()
+    duplicate_line=BankStatementLine(
+        import_id=batch.id,
+        company_id=company.id,
+        bank_account_id=account.id,
+        transaction_date=date(2026,11,27),
+        description="重複匯入扣款",
+        amount=Decimal("100.00"),
+        direction="OUT",
+        reference_no="DUP-001",
+        fingerprint="e"*64,
+        status="DUPLICATE",
+        duplicate_of_line_id=unmatched_line.id,
+    )
+    unmatched_fee=BankTransaction(
+        company_id=company.id,
+        bank_account_id=account.id,
+        transaction_type="BANK_FEE",
+        direction="OUT",
+        amount=Decimal("9.00"),
+        currency_code="TWD",
+        description="銀行扣款",
+        created_by_name="測試",
+        occurred_at=datetime(2026,11,25,4,tzinfo=timezone.utc),
+        reference_no="MATCH-001",
+    )
+    unmatched_deposit=BankTransaction(
+        company_id=company.id,
+        bank_account_id=account.id,
+        transaction_type="CASH_DEPOSIT",
+        direction="IN",
+        amount=Decimal("10.00"),
+        currency_code="TWD",
+        description="額外存款流水",
+        created_by_name="測試",
+        occurred_at=datetime(2026,11,28,4,tzinfo=timezone.utc),
+    )
+    db.add_all([duplicate_line,unmatched_fee,unmatched_deposit])
+    db.commit()
+
+    result=build_bank_reconciliation_report(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        period_start=date(2026,11,1),
+        period_end=date(2026,11,30),
+    )
+
+    analysis=result["difference_analysis"]
+    assert result["statement_net_amount"]==Decimal("-21.00")
+    assert result["ledger_net_amount"]==Decimal("-14.00")
+    assert result["net_difference"]==Decimal("-7.00")
+    assert analysis["classification_complete"] is True
+    assert analysis["explained_difference"]==Decimal("-7.00")
+    assert sum((item["difference_impact"] for item in analysis["items"]),Decimal("0.00"))==result["net_difference"]
+    assert analysis["residual_difference"]==Decimal("0.00")
+    assert analysis["duplicate_line_count"]==1
+    assert analysis["duplicate_total_amount"]==Decimal("100.00")
+    assert analysis["amount_mismatch_candidate_count"]==1
+    candidate=analysis["amount_mismatch_candidates"][0]
+    assert candidate["statement_amount"]==Decimal("8.00")
+    assert candidate["ledger_amount"]==Decimal("9.00")
+    assert candidate["reference_no"]=="MATCH-001"
+    assert candidate["difference_impact"]==Decimal("1.00")
+    fee_cause=next(item for item in analysis["items"] if item["key"]=="STATEMENT_BANK_FEE_POSSIBLE")
+    ignored_cause=next(item for item in analysis["items"] if item["key"]=="IGNORED_STATEMENT_LINES")
+    ledger_fee_cause=next(item for item in analysis["items"] if item["key"]=="UNMATCHED_LEDGER_BANK_FEE")
+    deposit_cause=next(item for item in analysis["items"] if item["key"]=="UNMATCHED_LEDGER_CASH_DEPOSIT")
+    assert fee_cause["difference_impact"]==Decimal("-8.00")
+    assert ignored_cause["difference_impact"]==Decimal("2.00")
+    assert ledger_fee_cause["difference_impact"]==Decimal("9.00")
+    assert deposit_cause["difference_impact"]==Decimal("-10.00")
+    fee_summary=next(item for item in result["adjustments"] if item["transaction_type"]=="BANK_FEE")
+    assert fee_summary["count"]==2
+    assert fee_summary["unmatched_count"]==1
+    assert fee_summary["unmatched_out_amount"]==Decimal("9.00")
+    engine.dispose()
+
+
+def test_report_marks_cause_analysis_incomplete_when_statement_was_not_imported():
+    engine,db,company,account=setup_report_db()
+    db.query(BankStatementLine).delete()
+    db.query(BankTransaction).delete()
+    db.add(BankTransaction(
+        company_id=company.id,
+        bank_account_id=account.id,
+        transaction_type="CASH_DEPOSIT",
+        direction="IN",
+        amount=Decimal("30.00"),
+        currency_code="TWD",
+        description="本期存款",
+        created_by_name="測試",
+        occurred_at=datetime(2026,11,20,4,tzinfo=timezone.utc),
+    ))
+    db.commit()
+
+    result=build_bank_reconciliation_report(
+        db,
+        company_id=company.id,
+        bank_account_id=account.id,
+        period_start=date(2026,11,1),
+        period_end=date(2026,11,30),
+    )
+
+    assert result["difference_analysis"]["coverage_status"]=="NO_STATEMENT"
+    assert result["difference_analysis"]["classification_complete"] is False
+    assert result["difference_analysis"]["net_difference"]==Decimal("-30.00")
+    engine.dispose()

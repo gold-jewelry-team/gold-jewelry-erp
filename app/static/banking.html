@@ -826,6 +826,65 @@ async function openBankPortfolioDrilldown(accountId){
 function bankMoney(value){
  return value===null||value===undefined?"尚未提供":"NT$ "+fmtMoney(value);
 }
+function bankAdjustmentTypeLabel(value){
+ return ({
+  BANK_FEE:"銀行手續費",
+  INTEREST_IN:"利息收入",
+  OTHER_ADJUSTMENT:"其他調整"
+ })[value]||value||"其他調整";
+}
+function renderBankDifferenceAnalysis(analysis,adjustments){
+ if(!analysis)return "";
+ const noStatement=analysis.coverage_status==="NO_STATEMENT";
+ const explanation=analysis.classification_complete
+  ?"目前帳單及流水明細可將淨額差異拆解到各類未配對項目；分類仍是查核線索，不代表原因已確認。"
+  :noStatement
+   ?"本期尚無銀行對帳單，暫時只能看到帳面流水端；請先匯入本期對帳單再分析兩端差異。"
+   :"部分差異尚未能由目前分類完整拆解，請再核對帳期、匯入批次及帳單明細。";
+ const statusMarkup=noStatement
+  ?'<div class="notice">尚未匯入本期銀行對帳單。以下只反映帳面端資料，不能據此判定銀行差異原因。</div>'
+  :'<div class="notice">'+esc(explanation)+'<br>差異算法：對帳單淨變動－帳面流水淨變動。正數代表對帳單較高；負數代表帳面較高。</div>';
+ const causeRows=(analysis.items||[]).map(item=>
+  '<tr><td><strong>'+esc(item.label)+'</strong><div class="muted">'+esc(item.note||"")+'</div></td>'+
+  '<td>'+esc(item.count||0)+' 筆</td>'+
+  '<td><strong>NT$ '+fmtMoney(item.difference_impact)+'</strong></td></tr>'
+ ).join("");
+ const causesMarkup=causeRows
+  ?'<div class="table-wrap"><table class="cause-table"><thead><tr><th>可能原因／查核方向</th><th>筆數</th><th>對淨額差異影響</th></tr></thead><tbody>'+causeRows+'</tbody></table></div>'
+  :'<div class="empty">目前沒有未配對或已忽略項目形成的差異分類。</div>';
+ const duplicateMarkup=(analysis.duplicate_line_count||0)>0
+  ?'<div class="recon-metrics"><span class="pill">重複明細 '+esc(analysis.duplicate_line_count)+' 筆</span><span class="pill">重複金額（不計入淨額）NT$ '+fmtMoney(analysis.duplicate_total_amount)+'</span></div>'
+  :'<div class="muted">本期沒有重複明細。</div>';
+ const candidates=analysis.amount_mismatch_candidates||[];
+ const candidateMarkup=candidates.length
+  ?'<div class="recon-section-title">可能金額不符（需人工確認）</div>'+
+   '<div class="muted">僅比對參考編號、日期及收付方向都相同、但金額不同的未配對資料；以下不會自動配對，也不會把候選視為已確認差異原因。</div>'+
+   (analysis.amount_mismatch_truncated?'<div class="notice">候選超過 100 組，目前只顯示前 100 組。</div>':"")+
+   '<div class="table-wrap"><table><thead><tr><th>日期／參考編號</th><th>銀行摘要</th><th>帳單金額</th><th>帳面金額</th><th>可能差異</th></tr></thead><tbody>'+
+   candidates.map(item=>'<tr><td>'+esc(item.transaction_date)+'<br>'+esc(item.reference_no||"—")+'</td><td>'+esc(item.description)+'<br><span class="muted">帳面：'+esc(item.ledger_description)+'</span></td><td>NT$ '+fmtMoney(item.statement_amount)+'</td><td>NT$ '+fmtMoney(item.ledger_amount)+'</td><td>NT$ '+fmtMoney(item.difference_impact)+'</td></tr>').join("")+
+   '</tbody></table></div>'
+  :'<div class="muted">沒有找到參考編號、日期及方向一致但金額不同的候選資料。沒有候選不代表沒有其他金額差異。</div>';
+ const adjustmentRows=(adjustments||[]).filter(item=>(item.count||0)>0).map(item=>
+  '<tr><td>'+esc(bankAdjustmentTypeLabel(item.transaction_type))+'</td>'+
+  '<td>'+esc(item.count||0)+' 筆</td>'+
+  '<td>'+esc(item.unmatched_count||0)+' 筆</td>'+
+  '<td>收入 NT$ '+fmtMoney(item.in_amount)+'<br>支出 NT$ '+fmtMoney(item.out_amount)+'</td></tr>'
+ ).join("");
+ const adjustmentMarkup=adjustmentRows
+  ?'<div class="recon-section-title">已登錄手續費／利息／調整流水（參考）</div>'+
+   '<div class="muted">這些金額已包含在帳面流水淨變動中；未配對筆數已另外列入上方差異影響，請勿重複加總。</div>'+
+   '<div class="table-wrap"><table><thead><tr><th>類型</th><th>總筆數</th><th>未配對</th><th>收入／支出</th></tr></thead><tbody>'+adjustmentRows+'</tbody></table></div>'
+  :"";
+ const residual=(analysis.residual_difference===null||analysis.residual_difference===undefined)
+  ?"尚未提供":"NT$ "+fmtMoney(analysis.residual_difference);
+ return '<div class="recon-section-title">月結差異原因分類（唯讀分析）</div>'+
+  statusMarkup+
+  '<div class="recon-metrics"><span class="pill">目前淨額差異 NT$ '+fmtMoney(analysis.net_difference)+'</span>'+
+  '<span class="pill">明細分類影響 NT$ '+fmtMoney(analysis.explained_difference)+'</span>'+
+  '<span class="pill">尚未分類 NT$ '+esc(residual)+'</span></div>'+
+  causesMarkup+duplicateMarkup+candidateMarkup+adjustmentMarkup+
+  '<div class="muted">'+esc(analysis.note||"分類只供人工查核，不會自動配對或寫入帳務。")+'</div>';
+}
 function renderBankMonthEndOverview(row,start,end,base,q,targetId="reportResult"){
  const snap=row.latest_snapshot;
  const counts=row.status_counts||{};
@@ -863,6 +922,7 @@ function renderBankMonthEndOverview(row,start,end,base,q,targetId="reportResult"
   '<div class="grid recon-summary">'+cards+'</div>'+
   '<div class="recon-section-title">期間餘額與收支</div><div class="grid recon-details">'+detailCards+'</div>'+
   '<div class="recon-section-title">配對狀態</div><div class="recon-metrics">'+countsMarkup+'</div>'+
+  renderBankDifferenceAnalysis(row.difference_analysis,row.adjustments)+
   balanceWarning+snapshotText+
   '<div class="muted">淨額差異定義：對帳單收入－支出，再減去帳面流水收入－支出。重複明細不計入淨額；已忽略明細仍計入淨額，並會保留在狀態統計中供檢查。</div>'+
   '<div class="actions"><a href="'+esc(base+"/export.csv"+q)+'">下載完整 CSV 對帳報表</a></div>';

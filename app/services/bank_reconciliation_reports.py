@@ -73,14 +73,188 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
         ledger_closing=ledger_opening+ledger_net
 
     net_difference=statement_net-ledger_net
+
+    # Explain the movement difference without mutating or automatically matching
+    # any imported statement line or bank transaction. The signed impacts below
+    # add up to statement_net - ledger_net; duplicate statement rows are excluded.
+    zero=Decimal("0.00")
+
+    def signed_amount(direction:str,amount:Decimal)->Decimal:
+        return amount if direction=="IN" else -amount
+
+    def taipei_transaction_date(tx:BankTransaction)->date:
+        occurred_at=tx.occurred_at
+        if occurred_at.tzinfo is None:
+            occurred_at=occurred_at.replace(tzinfo=UTC)
+        return occurred_at.astimezone(TAIPEI).date()
+
+    unmatched_statement_lines=[row for row in lines if row.status=="UNMATCHED"]
+    ignored_statement_lines=[row for row in lines if row.status=="IGNORED"]
+    duplicate_statement_lines=[row for row in lines if row.status=="DUPLICATE"]
+    unmatched_transactions=[row for row in transactions if row.id not in matched_transaction_ids]
+
+    statement_reason_specs=(
+        ("BANK_FEE_POSSIBLE","可能未登錄手續費流水","名稱含手續費、跨行費、匯費或費用等關鍵字；請人工核對銀行摘要。",
+         ("手續費","跨行費","匯費","服務費","費用","bank fee")),
+        ("INTEREST_POSSIBLE","可能未登錄利息流水","名稱含利息或存息等關鍵字；請人工核對銀行摘要。",
+         ("利息","存息","interest")),
+        ("TRANSFER_POSSIBLE","可能未登錄轉帳／匯款流水","名稱含轉帳、轉入、轉出或匯款等關鍵字；請核對往來帳戶。",
+         ("轉帳","轉入","轉出","匯款","transfer")),
+        ("CASH_DEPOSIT_POSSIBLE","可能未登錄存款流水","名稱含存款或存入等關鍵字；請核對是否漏登銀行存款。",
+         ("存款","存入","deposit")),
+        ("CASH_WITHDRAWAL_POSSIBLE","可能未登錄提款流水","名稱含提款或提領等關鍵字；請核對是否漏登銀行提款。",
+         ("提款","提領","withdrawal")),
+    )
+
+    def statement_reason(line:BankStatementLine)->tuple[str,str,str]:
+        description=(line.description or "").casefold()
+        for key,label,note,keywords in statement_reason_specs:
+            if any(keyword.casefold() in description for keyword in keywords):
+                return key,label,note
+        return (
+            "OTHER_UNMATCHED_STATEMENT",
+            "尚未登錄帳面流水的銀行明細",
+            "銀行帳單有此筆交易，但帳面尚無配對流水；請核對是否漏登、日期、方向、金額及參考編號。",
+        )
+
+    statement_groups={}
+    for line in unmatched_statement_lines:
+        key,label,note=statement_reason(line)
+        group=statement_groups.setdefault(key,{
+            "key":"STATEMENT_"+key,
+            "label":label,
+            "count":0,
+            "statement_in_amount":zero,
+            "statement_out_amount":zero,
+            "ledger_in_amount":zero,
+            "ledger_out_amount":zero,
+            "difference_impact":zero,
+            "note":note,
+        })
+        group["count"]+=1
+        if line.direction=="IN":
+            group["statement_in_amount"]+=line.amount
+        else:
+            group["statement_out_amount"]+=line.amount
+        group["difference_impact"]+=signed_amount(line.direction,line.amount)
+
+    ignored_group=None
+    if ignored_statement_lines:
+        ignored_group={
+            "key":"IGNORED_STATEMENT_LINES",
+            "label":"已忽略銀行明細（仍計入淨額）",
+            "count":len(ignored_statement_lines),
+            "statement_in_amount":sum((row.amount for row in ignored_statement_lines if row.direction=="IN"),zero),
+            "statement_out_amount":sum((row.amount for row in ignored_statement_lines if row.direction=="OUT"),zero),
+            "ledger_in_amount":zero,
+            "ledger_out_amount":zero,
+            "difference_impact":sum((signed_amount(row.direction,row.amount) for row in ignored_statement_lines),zero),
+            "note":"標記為忽略的明細仍會計入銀行對帳單淨額；請確認是否真的不需建立流水。",
+        }
+
+    transaction_type_labels={
+        "BANK_FEE":"銀行手續費流水",
+        "INTEREST_IN":"銀行利息收入流水",
+        "OTHER_ADJUSTMENT":"其他調整流水",
+        "CASH_DEPOSIT":"現金存入銀行流水",
+        "CASH_WITHDRAWAL":"銀行提款流水",
+        "TRANSFER_IN":"其他銀行帳戶轉入流水",
+        "TRANSFER_OUT":"轉至其他銀行帳戶流水",
+    }
+    ledger_groups={}
+    for tx in unmatched_transactions:
+        kind=tx.transaction_type
+        group=ledger_groups.setdefault(kind,{
+            "key":"UNMATCHED_LEDGER_"+kind,
+            "label":transaction_type_labels.get(kind,"其他未配對銀行流水"),
+            "count":0,
+            "statement_in_amount":zero,
+            "statement_out_amount":zero,
+            "ledger_in_amount":zero,
+            "ledger_out_amount":zero,
+            "difference_impact":zero,
+            "note":"帳面已有此筆流水，但本期銀行對帳單尚無對應配對；請確認是否漏匯入對帳單或日期／參考編號不一致。",
+        })
+        group["count"]+=1
+        if tx.direction=="IN":
+            group["ledger_in_amount"]+=tx.amount
+        else:
+            group["ledger_out_amount"]+=tx.amount
+        group["difference_impact"]-=signed_amount(tx.direction,tx.amount)
+
+    difference_items=list(statement_groups.values())
+    if ignored_group:
+        difference_items.append(ignored_group)
+    difference_items.extend(ledger_groups.values())
+    explained_difference=sum((item["difference_impact"] for item in difference_items),zero)
+    residual_difference=net_difference-explained_difference
+
+    # A possible amount mismatch is shown only when the statement and ledger
+    # share a bank-provided reference number, local date and direction. It is a
+    # review hint, not a match, and is intentionally separate from impact totals.
+    unmatched_ledger_by_reference={}
+    for tx in unmatched_transactions:
+        if not tx.reference_no:
+            continue
+        key=(tx.reference_no,tx.direction,taipei_transaction_date(tx))
+        unmatched_ledger_by_reference.setdefault(key,[]).append(tx)
+
+    amount_mismatch_candidates=[]
+    for line in unmatched_statement_lines:
+        if not line.reference_no:
+            continue
+        key=(line.reference_no,line.direction,line.transaction_date)
+        for tx in unmatched_ledger_by_reference.get(key,[]):
+            if tx.amount==line.amount:
+                continue
+            amount_mismatch_candidates.append({
+                "statement_line_id":line.id,
+                "import_id":line.import_id,
+                "transaction_date":line.transaction_date,
+                "description":line.description,
+                "direction":line.direction,
+                "statement_amount":line.amount,
+                "ledger_transaction_id":tx.id,
+                "ledger_description":tx.description,
+                "ledger_amount":tx.amount,
+                "reference_no":line.reference_no,
+                "difference_impact":(
+                    signed_amount(line.direction,line.amount)
+                    -signed_amount(tx.direction,tx.amount)
+                ),
+            })
+
+    amount_mismatch_limit=100
+    difference_analysis={
+        "coverage_status":"NO_STATEMENT" if not lines else "WITH_STATEMENT",
+        "net_difference":net_difference,
+        "explained_difference":explained_difference,
+        "residual_difference":residual_difference,
+        "classification_complete":bool(lines) and residual_difference==zero,
+        "items":difference_items,
+        "duplicate_line_count":len(duplicate_statement_lines),
+        "duplicate_total_amount":sum((row.amount for row in duplicate_statement_lines),zero),
+        "amount_mismatch_candidate_count":len(amount_mismatch_candidates),
+        "amount_mismatch_candidates":amount_mismatch_candidates[:amount_mismatch_limit],
+        "amount_mismatch_truncated":len(amount_mismatch_candidates)>amount_mismatch_limit,
+        "note":(
+            "分類依明細狀態、流水類型及銀行摘要關鍵字產生，僅供人工查核，不代表已確認原因。"
+            "金額不符候選僅在參考編號、日期及方向一致時提示，不會自動配對。"
+        ),
+    }
+
     adjustment_types=("BANK_FEE","INTEREST_IN","OTHER_ADJUSTMENT")
     adjustments=[]
     for kind in adjustment_types:
         rows=[tx for tx in transactions if tx.transaction_type==kind]
+        unmatched_rows=[tx for tx in unmatched_transactions if tx.transaction_type==kind]
         adjustments.append({"transaction_type":kind,
-            "in_amount":sum((tx.amount for tx in rows if tx.direction=="IN"),Decimal("0.00")),
-            "out_amount":sum((tx.amount for tx in rows if tx.direction=="OUT"),Decimal("0.00")),
-            "count":len(rows)})
+            "in_amount":sum((tx.amount for tx in rows if tx.direction=="IN"),zero),
+            "out_amount":sum((tx.amount for tx in rows if tx.direction=="OUT"),zero),
+            "count":len(rows),
+            "unmatched_count":len(unmatched_rows),
+            "unmatched_in_amount":sum((tx.amount for tx in unmatched_rows if tx.direction=="IN"),zero),
+            "unmatched_out_amount":sum((tx.amount for tx in unmatched_rows if tx.direction=="OUT"),zero)})
     snapshot=session.execute(select(BankReconciliationSnapshot).where(
         BankReconciliationSnapshot.company_id==company_id,
         BankReconciliationSnapshot.bank_account_id==bank_account_id,
@@ -108,6 +282,7 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
         "ledger_opening_balance":ledger_opening,
         "ledger_closing_balance":ledger_closing,
         "adjustments":adjustments,
+        "difference_analysis":difference_analysis,
         "latest_snapshot":None if snapshot is None else {
             "id":snapshot.id,"status":snapshot.status,"created_at":snapshot.created_at,
             "statement_opening_balance":snapshot.statement_opening_balance,

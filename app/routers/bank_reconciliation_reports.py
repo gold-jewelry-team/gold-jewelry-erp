@@ -119,14 +119,73 @@ def export_report_csv(
     writer.writerow(["銀行收入合計", report["statement_in_amount"]])
     writer.writerow(["銀行支出合計", report["statement_out_amount"]])
     writer.writerow(["銀行淨變動", report["statement_net_amount"]])
+    analysis = report.get("difference_analysis") or {}
     writer.writerow([])
-    writer.writerow(["調整類型", "收入", "支出", "筆數"])
+    writer.writerow(["差異原因分類", "筆數", "淨額影響／排除金額", "說明"])
+    for item in analysis.get("items", []):
+        writer.writerow([
+            safe_csv_text(str(item.get("label", ""))),
+            item.get("count", 0),
+            item.get("difference_impact", 0),
+            safe_csv_text(str(item.get("note", ""))),
+        ])
+    writer.writerow([
+        "已分類影響合計",
+        "",
+        analysis.get("explained_difference", ""),
+        "帳單淨變動－帳面淨變動",
+    ])
+    writer.writerow([
+        "尚未分類殘差",
+        "",
+        analysis.get("residual_difference", ""),
+        "仍須人工查核",
+    ])
+    writer.writerow([
+        "重複明細（不計入淨額）",
+        analysis.get("duplicate_line_count", 0),
+        analysis.get("duplicate_total_amount", 0),
+        "重複列出但不計入帳單淨額",
+    ])
+    writer.writerow([
+        "可能金額不符候選",
+        analysis.get("amount_mismatch_candidate_count", 0),
+        "",
+        "僅於參考編號、日期及方向一致時提示；不會自動配對",
+    ])
+    writer.writerow([])
+    writer.writerow([
+        "可能金額不符明細",
+        "日期",
+        "參考編號",
+        "帳單金額",
+        "帳面流水金額",
+        "對淨額差異影響",
+        "帳單摘要",
+        "帳面摘要",
+    ])
+    for candidate in analysis.get("amount_mismatch_candidates", []):
+        writer.writerow([
+            "可能金額不符",
+            candidate.get("transaction_date"),
+            safe_csv_text(str(candidate.get("reference_no") or "")),
+            candidate.get("statement_amount"),
+            candidate.get("ledger_amount"),
+            candidate.get("difference_impact"),
+            safe_csv_text(str(candidate.get("description") or "")),
+            safe_csv_text(str(candidate.get("ledger_description") or "")),
+        ])
+    writer.writerow([])
+    writer.writerow(["調整類型", "收入", "支出", "筆數", "未配對筆數", "未配對收入", "未配對支出"])
     for row in report["adjustments"]:
         writer.writerow([
             safe_csv_text(str(row["transaction_type"])),
             row["in_amount"],
             row["out_amount"],
             row["count"],
+            row.get("unmatched_count", 0),
+            row.get("unmatched_in_amount", 0),
+            row.get("unmatched_out_amount", 0),
         ])
     snap = report["latest_snapshot"]
     writer.writerow([])
