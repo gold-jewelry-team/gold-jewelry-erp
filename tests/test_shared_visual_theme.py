@@ -7,7 +7,7 @@ from app.main import app
 
 client = TestClient(app)
 STATIC_DIR = Path(__file__).resolve().parents[1] / "app" / "static"
-THEME_LINK = '<link rel="stylesheet" href="/theme.css?v=botanical-jewelry-bunny-global-20261127e">'
+THEME_LINK = '<link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">'
 INDEX_THEME_LINK = THEME_LINK
 
 
@@ -195,3 +195,20 @@ def test_saved_operations_show_compact_dutch_rabbit_confirmation_without_masking
     assert ".bunny-context-note.is-feedback" in theme
     assert ".bunny-context-note.is-feedback .bunny-context-art" in theme
     assert "@media(max-width:420px)" in theme
+
+
+def test_mobile_shared_theme_improves_touch_targets_and_contains_wide_content() -> None:
+    response = client.get("/theme.css?v=mobile-comfort-20261204a")
+
+    assert response.status_code == 200
+    css = response.text
+    assert "@media(max-width:899px)" in css
+    assert "overflow-x:clip" in css
+    assert "min-height:46px" in css
+    assert "font-size:16px" in css
+    assert ".table-wrap" in css
+    assert "overscroll-behavior-x:contain" in css
+    assert "env(safe-area-inset-bottom)" in css
+    assert "@media(max-width:560px)" in css
+    assert "@media(max-width:380px)" in css
+    assert "prefers-reduced-motion:reduce" in css
