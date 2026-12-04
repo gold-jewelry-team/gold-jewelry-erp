@@ -673,7 +673,7 @@ $("siteSelect").addEventListener("change",()=>{state.siteId=$("siteSelect").valu
 $("accountSelect").addEventListener("change",async()=>{
  state.accountId=$("accountSelect").value;
  state.guideLinesAcknowledgedForImport="";state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;
- renderPendingTransfers();renderBankWorkflowGuide();
+ renderAccounts();renderPendingTransfers();renderBankWorkflowGuide();
  await loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error"));
 });
 $("refreshBankData").addEventListener("click",()=>refreshAll().catch(e=>status("cashBankStatus",e.message,"error")));
