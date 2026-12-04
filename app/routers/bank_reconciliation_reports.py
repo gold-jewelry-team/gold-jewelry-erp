@@ -5,9 +5,15 @@ from io import StringIO
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
+from app.models.bank_account import BankTransaction
+from app.models.bank_statement import BankStatementLine
+from app.models.bank_reconciliation_review import BankReconciliationReviewEvent
 from app.services.bank_reconciliation_reports import build_bank_reconciliation_report, list_bank_statement_lines_for_period
+from app.services.bank_reconciliation_reviews import build_bank_reconciliation_review_queue
 
 router = APIRouter(
     prefix="/companies/{company_id}/bank-accounts/{account_id}/reconciliation-report",
@@ -211,3 +217,122 @@ def export_report_csv(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+class BankReconciliationReviewCreate(BaseModel):
+    source_type: str = Field(pattern="^(STATEMENT_LINE|BANK_TRANSACTION)$")
+    source_id: UUID
+    status: str = Field(pattern="^(OPEN|IN_PROGRESS|RESOLVED|NOT_AN_ISSUE)$")
+    resolution_code: str | None = Field(
+        default=None,
+        pattern="^(LEDGER_ALREADY_RECORDED|STATEMENT_IMPORT_MISSING|DATE_MISMATCH|AMOUNT_MISMATCH|DUPLICATE_CONFIRMED|IGNORE_CONFIRMED|BANK_CONFIRMATION_REQUIRED|OTHER)$",
+    )
+    assigned_to_name: str | None = Field(default=None, max_length=120)
+    reviewer_name: str = Field(min_length=1, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _review_event_result(event: BankReconciliationReviewEvent) -> dict:
+    return {
+        "id": event.id,
+        "source_type": "STATEMENT_LINE" if event.statement_line_id else "BANK_TRANSACTION",
+        "source_id": event.statement_line_id or event.bank_transaction_id,
+        "status": event.status,
+        "resolution_code": event.resolution_code,
+        "assigned_to_name": event.assigned_to_name,
+        "reviewer_name": event.reviewer_name,
+        "note": event.note,
+        "created_at": event.created_at,
+    }
+
+
+@router.get("/reviews")
+def get_review_queue(
+    company_id: UUID,
+    account_id: UUID,
+    period_start: date = Query(...),
+    period_end: date = Query(...),
+    status: str | None = Query(default=None),
+    source_type: str | None = Query(default=None),
+    limit: int = Query(default=500, ge=1, le=2000),
+    db: Session = Depends(get_db),
+):
+    try:
+        return build_bank_reconciliation_review_queue(
+            db,
+            company_id=company_id,
+            bank_account_id=account_id,
+            period_start=period_start,
+            period_end=period_end,
+            status=status,
+            source_type=source_type,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=404 if "不存在" in str(exc) else 422,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/reviews", status_code=201)
+def create_review_event(
+    company_id: UUID,
+    account_id: UUID,
+    payload: BankReconciliationReviewCreate,
+    db: Session = Depends(get_db),
+):
+    if payload.status in {"RESOLVED", "NOT_AN_ISSUE"} and not payload.resolution_code:
+        raise HTTPException(status_code=422, detail="結案或確認非問題時，必須選擇處理結論。")
+    if payload.resolution_code == "OTHER" and not (payload.note or "").strip():
+        raise HTTPException(status_code=422, detail="選擇其他原因時，請填寫處理備註。")
+
+    if payload.source_type == "STATEMENT_LINE":
+        source = db.scalar(
+            select(BankStatementLine).where(
+                BankStatementLine.id == payload.source_id,
+                BankStatementLine.company_id == company_id,
+                BankStatementLine.bank_account_id == account_id,
+            )
+        )
+        if source is None:
+            raise HTTPException(status_code=404, detail="找不到此公司及銀行帳戶的對帳單明細。")
+        event = BankReconciliationReviewEvent(
+            company_id=company_id,
+            bank_account_id=account_id,
+            statement_line_id=source.id,
+            status=payload.status,
+            resolution_code=payload.resolution_code,
+            assigned_to_name=(payload.assigned_to_name or "").strip() or None,
+            reviewer_name=payload.reviewer_name.strip(),
+            note=(payload.note or "").strip() or None,
+        )
+    else:
+        source = db.scalar(
+            select(BankTransaction).where(
+                BankTransaction.id == payload.source_id,
+                BankTransaction.company_id == company_id,
+                BankTransaction.bank_account_id == account_id,
+            )
+        )
+        if source is None:
+            raise HTTPException(status_code=404, detail="找不到此公司及銀行帳戶的帳面流水。")
+        event = BankReconciliationReviewEvent(
+            company_id=company_id,
+            bank_account_id=account_id,
+            bank_transaction_id=source.id,
+            status=payload.status,
+            resolution_code=payload.resolution_code,
+            assigned_to_name=(payload.assigned_to_name or "").strip() or None,
+            reviewer_name=payload.reviewer_name.strip(),
+            note=(payload.note or "").strip() or None,
+        )
+
+    db.add(event)
+    try:
+        db.commit()
+        db.refresh(event)
+    except Exception:
+        db.rollback()
+        raise
+    return _review_event_result(event)

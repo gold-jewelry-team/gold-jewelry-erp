@@ -6,6 +6,7 @@ from app.core.actor_context import current_actor
 from app.models import (
     BankAccount,
     BankReconciliationSnapshot,
+    BankReconciliationReviewEvent,
     BankStatementImport,
     BankStatementLine,
     BankTransaction,
@@ -53,6 +54,7 @@ MODEL_RESOURCE = {
     BankStatementImport: "bank_reconciliation",
     BankStatementLine: "bank_reconciliation",
     BankReconciliationSnapshot: "bank_reconciliation",
+    BankReconciliationReviewEvent: "bank_reconciliation",
     DailyClosing: "daily_closing",
     DailyCashCount: "daily_closing",
     GoldMaterialMovement: "gold_material",
