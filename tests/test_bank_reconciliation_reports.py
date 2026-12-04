@@ -370,6 +370,7 @@ def test_report_classifies_statement_and_ledger_difference_causes_without_double
     assert result["net_difference"]==Decimal("-7.00")
     assert analysis["classification_complete"] is True
     assert analysis["explained_difference"]==Decimal("-7.00")
+    assert sum((item["difference_impact"] for item in analysis["items"]),Decimal("0.00"))==result["net_difference"]
     assert analysis["residual_difference"]==Decimal("0.00")
     assert analysis["duplicate_line_count"]==1
     assert analysis["duplicate_total_amount"]==Decimal("100.00")
