@@ -178,6 +178,8 @@ jobs:
         run: node --test tests/bank_operation_retry_conflict_runtime.test.js
       - name: Run banking account switch runtime tests
         run: node --test tests/banking_account_switch_runtime.test.js
+      - name: Run banking CSV import preview runtime tests
+        run: node --test tests/banking_csv_import_preview_runtime.test.js
       - name: Run inventory transfer retry runtime tests
         run: node --test tests/inventory_transfer_retry_runtime.test.js
       - name: Run inventory adjustment retry runtime tests
