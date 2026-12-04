@@ -521,7 +521,9 @@ async function loadSupplierReconciliation(){
 }
 
 function renderImports(){
+ const selected=$("importSelect").value;
  $("importSelect").innerHTML='<option value="">請選擇批次</option>'+state.imports.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.source_file_name)+' · '+esc(x.row_count)+' 筆 · '+esc(fmtDate(x.created_at))+'</option>').join("");
+ if(selected&&state.imports.some(x=>x.id===selected))$("importSelect").value=selected;
 }
 function lineCandidateOptions(line){
  const targetDate=line.transaction_date;
@@ -551,7 +553,7 @@ async function loadCompanies(){
 }
 async function onCompanyChange(){
  state.companyId=$("companySelect").value;state.siteId="";state.accountId="";state.sites=[];state.accounts=[];state.imports=[];state.lines=[];state.transactions=[];state.snapshots=[];state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);
- if(!state.companyId){state.pendingTransfers=[];state.supplierReconciliation=null;state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();renderSupplierReconciliation();status("scopeStatus","請先選擇公司。");return;}
+ if(!state.companyId){state.pendingTransfers=[];state.supplierReconciliation=null;state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();renderSupplierReconciliation();status("scopeStatus","請先選擇公司。");renderBankWorkflowGuide();return;}
  const [sites]=await Promise.all([api("/companies/"+state.companyId+"/sites"),loadAccounts(),loadPendingTransfers()]);
  state.sites=sites;$("siteSelect").innerHTML='<option value="">選擇據點</option>'+sites.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'（'+esc(x.code)+'）</option>').join("");
  if(sites.length===1)$("siteSelect").value=sites[0].id;
@@ -1302,7 +1304,8 @@ state.guideReportPreviewDone=false;
 state.guideSnapshotCreated=false;
 state.guideNextTarget="bankScopePanel";
 function goToBankGuide(targetId){
- const target=$(targetId);
+ let target=$(targetId);
+ if(targetId==="statementLines"&&!$("importSelect").value)target=$("importSelect");
  if(!target)return;
  const group=target.closest("details.bank-workflow-group");
  if(group)group.open=true;
