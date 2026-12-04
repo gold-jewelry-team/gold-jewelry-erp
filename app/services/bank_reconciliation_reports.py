@@ -94,15 +94,15 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
     unmatched_transactions=[row for row in transactions if row.id not in matched_transaction_ids]
 
     statement_reason_specs=(
-        ("BANK_FEE_POSSIBLE","可能未登錄手續費","名稱含手續費、跨行費、匯費或費用等關鍵字；請人工核對銀行摘要。",
+        ("BANK_FEE_POSSIBLE","可能未登錄手續費流水","名稱含手續費、跨行費、匯費或費用等關鍵字；請人工核對銀行摘要。",
          ("手續費","跨行費","匯費","服務費","費用","bank fee","fee")),
-        ("INTEREST_POSSIBLE","可能未登錄利息收入","名稱含利息或存息等關鍵字；請人工核對銀行摘要。",
+        ("INTEREST_POSSIBLE","可能未登錄利息流水","名稱含利息或存息等關鍵字；請人工核對銀行摘要。",
          ("利息","存息","interest")),
-        ("TRANSFER_POSSIBLE","可能為轉帳或匯款","名稱含轉帳、轉入、轉出或匯款等關鍵字；請核對往來帳戶。",
+        ("TRANSFER_POSSIBLE","可能未登錄轉帳／匯款流水","名稱含轉帳、轉入、轉出或匯款等關鍵字；請核對往來帳戶。",
          ("轉帳","轉入","轉出","匯款","transfer")),
-        ("CASH_DEPOSIT_POSSIBLE","可能為現金存款","名稱含存款或存入等關鍵字；請核對是否漏登銀行存款。",
+        ("CASH_DEPOSIT_POSSIBLE","可能未登錄存款流水","名稱含存款或存入等關鍵字；請核對是否漏登銀行存款。",
          ("存款","存入","deposit")),
-        ("CASH_WITHDRAWAL_POSSIBLE","可能為現金提款","名稱含提款或提領等關鍵字；請核對是否漏登銀行提款。",
+        ("CASH_WITHDRAWAL_POSSIBLE","可能未登錄提款流水","名稱含提款或提領等關鍵字；請核對是否漏登銀行提款。",
          ("提款","提領","withdrawal")),
     )
 
@@ -113,8 +113,8 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
                 return key,label,note
         return (
             "OTHER_UNMATCHED_STATEMENT",
-            "其他未配對銀行明細",
-            "銀行帳單有此筆交易，但尚未配對帳面流水；請核對日期、方向、金額及參考編號。",
+            "尚未登錄帳面流水的銀行明細",
+            "銀行帳單有此筆交易，但帳面尚無配對流水；請核對是否漏登、日期、方向、金額及參考編號。",
         )
 
     statement_groups={}
