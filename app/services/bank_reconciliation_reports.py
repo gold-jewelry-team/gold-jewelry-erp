@@ -95,7 +95,7 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
 
     statement_reason_specs=(
         ("BANK_FEE_POSSIBLE","可能未登錄手續費流水","名稱含手續費、跨行費、匯費或費用等關鍵字；請人工核對銀行摘要。",
-         ("手續費","跨行費","匯費","服務費","費用","bank fee","fee")),
+         ("手續費","跨行費","匯費","服務費","費用","bank fee")),
         ("INTEREST_POSSIBLE","可能未登錄利息流水","名稱含利息或存息等關鍵字；請人工核對銀行摘要。",
          ("利息","存息","interest")),
         ("TRANSFER_POSSIBLE","可能未登錄轉帳／匯款流水","名稱含轉帳、轉入、轉出或匯款等關鍵字；請核對往來帳戶。",
