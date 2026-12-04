@@ -729,14 +729,13 @@ $("closeBankReviewEditor").addEventListener("click",closeBankReviewEditor);
 $("cancelBankReview").addEventListener("click",closeBankReviewEditor);
 $("exportBankReviewQueue").addEventListener("click",()=>{try{exportBankReviewQueueCsv();}catch(error){status("bankReviewStatus",error.message,"error");}});
 
-$("accountList").addEventListener("click",async e=>{
- const button=e.target.closest("[data-use-account]");
- if(!button)return;
- const accountId=button.dataset.useAccount;
- if(!state.accounts.some(row=>row.account.id===accountId)){
+async function useBankAccount(accountId,button){
+ const account=state.accounts.find(row=>row.account.id===accountId);
+ if(!account){
   status("scopeStatus","找不到這個銀行帳戶，請重新整理帳戶清單。","error");
   return;
  }
+ const originalLabel=button.textContent;
  button.disabled=true;
  button.textContent="正在載入…";
  status("scopeStatus","正在切換帳戶並載入流水明細…");
@@ -757,13 +756,27 @@ $("accountList").addEventListener("click",async e=>{
    detailPanel.classList.add("bank-guide-section-focus");
    window.setTimeout(()=>detailPanel.classList.remove("bank-guide-section-focus"),1400);
   }
-  const account=selectedAccount();
-  status("scopeStatus","已切換至 "+(account?accountText(account):"所選銀行帳戶")+"，帳戶流水已更新。","success");
+  status("scopeStatus","已切換至 "+accountText(account)+"，帳戶流水已更新。","success");
  }catch(error){
   status("scopeStatus","帳戶已選取，但載入明細失敗："+error.message,"error");
   renderAccounts();
+ }finally{
+  if(button.isConnected){
+   button.disabled=false;
+   button.textContent=originalLabel;
+  }
  }
-});
+}
+// Use document-level capture so this action remains available even when the
+// account panel is moved into or out of a collapsible workflow group.
+document.addEventListener("click",event=>{
+ const button=event.target instanceof Element
+  ?event.target.closest("#accountList [data-use-account]")
+  :null;
+ if(!button||button.disabled)return;
+ event.preventDefault();
+ return useBankAccount(button.dataset.useAccount,button);
+},true);
 $("accountForm").addEventListener("submit",async e=>{
  e.preventDefault();const button=e.submitter;button.disabled=true;status("accountStatus","正在建立帳戶…");
  try{
