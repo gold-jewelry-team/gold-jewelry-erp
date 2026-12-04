@@ -857,7 +857,10 @@ $("statementLines").addEventListener("click",async e=>{
    await api(base+"/adjustment",{method:"POST",body:JSON.stringify({transaction_type:$("adjustmentType").value,created_by_name:actor,reason})});
    status("lineActionStatus","銀行調整流水已建立並完成配對。","success");
   }
+  state.guideLinesAcknowledgedForImport="";
+  $("statementReviewAcknowledgementNote").textContent="明細狀態已變更，請重新檢查這個批次後再繼續月結。";
   await loadLines($("importSelect").value);await loadAccountDetails();
+  renderBankWorkflowGuide();
  }catch(err){status("lineActionStatus",err.message,"error");}finally{button.disabled=false;}
 });
 $("snapshotForm").addEventListener("submit",async e=>{
@@ -1354,6 +1357,7 @@ $("importSelect").addEventListener("change",()=>{
  state.guideLinesAcknowledgedForImport="";
  state.guideReportPreviewDone=false;
  state.guideSnapshotCreated=false;
+ $("statementReviewAcknowledgementNote").textContent="此確認只更新本頁的操作指引，不會更改或儲存任何銀行交易資料。";
  renderBankWorkflowGuide();
 });
 $("reportStart").addEventListener("change",()=>{state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;renderBankWorkflowGuide();});
