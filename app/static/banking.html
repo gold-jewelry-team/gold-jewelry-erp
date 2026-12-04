@@ -1072,7 +1072,7 @@ async function ensureBankStatementPreview(file){
  const scopeChanged=statementPreview&&(
   statementPreview.companyId!==state.companyId||statementPreview.accountId!==state.accountId
  );
- if(!statementPreview||statementPreview.file!==file||scopeChanged)await previewBankStatementFile();
+ if(!statementPreview||statementPreview.file!==file||scopeChanged||(statementPreview.valid&&!statementPreview.serverPreview))await previewBankStatementFile();
  if(!statementPreview||statementPreview.file!==file)throw new Error("請重新選擇 CSV，並等候檔案預檢完成。");
  if(!statementPreview.valid)throw new Error(statementPreview.error||"CSV 格式檢查未通過，請修正檔案後再匯入。");
  if(!statementPreview.serverPreview)throw new Error(statementPreview.serverPreviewError||"伺服器端重複及流水核對尚未完成，請重新選擇檔案或更新頁面後再試。");
