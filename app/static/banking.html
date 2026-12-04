@@ -727,6 +727,9 @@ $("accountForm").addEventListener("submit",async e=>{
  try{
   if(!state.companyId)throw new Error("請先選擇公司。");
   const value=$("openingAt").value;if(!value)throw new Error("請輸入期初日期時間。");
+  const bankName=$("bankName").value.trim(),accountName=$("accountName").value.trim();
+  const last4=$("accountLast4").value.trim(),opening=$("openingBalance").value;
+  if(!confirm("即將建立銀行帳戶：\n銀行："+bankName+"\n帳戶："+accountName+"\n末四碼："+last4+"\n期初餘額：NT$ "+fmtMoney(opening)+"\n起算時間："+value+"\n\n請確認期初餘額與日期正確，避免影響後續帳戶餘額。"))return;
   const row=await api("/companies/"+state.companyId+"/bank-accounts",{method:"POST",body:JSON.stringify({
    bank_name:$("bankName").value.trim(),account_name:$("accountName").value.trim(),account_last4:$("accountLast4").value.trim(),
    opening_balance:$("openingBalance").value,opening_balance_at:new Date(value).toISOString()
@@ -746,6 +749,14 @@ $("cashBankForm").addEventListener("submit",async e=>{
    site_id:state.siteId,amount:$("cashBankAmount").value,created_by_name:$("cashBankActor").value.trim(),
    reference_no:$("cashBankReference").value.trim()||null,note:$("cashBankNote").value.trim()||null
   };
+  const amount=Number(requestPayload.amount);
+  if(!Number.isFinite(amount)||amount<=0)throw new Error("金額必須大於 0。");
+  const account=selectedAccount();
+  const operationLabel=kind==="deposit"?"現金存入銀行":"銀行提款至現金櫃";
+  const impact=kind==="deposit"?"會同時增加銀行帳戶餘額並記錄現金櫃支出。":"會同時減少銀行帳戶餘額並記錄現金櫃收入。";
+  if(!confirm("請確認這筆存提款：\n操作："+operationLabel+"\n銀行帳戶："+(account?accountText(account):"未選擇")+
+   "\n據點："+$("siteSelect").selectedOptions[0]?.textContent+"\n金額：NT$ "+fmtMoney(amount)+"\n經手人："+requestPayload.created_by_name+
+   "\n\n"+impact+"\n確定要建立流水？"))return;
   const storageKey="gold-erp:bank-cash-operation:"+state.companyId;
   const idempotencyKey=pendingBankOperationKey(storageKey,requestPayload);
   try{
@@ -768,6 +779,15 @@ $("transferForm").addEventListener("submit",async e=>{
    from_account_id:$("transferFrom").value,to_account_id:$("transferTo").value,amount:$("transferAmount").value,
    created_by_name:$("transferActor").value.trim(),reference_no:$("transferReference").value.trim()||null,note:$("transferNote").value.trim()||null
   };
+  if(!requestPayload.from_account_id||!requestPayload.to_account_id)throw new Error("請選擇轉出及轉入帳戶。");
+  if(requestPayload.from_account_id===requestPayload.to_account_id)throw new Error("轉出與轉入帳戶不可相同。");
+  const from=state.accounts.find(x=>x.account.id===requestPayload.from_account_id);
+  const to=state.accounts.find(x=>x.account.id===requestPayload.to_account_id);
+  const transferAmount=Number(requestPayload.amount);
+  if(!Number.isFinite(transferAmount)||transferAmount<=0)throw new Error("轉帳金額必須大於 0。");
+  if(!confirm("請再次核對銀行互轉：\n轉出："+(from?accountText(from):"未選擇")+
+   "\n轉入："+(to?accountText(to):"未選擇")+"\n金額：NT$ "+fmtMoney(transferAmount)+
+   "\n經手人："+requestPayload.created_by_name+"\n\n確認後會建立轉出及轉入兩筆銀行流水，不會產生現金櫃異動。\n確定繼續？"))return;
   const storageKey="gold-erp:bank-account-transfer:"+state.companyId;
   const idempotencyKey=pendingBankOperationKey(storageKey,requestPayload);
   try{
@@ -788,11 +808,17 @@ $("importForm").addEventListener("submit",async e=>{
   if(!state.companyId||!state.accountId)throw new Error("請先選擇公司及銀行帳戶。");
   const file=$("statementFile").files[0];if(!file)throw new Error("請選擇 CSV 檔案。");
   if(file.size>2*1024*1024)throw new Error("CSV 檔案不可超過 2 MB。");
+  const account=selectedAccount();
+  if(!confirm("準備匯入銀行對帳單：\n銀行帳戶："+(account?accountText(account):"未選擇")+
+   "\n檔案："+file.name+"\n大小："+(file.size/1024).toFixed(1)+" KB\n匯入人："+$("importActor").value.trim()+
+   "\n\n系統會建立對帳單匯入批次，並嘗試比對既有流水。請確認檔案屬於這個帳戶及正確月份。\n確定匯入？"))return;
   const csv=await file.text();
   const row=await api("/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/statement-imports",{method:"POST",body:JSON.stringify({
    csv_content:csv,source_file_name:file.name,imported_by_name:$("importActor").value.trim()
   })});
   $("importForm").reset();await loadAccountDetails();$("importSelect").value=row.id;await loadLines(row.id);
+  state.guideLinesAcknowledgedForImport="";state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;
+  renderBankWorkflowGuide();
   status("importStatus","匯入完成，共 "+row.row_count+" 筆明細；請檢查未配對及重複項目。","success");
  }catch(err){status("importStatus",err.message,"error");}finally{button.disabled=false;}
 });
@@ -806,16 +832,26 @@ $("statementLines").addEventListener("click",async e=>{
   if(button.dataset.match){
    const select=$("statementLines").querySelector('[data-match-select="'+CSS.escape(lineId)+'"]');
    if(!select?.value)throw new Error("請先選擇要配對的銀行流水。");
+   const statementLine=state.lines.find(line=>String(line.id)===String(lineId));
+   const bankTransaction=state.transactions.find(tx=>String(tx.id)===String(select.value));
+   if(!bankTransaction)throw new Error("找不到所選銀行流水，請更新流水清單後再試。");
+   if(!confirm("請確認要建立這組配對：\n銀行對帳單："+(statementLine?.transaction_date||"")+" · "+(statementLine?.description||"")+
+    " · NT$ "+fmtMoney(statementLine?.amount)+"\n帳面流水："+fmtDate(bankTransaction.occurred_at)+" · "+bankDirectionLabel(bankTransaction.direction,{IN:"收入",OUT:"支出"})+
+    " · NT$ "+fmtMoney(bankTransaction.amount)+"\n\n配對只建立兩筆資料的關聯，不會新增流水或再次改變帳戶餘額。\n確定配對？"))return;
    await api(base+"/match",{method:"POST",body:JSON.stringify({bank_transaction_id:select.value})});
    status("lineActionStatus","銀行流水配對完成。","success");
   }else if(button.dataset.ignore){
-   if(!confirm("確定將這筆未配對明細標記為忽略？"))return;
+   if(!confirm("確定將這筆銀行對帳單明細標記為「已忽略」？\n\n這不會新增銀行流水，但明細仍會計入對帳單淨額，月結快照可能因此顯示「需檢查」。請確認不是漏記或尚未找到的交易。"))return;
    await api(base+"/ignore",{method:"POST"});
    status("lineActionStatus","已標記為忽略。","success");
   }else{
    const actor=$("adjustmentActor").value.trim(),reason=$("adjustmentReason").value.trim();
    if(!actor||!reason)throw new Error("建立調整前，請填寫經手人及調整原因。");
-   if(!confirm("確定依這筆銀行對帳單明細建立調整流水？"))return;
+   const statementLine=state.lines.find(line=>String(line.id)===String(lineId));
+   if(!confirm("即將依銀行對帳單建立調整流水：\n日期："+(statementLine?.transaction_date||"")+
+    "\n摘要："+(statementLine?.description||"")+"\n金額：NT$ "+fmtMoney(statementLine?.amount)+
+    "\n調整類型："+$("adjustmentType").selectedOptions[0]?.textContent+"\n原因："+reason+
+    "\n\n此操作會新增銀行調整流水並完成配對，可能影響帳戶餘額。請先確認帳戶、金額及原因正確。\n確定建立？"))return;
    await api(base+"/adjustment",{method:"POST",body:JSON.stringify({transaction_type:$("adjustmentType").value,created_by_name:actor,reason})});
    status("lineActionStatus","銀行調整流水已建立並完成配對。","success");
   }
@@ -827,12 +863,25 @@ $("snapshotForm").addEventListener("submit",async e=>{
  try{
   if(!state.companyId||!state.accountId)throw new Error("請先選擇公司及銀行帳戶。");
   const importId=$("importSelect").value;if(!importId)throw new Error("請先選擇對帳單匯入批次。");
+  const start=$("periodStart").value,end=$("periodEnd").value;
+  if(!start||!end)throw new Error("請完整選擇對帳期間。");
+  if(start>end)throw new Error("對帳結束日不可早於開始日。");
+  const opening=Number($("statementOpening").value),closing=Number($("statementClosing").value);
+  if(!Number.isFinite(opening)||!Number.isFinite(closing))throw new Error("銀行期初及期末餘額必須是有效數字。");
+  const selectedImport=state.imports.find(item=>item.id===importId);
+  if(!confirm("即將建立銀行月結快照：\n銀行帳戶："+accountText(selectedAccount())+
+   "\n匯入批次："+(selectedImport?.source_file_name||"已選批次")+"\n期間："+start+" ～ "+end+
+   "\n銀行期初餘額：NT$ "+fmtMoney(opening)+"\n銀行期末餘額：NT$ "+fmtMoney(closing)+
+   "\n對帳人："+$("reconciledBy").value.trim()+
+   "\n\n快照會保存本次對帳結果，不會修改銀行流水；建立後不會直接覆寫。即使存在差異也可以保存，但結果會標示「需檢查」。\n請確認資料後再繼續。"))return;
   const row=await api("/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/reconciliation-snapshots",{method:"POST",body:JSON.stringify({
    import_id:importId,period_start:$("periodStart").value,period_end:$("periodEnd").value,
    statement_opening_balance:$("statementOpening").value,statement_closing_balance:$("statementClosing").value,
    reconciled_by_name:$("reconciledBy").value.trim(),note:$("snapshotNote").value.trim()||null
   })});
+  state.guideSnapshotCreated=true;
   await loadAccountDetails();
+  renderBankWorkflowGuide();
   status("snapshotStatus","快照已建立："+(row.status==="RECONCILED"?"已對平":"需檢查")+"；淨額差異 NT$ "+fmtMoney(row.net_difference)+"，期初差異 NT$ "+fmtMoney(row.opening_balance_difference)+"，期末差異 NT$ "+fmtMoney(row.closing_balance_difference),row.status==="RECONCILED"?"success":"error");
  }catch(err){status("snapshotStatus",err.message,"error");}finally{button.disabled=false;}
 });
@@ -1209,6 +1258,7 @@ $("reportForm").addEventListener("submit",async e=>{
   const base="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/reconciliation-report";
   const row=await api(base+q);
   renderBankMonthEndOverview(row,start,end,base,q);
+  state.guideReportPreviewDone=true;state.guideSnapshotCreated=false;renderBankWorkflowGuide();
   status("reportStatus","月結預覽已更新；本次查詢沒有寫入任何帳務資料。","success");
  }catch(err){status("reportStatus",err.message,"error");}finally{button.disabled=false;}
 });
