@@ -951,7 +951,7 @@ function exportBankReviewQueueCsv(){
  if(!items.length)throw new Error("目前清單沒有可匯出的覆核資料。");
  const cell=value=>{
   let textValue=String(value??"");
-  if(/^[\\s]*[=+\\-@]/.test(textValue))textValue="'"+textValue;
+  if(/^\s*[=+\-@]/.test(textValue))textValue="'"+textValue;
   return '"'+textValue.replace(/"/g,'""')+'"';
  };
  const rows=[["日期","來源類型","摘要","方向","金額","原始狀態","覆核進度","負責人","處理結論","覆核人","最近備註"]];
@@ -965,7 +965,7 @@ function exportBankReviewQueueCsv(){
    bankReviewResolutionLabels[latest.resolution_code]||"",latest.reviewer_name||"",latest.note||""
   ]);
  }
- const csv="\\uFEFF"+rows.map(row=>row.map(cell).join(",")).join("\\r\\n");
+ const csv="\uFEFF"+rows.map(row=>row.map(cell).join(",")).join("\r\n");
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
  const url=URL.createObjectURL(blob);
  const link=document.createElement("a");link.href=url;
