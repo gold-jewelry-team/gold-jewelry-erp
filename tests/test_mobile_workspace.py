@@ -587,3 +587,26 @@ def test_workspace_tabs_show_actions_without_redundant_helper_rows():
     assert 'nav.setAttribute("aria-label",label+"工作區")' in html
     # Other categories retain their contextual quick-navigation helpers.
     assert '本分類快速功能（點選直接定位）' in html
+
+
+def test_mobile_action_dock_reuses_existing_workspaces_and_scanner():
+    response = TestClient(app).get("/app")
+    assert response.status_code == 200
+    html = response.text
+
+    # The persistent dock delegates navigation to existing homepage shortcuts.
+    assert 'className="mobile-action-dock"' in html
+    assert 'aria-label","手機常用操作"' in html
+    assert 'target:"quoteWorkbenchPanel",focus:"quoteProductCode"' in html
+    assert 'target:"inventoryStockPanel",focus:"inventorySearch"' in html
+    assert 'target:"purchasingPanel"' in html
+    assert 'openCameraScanner("inventory")' in html
+    assert 'getAttribute("data-home-target")===action.target' in html
+    assert 'field.focus({preventScroll:true})' in html
+
+    # Reserve bottom space for the fixed dock and move existing floating helpers above it.
+    assert "body.mobile-action-dock-enabled{padding-bottom:calc(78px + env(safe-area-inset-bottom))}" in html
+    assert "#backToTop{bottom:calc(82px + env(safe-area-inset-bottom))}" in html
+    assert "#goToGoldPrice{bottom:calc(136px + env(safe-area-inset-bottom))}" in html
+    assert "@media(max-width:899px)" in html
+    assert "@media(max-width:360px)" in html
