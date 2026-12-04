@@ -402,3 +402,9 @@ def test_bank_period_statement_lines_use_reconciliation_view_and_bank_account_vi
     path="/companies/{company_id}/bank-accounts/{account_id}/reconciliation-report/statement-lines"
     assert permission_for_request(path,"GET")=="bank_reconciliation.view"
     assert additional_permissions_for_request(path,"GET")==["bank_accounts.view"]
+
+
+def test_bank_statement_csv_preview_uses_read_only_permissions():
+    path = "/companies/{company_id}/bank-accounts/{account_id}/statement-imports/preview"
+    assert permission_for_request(path, "POST") == "bank_reconciliation.view"
+    assert additional_permissions_for_request(path, "POST") == ["bank_accounts.view"]
