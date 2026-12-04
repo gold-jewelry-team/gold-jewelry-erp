@@ -120,6 +120,50 @@ main{width:100%}
 .review-history article p{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .review-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 @media(max-width:700px){.portfolio-review-workspace{padding:10px}.review-editor{padding:10px}.review-actions button{flex:1}}
+
+/* Guided banking workspace: progressively reveal the existing workflows without removing any feature. */
+.bank-workflow-guide{border:1px solid #dfe7df;background:linear-gradient(145deg,#fff 0%,#f8fbf7 100%)}
+.bank-guide-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.bank-guide-heading h2{margin-bottom:4px}
+.bank-guide-helper{flex:none;border-radius:999px;padding:5px 10px;background:#edf3ec;color:#45674d;font-size:11px;font-weight:750}
+.bank-guide-next{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 13px;padding:13px 14px;border:1px solid #e6ddc5;border-radius:12px;background:#fffaf0}
+.bank-guide-next>div{display:grid;gap:4px;min-width:0}
+.bank-guide-next strong{font-size:15px;color:#5b4a27;line-height:1.45}
+.bank-guide-next p{margin:0;font-size:12px;color:#75694f;line-height:1.55}
+.bank-guide-next button{flex:none;background:#314b39}
+.bank-guide-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bank-guide-step{display:flex;align-items:center;gap:9px;min-width:0;padding:10px;background:#fff;color:#344238;border:1px solid #e5eae4;text-align:left}
+.bank-guide-step:hover{background:#f6faf5;border-color:#b8cbb9}
+.bank-guide-step>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.bank-guide-step strong{font-size:12px;line-height:1.4}
+.bank-guide-step small{font-size:11px;font-weight:450;color:#707b72;line-height:1.4}
+.bank-guide-number{display:grid;place-items:center;flex:none;width:27px;height:27px;border-radius:50%;background:#edf2ed;color:#3d5a43;font-size:12px;font-weight:800}
+.bank-guide-arrow{margin-left:auto;color:#829286;font-size:20px}
+.bank-guide-footnote{margin:12px 0 0;color:#69756b;font-size:11px;line-height:1.6}
+.bank-workflow-group{border:1px solid #e3e8e1;border-radius:15px;background:#fff;overflow:hidden;box-shadow:0 2px 10px #1111}
+.bank-workflow-group>summary{list-style:none;cursor:pointer;padding:15px 48px 15px 16px;position:relative;font-size:16px;font-weight:800;color:#304337}
+.bank-workflow-group>summary::-webkit-details-marker{display:none}
+.bank-workflow-group>summary:after{content:"＋";position:absolute;right:17px;top:50%;transform:translateY(-50%);color:#4d6b52;font-size:21px}
+.bank-workflow-group[open]>summary:after{content:"－"}
+.bank-workflow-group>summary small{display:block;margin-top:4px;color:#758077;font-size:12px;font-weight:450;line-height:1.5}
+.bank-workflow-content{display:grid;gap:12px;padding:0 12px 12px}
+.bank-workflow-content>.panel,.bank-workflow-content>.two{margin:0}
+.bank-workflow-content>.panel{box-shadow:none}
+.bank-workflow-content>.two{gap:12px}
+.bank-workflow-content>.two>.panel{box-shadow:none}
+.bank-guide-section-focus{outline:3px solid #d8be80;outline-offset:3px;transition:outline-color .3s}
+@media(max-width:700px){
+ .bank-guide-heading{display:block}
+ .bank-guide-helper{display:inline-block;margin:0 0 8px}
+ .bank-guide-next{align-items:stretch;flex-direction:column}
+ .bank-guide-next button{width:100%}
+ .bank-guide-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .bank-guide-step{padding:9px 8px}
+ .bank-guide-step strong{font-size:12px}
+ .bank-workflow-group>summary{font-size:16px;padding:15px 42px 15px 13px}
+ .bank-workflow-content{padding:0 8px 8px}
+}
+
 </style>
 <link rel="stylesheet" href="/theme.css?v=botanical-jewelry-bunny-global-20261127e">
 </head>
@@ -131,7 +175,7 @@ main{width:100%}
 <aside class="bunny-page-guide" data-scene="banking" role="note" aria-label="道奇兔店長小提醒"><span class="bunny-page-guide-art"><svg viewBox="0 0 100 100" role="img" aria-label="黑白道奇兔店長"><ellipse cx="38" cy="24" rx="11" ry="24" fill="#252729" transform="rotate(-13 38 24)"/><ellipse cx="64" cy="23" rx="10" ry="23" fill="#fff" stroke="#d7d8d2" stroke-width="2" transform="rotate(12 64 23)"/><path d="M29 24q8-5 15 1" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="62" rx="34" ry="29" fill="#fff" stroke="#d7d8d2" stroke-width="2"/><path d="M22 51q2-19 25-18 14 0 20 13 3 8-3 14-11 9-26 5-14-3-16-14Z" fill="#252729"/><path d="M58 38q16-9 28 6 9 11 0 22-9 10-22 3-9-5-7-17Z" fill="#252729"/><ellipse cx="40" cy="60" rx="5" ry="6" fill="#252729"/><ellipse cx="69" cy="60" rx="5" ry="6" fill="#252729"/><circle cx="41.5" cy="58" r="1.8" fill="#fff"/><circle cx="70.5" cy="58" r="1.8" fill="#fff"/><ellipse cx="55" cy="72" rx="5" ry="3.5" fill="#e8a9a4"/><path d="M55 75q-5 6-10 1m10-1q5 6 10 1" fill="none" stroke="#8b7771" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="27" cy="78" rx="10" ry="5" fill="#fff" stroke="#d7d8d2" stroke-width="1.5"/><ellipse cx="75" cy="78" rx="10" ry="5" fill="#fff" stroke="#d7d8d2" stroke-width="1.5"/><path d="m83 17 3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#e4c16e"/></svg><svg class="bunny-page-guide-prop" viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="4" width="19" height="24" rx="3" fill="#fffdf6" stroke="#6e8c72" stroke-width="1.7"/><path d="M11 11h9M11 15h9M11 19h5" stroke="#c6a25a" stroke-width="1.8" stroke-linecap="round"/><path d="m18 23 2 2 4-5" fill="none" stroke="#6e8c72" stroke-width="2" stroke-linecap="round"/></svg></span><span class="bunny-page-guide-copy"><strong>銀行與對帳小幫手</strong><span>先核對公司、據點與帳戶，再進行存提款及對帳。</span></span><span class="bunny-page-guide-sparkle" aria-hidden="true">✦</span></aside>
 
 <main>
-<section class="panel">
+<section class="panel" id="bankScopePanel">
  <h2>作業範圍</h2>
  <p class="sub">先選擇公司與據點。銀行帳戶屬於公司；存提款會同步產生現金櫃異動，銀行帳戶互轉則只影響兩個銀行帳戶。</p>
  <div class="grid">
@@ -140,6 +184,25 @@ main{width:100%}
   <div class="field wide"><label for="accountSelect">目前銀行帳戶</label><select id="accountSelect"><option value="">請先新增或選擇帳戶</option></select></div>
  </div>
  <div id="scopeStatus" class="status" role="status"></div>
+</section>
+
+<section class="panel bank-workflow-guide" id="bankWorkflowGuide" aria-labelledby="bankWorkflowGuideTitle">
+ <div class="bank-guide-heading">
+  <div><h2 id="bankWorkflowGuideTitle">銀行作業指引</h2><p class="sub">跟著步驟走即可，不需要一次理解整個頁面。系統會依目前選擇的帳戶與進度，提示建議的下一個動作。</p></div>
+  <span class="bank-guide-helper">操作導覽</span>
+ </div>
+ <div id="bankGuideNext" class="bank-guide-next" aria-live="polite">
+  <div><span class="muted">建議下一步</span><strong>正在確認作業資料…</strong></div>
+ </div>
+ <div class="bank-guide-steps" aria-label="銀行作業步驟">
+  <button type="button" class="bank-guide-step" data-bank-guide-target="bankScopePanel"><span class="bank-guide-number">1</span><span><strong>選擇公司與帳戶</strong><small id="bankGuideScopeState">尚未確認</small></span><span class="bank-guide-arrow">›</span></button>
+  <button type="button" class="bank-guide-step" data-bank-guide-target="bankDailyOperations"><span class="bank-guide-number">2</span><span><strong>日常收付作業</strong><small id="bankGuideDailyState">需要時使用</small></span><span class="bank-guide-arrow">›</span></button>
+  <button type="button" class="bank-guide-step" data-bank-guide-target="bankStatementImportPanel"><span class="bank-guide-number">3</span><span><strong>匯入銀行對帳單</strong><small id="bankGuideImportState">尚未匯入</small></span><span class="bank-guide-arrow">›</span></button>
+  <button type="button" class="bank-guide-step" data-bank-guide-target="statementLines"><span class="bank-guide-number">4</span><span><strong>檢查差異明細</strong><small id="bankGuideLinesState">先選擇匯入批次</small></span><span class="bank-guide-arrow">›</span></button>
+  <button type="button" class="bank-guide-step" data-bank-guide-target="reconciliationReportPanel"><span class="bank-guide-number">5</span><span><strong>月結預覽</strong><small id="bankGuideReportState">尚未預覽</small></span><span class="bank-guide-arrow">›</span></button>
+  <button type="button" class="bank-guide-step" data-bank-guide-target="snapshotForm"><span class="bank-guide-number">6</span><span><strong>建立月結快照</strong><small id="bankGuideSnapshotState">尚未建立</small></span><span class="bank-guide-arrow">›</span></button>
+ </div>
+ <p class="bank-guide-footnote">第 2 步是日常作業，並非每次月結都必須執行。引導只協助確認流程，不會替你自動配對、忽略差異或建立帳務。</p>
 </section>
 
 <section class="two">
@@ -296,6 +359,8 @@ main{width:100%}
   <div class="field"><label for="lineStatusFilter">明細狀態</label><select id="lineStatusFilter"><option value="">全部狀態</option><option value="UNMATCHED">未配對</option><option value="MATCHED">已配對</option><option value="DUPLICATE">重複</option><option value="IGNORED">已忽略</option></select></div>
  </div>
  <div id="statementLines"><div class="empty">請選擇匯入批次</div></div>
+ <div class="actions"><button type="button" class="secondary" id="acknowledgeStatementReview">我已逐筆檢查這個批次</button></div>
+ <div class="muted" id="statementReviewAcknowledgementNote">此確認只更新本頁的操作指引，不會更改或儲存任何銀行交易資料。</div>
  <div class="grid" style="margin-top:12px">
   <div class="field"><label for="adjustmentType">未配對明細調整類型</label><select id="adjustmentType"><option value="BANK_FEE">銀行手續費</option><option value="INTEREST_IN">利息收入</option><option value="OTHER_ADJUSTMENT">其他調整</option></select></div>
   <div class="field"><label for="adjustmentActor">調整經手人</label><input id="adjustmentActor" maxlength="120"></div>
@@ -456,7 +521,9 @@ async function loadSupplierReconciliation(){
 }
 
 function renderImports(){
+ const selected=$("importSelect").value;
  $("importSelect").innerHTML='<option value="">請選擇批次</option>'+state.imports.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.source_file_name)+' · '+esc(x.row_count)+' 筆 · '+esc(fmtDate(x.created_at))+'</option>').join("");
+ if(selected&&state.imports.some(x=>x.id===selected))$("importSelect").value=selected;
 }
 function lineCandidateOptions(line){
  const targetDate=line.transaction_date;
@@ -486,7 +553,7 @@ async function loadCompanies(){
 }
 async function onCompanyChange(){
  state.companyId=$("companySelect").value;state.siteId="";state.accountId="";state.sites=[];state.accounts=[];state.imports=[];state.lines=[];state.transactions=[];state.snapshots=[];state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);
- if(!state.companyId){state.pendingTransfers=[];state.supplierReconciliation=null;state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();renderSupplierReconciliation();status("scopeStatus","請先選擇公司。");return;}
+ if(!state.companyId){state.pendingTransfers=[];state.supplierReconciliation=null;state.bankPortfolioOverview=null;renderBankPortfolioOverview(null);$("siteSelect").innerHTML='<option value="">請先選擇公司</option>';renderAccounts();renderTransactions();renderImports();renderLines();renderPendingTransfers();renderSupplierReconciliation();status("scopeStatus","請先選擇公司。");renderBankWorkflowGuide();return;}
  const [sites]=await Promise.all([api("/companies/"+state.companyId+"/sites"),loadAccounts(),loadPendingTransfers()]);
  state.sites=sites;$("siteSelect").innerHTML='<option value="">選擇據點</option>'+sites.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'（'+esc(x.code)+'）</option>').join("");
  if(sites.length===1)$("siteSelect").value=sites[0].id;
@@ -494,6 +561,8 @@ async function onCompanyChange(){
  renderPendingTransfers();
  await loadBankPortfolioOverview().catch(error=>status("bankPortfolioStatus",error.message,"error"));
  status("scopeStatus","公司資料已載入。","success");
+ state.guideLinesAcknowledgedForImport="";state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;
+ renderBankWorkflowGuide();
 }
 async function loadAccounts(){
  if(!state.companyId)return;
@@ -514,6 +583,7 @@ async function loadAccountDetails(){
  const currentImport=$("importSelect").value;
  if(currentImport&&state.imports.some(x=>x.id===currentImport))await loadLines(currentImport);
  else {$("statementLines").innerHTML='<div class="empty">請選擇匯入批次</div>';state.lines=[];}
+ renderBankWorkflowGuide();
 }
 async function loadLines(importId){
  if(!importId||!state.accountId)return;
@@ -521,6 +591,7 @@ async function loadLines(importId){
  const filter=$("lineStatusFilter").value;
  state.lines=await api(base+(filter?"?status="+encodeURIComponent(filter):""));
  renderLines();
+ renderBankWorkflowGuide();
 }
 async function refreshAll(){
  if(!state.companyId)return;
@@ -593,7 +664,12 @@ $("supplierReconRows").addEventListener("click",async e=>{
  }
 });
 $("siteSelect").addEventListener("change",()=>{state.siteId=$("siteSelect").value;});
-$("accountSelect").addEventListener("change",async()=>{state.accountId=$("accountSelect").value;renderPendingTransfers();await loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error"));});
+$("accountSelect").addEventListener("change",async()=>{
+ state.accountId=$("accountSelect").value;
+ state.guideLinesAcknowledgedForImport="";state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;
+ renderPendingTransfers();renderBankWorkflowGuide();
+ await loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error"));
+});
 $("refreshBankData").addEventListener("click",()=>refreshAll().catch(e=>status("cashBankStatus",e.message,"error")));
 $("refreshTransactions").addEventListener("click",()=>loadAccountDetails().catch(e=>status("scopeStatus",e.message,"error")));
 $("refreshBankPortfolio").addEventListener("click",()=>loadBankPortfolioOverview().catch(e=>status("bankPortfolioStatus",e.message,"error")));
@@ -653,6 +729,9 @@ $("accountForm").addEventListener("submit",async e=>{
  try{
   if(!state.companyId)throw new Error("請先選擇公司。");
   const value=$("openingAt").value;if(!value)throw new Error("請輸入期初日期時間。");
+  const bankName=$("bankName").value.trim(),accountName=$("accountName").value.trim();
+  const last4=$("accountLast4").value.trim(),opening=$("openingBalance").value;
+  if(!confirm("即將建立銀行帳戶：\n銀行："+bankName+"\n帳戶："+accountName+"\n末四碼："+last4+"\n期初餘額：NT$ "+fmtMoney(opening)+"\n起算時間："+value+"\n\n請確認期初餘額與日期正確，避免影響後續帳戶餘額。"))return;
   const row=await api("/companies/"+state.companyId+"/bank-accounts",{method:"POST",body:JSON.stringify({
    bank_name:$("bankName").value.trim(),account_name:$("accountName").value.trim(),account_last4:$("accountLast4").value.trim(),
    opening_balance:$("openingBalance").value,opening_balance_at:new Date(value).toISOString()
@@ -672,6 +751,14 @@ $("cashBankForm").addEventListener("submit",async e=>{
    site_id:state.siteId,amount:$("cashBankAmount").value,created_by_name:$("cashBankActor").value.trim(),
    reference_no:$("cashBankReference").value.trim()||null,note:$("cashBankNote").value.trim()||null
   };
+  const amount=Number(requestPayload.amount);
+  if(!Number.isFinite(amount)||amount<=0)throw new Error("金額必須大於 0。");
+  const account=selectedAccount();
+  const operationLabel=kind==="deposit"?"現金存入銀行":"銀行提款至現金櫃";
+  const impact=kind==="deposit"?"會同時增加銀行帳戶餘額並記錄現金櫃支出。":"會同時減少銀行帳戶餘額並記錄現金櫃收入。";
+  if(!confirm("請確認這筆存提款：\n操作："+operationLabel+"\n銀行帳戶："+(account?accountText(account):"未選擇")+
+   "\n據點："+$("siteSelect").selectedOptions[0]?.textContent+"\n金額：NT$ "+fmtMoney(amount)+"\n經手人："+requestPayload.created_by_name+
+   "\n\n"+impact+"\n確定要建立流水？"))return;
   const storageKey="gold-erp:bank-cash-operation:"+state.companyId;
   const idempotencyKey=pendingBankOperationKey(storageKey,requestPayload);
   try{
@@ -694,6 +781,15 @@ $("transferForm").addEventListener("submit",async e=>{
    from_account_id:$("transferFrom").value,to_account_id:$("transferTo").value,amount:$("transferAmount").value,
    created_by_name:$("transferActor").value.trim(),reference_no:$("transferReference").value.trim()||null,note:$("transferNote").value.trim()||null
   };
+  if(!requestPayload.from_account_id||!requestPayload.to_account_id)throw new Error("請選擇轉出及轉入帳戶。");
+  if(requestPayload.from_account_id===requestPayload.to_account_id)throw new Error("轉出與轉入帳戶不可相同。");
+  const from=state.accounts.find(x=>x.account.id===requestPayload.from_account_id);
+  const to=state.accounts.find(x=>x.account.id===requestPayload.to_account_id);
+  const transferAmount=Number(requestPayload.amount);
+  if(!Number.isFinite(transferAmount)||transferAmount<=0)throw new Error("轉帳金額必須大於 0。");
+  if(!confirm("請再次核對銀行互轉：\n轉出："+(from?accountText(from):"未選擇")+
+   "\n轉入："+(to?accountText(to):"未選擇")+"\n金額：NT$ "+fmtMoney(transferAmount)+
+   "\n經手人："+requestPayload.created_by_name+"\n\n確認後會建立轉出及轉入兩筆銀行流水，不會產生現金櫃異動。\n確定繼續？"))return;
   const storageKey="gold-erp:bank-account-transfer:"+state.companyId;
   const idempotencyKey=pendingBankOperationKey(storageKey,requestPayload);
   try{
@@ -714,11 +810,17 @@ $("importForm").addEventListener("submit",async e=>{
   if(!state.companyId||!state.accountId)throw new Error("請先選擇公司及銀行帳戶。");
   const file=$("statementFile").files[0];if(!file)throw new Error("請選擇 CSV 檔案。");
   if(file.size>2*1024*1024)throw new Error("CSV 檔案不可超過 2 MB。");
+  const account=selectedAccount();
+  if(!confirm("準備匯入銀行對帳單：\n銀行帳戶："+(account?accountText(account):"未選擇")+
+   "\n檔案："+file.name+"\n大小："+(file.size/1024).toFixed(1)+" KB\n匯入人："+$("importActor").value.trim()+
+   "\n\n系統會建立對帳單匯入批次，並嘗試比對既有流水。請確認檔案屬於這個帳戶及正確月份。\n確定匯入？"))return;
   const csv=await file.text();
   const row=await api("/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/statement-imports",{method:"POST",body:JSON.stringify({
    csv_content:csv,source_file_name:file.name,imported_by_name:$("importActor").value.trim()
   })});
   $("importForm").reset();await loadAccountDetails();$("importSelect").value=row.id;await loadLines(row.id);
+  state.guideLinesAcknowledgedForImport="";state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;
+  renderBankWorkflowGuide();
   status("importStatus","匯入完成，共 "+row.row_count+" 筆明細；請檢查未配對及重複項目。","success");
  }catch(err){status("importStatus",err.message,"error");}finally{button.disabled=false;}
 });
@@ -732,20 +834,33 @@ $("statementLines").addEventListener("click",async e=>{
   if(button.dataset.match){
    const select=$("statementLines").querySelector('[data-match-select="'+CSS.escape(lineId)+'"]');
    if(!select?.value)throw new Error("請先選擇要配對的銀行流水。");
+   const statementLine=state.lines.find(line=>String(line.id)===String(lineId));
+   const bankTransaction=state.transactions.find(tx=>String(tx.id)===String(select.value));
+   if(!bankTransaction)throw new Error("找不到所選銀行流水，請更新流水清單後再試。");
+   if(!confirm("請確認要建立這組配對：\n銀行對帳單："+(statementLine?.transaction_date||"")+" · "+(statementLine?.description||"")+
+    " · NT$ "+fmtMoney(statementLine?.amount)+"\n帳面流水："+fmtDate(bankTransaction.occurred_at)+" · "+bankDirectionLabel(bankTransaction.direction,{IN:"收入",OUT:"支出"})+
+    " · NT$ "+fmtMoney(bankTransaction.amount)+"\n\n配對只建立兩筆資料的關聯，不會新增流水或再次改變帳戶餘額。\n確定配對？"))return;
    await api(base+"/match",{method:"POST",body:JSON.stringify({bank_transaction_id:select.value})});
    status("lineActionStatus","銀行流水配對完成。","success");
   }else if(button.dataset.ignore){
-   if(!confirm("確定將這筆未配對明細標記為忽略？"))return;
+   if(!confirm("確定將這筆銀行對帳單明細標記為「已忽略」？\n\n這不會新增銀行流水，但明細仍會計入對帳單淨額，月結快照可能因此顯示「需檢查」。請確認不是漏記或尚未找到的交易。"))return;
    await api(base+"/ignore",{method:"POST"});
    status("lineActionStatus","已標記為忽略。","success");
   }else{
    const actor=$("adjustmentActor").value.trim(),reason=$("adjustmentReason").value.trim();
    if(!actor||!reason)throw new Error("建立調整前，請填寫經手人及調整原因。");
-   if(!confirm("確定依這筆銀行對帳單明細建立調整流水？"))return;
+   const statementLine=state.lines.find(line=>String(line.id)===String(lineId));
+   if(!confirm("即將依銀行對帳單建立調整流水：\n日期："+(statementLine?.transaction_date||"")+
+    "\n摘要："+(statementLine?.description||"")+"\n金額：NT$ "+fmtMoney(statementLine?.amount)+
+    "\n調整類型："+$("adjustmentType").selectedOptions[0]?.textContent+"\n原因："+reason+
+    "\n\n此操作會新增銀行調整流水並完成配對，可能影響帳戶餘額。請先確認帳戶、金額及原因正確。\n確定建立？"))return;
    await api(base+"/adjustment",{method:"POST",body:JSON.stringify({transaction_type:$("adjustmentType").value,created_by_name:actor,reason})});
    status("lineActionStatus","銀行調整流水已建立並完成配對。","success");
   }
+  state.guideLinesAcknowledgedForImport="";
+  $("statementReviewAcknowledgementNote").textContent="明細狀態已變更，請重新檢查這個批次後再繼續月結。";
   await loadLines($("importSelect").value);await loadAccountDetails();
+  renderBankWorkflowGuide();
  }catch(err){status("lineActionStatus",err.message,"error");}finally{button.disabled=false;}
 });
 $("snapshotForm").addEventListener("submit",async e=>{
@@ -753,12 +868,25 @@ $("snapshotForm").addEventListener("submit",async e=>{
  try{
   if(!state.companyId||!state.accountId)throw new Error("請先選擇公司及銀行帳戶。");
   const importId=$("importSelect").value;if(!importId)throw new Error("請先選擇對帳單匯入批次。");
+  const start=$("periodStart").value,end=$("periodEnd").value;
+  if(!start||!end)throw new Error("請完整選擇對帳期間。");
+  if(start>end)throw new Error("對帳結束日不可早於開始日。");
+  const opening=Number($("statementOpening").value),closing=Number($("statementClosing").value);
+  if(!Number.isFinite(opening)||!Number.isFinite(closing))throw new Error("銀行期初及期末餘額必須是有效數字。");
+  const selectedImport=state.imports.find(item=>item.id===importId);
+  if(!confirm("即將建立銀行月結快照：\n銀行帳戶："+accountText(selectedAccount())+
+   "\n匯入批次："+(selectedImport?.source_file_name||"已選批次")+"\n期間："+start+" ～ "+end+
+   "\n銀行期初餘額：NT$ "+fmtMoney(opening)+"\n銀行期末餘額：NT$ "+fmtMoney(closing)+
+   "\n對帳人："+$("reconciledBy").value.trim()+
+   "\n\n快照會保存本次對帳結果，不會修改銀行流水；建立後不會直接覆寫。即使存在差異也可以保存，但結果會標示「需檢查」。\n請確認資料後再繼續。"))return;
   const row=await api("/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/reconciliation-snapshots",{method:"POST",body:JSON.stringify({
    import_id:importId,period_start:$("periodStart").value,period_end:$("periodEnd").value,
    statement_opening_balance:$("statementOpening").value,statement_closing_balance:$("statementClosing").value,
    reconciled_by_name:$("reconciledBy").value.trim(),note:$("snapshotNote").value.trim()||null
   })});
+  state.guideSnapshotCreated=true;
   await loadAccountDetails();
+  renderBankWorkflowGuide();
   status("snapshotStatus","快照已建立："+(row.status==="RECONCILED"?"已對平":"需檢查")+"；淨額差異 NT$ "+fmtMoney(row.net_difference)+"，期初差異 NT$ "+fmtMoney(row.opening_balance_difference)+"，期末差異 NT$ "+fmtMoney(row.closing_balance_difference),row.status==="RECONCILED"?"success":"error");
  }catch(err){status("snapshotStatus",err.message,"error");}finally{button.disabled=false;}
 });
@@ -1135,6 +1263,7 @@ $("reportForm").addEventListener("submit",async e=>{
   const base="/companies/"+state.companyId+"/bank-accounts/"+state.accountId+"/reconciliation-report";
   const row=await api(base+q);
   renderBankMonthEndOverview(row,start,end,base,q);
+  state.guideReportPreviewDone=true;state.guideSnapshotCreated=false;renderBankWorkflowGuide();
   status("reportStatus","月結預覽已更新；本次查詢沒有寫入任何帳務資料。","success");
  }catch(err){status("reportStatus",err.message,"error");}finally{button.disabled=false;}
 });
@@ -1142,6 +1271,98 @@ $("openingAt").value=dateLocalNow();
 $("portfolioStart").value=todayLocal().slice(0,8)+"01";$("portfolioEnd").value=todayLocal();
 $("periodStart").value=todayLocal().slice(0,8)+"01";$("periodEnd").value=todayLocal();
 $("reportStart").value=todayLocal().slice(0,8)+"01";$("reportEnd").value=todayLocal();
+
+function mountBankWorkflowGroups(){
+ const main=document.querySelector("main");
+ const accountPanel=main.querySelector(":scope > .two");
+ const portfolioPanel=$("bankPortfolioOverviewPanel");
+ const cashPanel=$("cashBankForm")?.closest("section");
+ const transferPanel=$("transferForm")?.closest("section");
+ const transactionsPanel=$("transactionList")?.closest("section");
+ const pendingPanel=$("pendingTransferPanel");
+ const supplierPanel=$("supplierReconPanel");
+ const importPanel=$("bankStatementImportPanel");
+ const reconciliationPanel=main.querySelector(":scope > .reconciliation-tools");
+ const makeGroup=(id,title,description)=>{
+  const details=document.createElement("details");
+  details.id=id;details.className="bank-workflow-group";
+  const summary=document.createElement("summary");
+  summary.textContent=title;
+  const note=document.createElement("small");note.textContent=description;summary.appendChild(note);
+  const content=document.createElement("div");content.className="bank-workflow-content";
+  details.append(summary,content);return {details,content};
+ };
+ const account=makeGroup("bankAccountManagement","帳戶管理與餘額","新增銀行帳戶、設定期初餘額，或查看各帳戶目前餘額。");
+ const daily=makeGroup("bankDailyOperations","日常收付作業","存提款、銀行互轉、待連結付款及供應商轉帳核對。");
+ const month=makeGroup("bankReconciliationOperations","月結對帳流程","查看帳戶月結總覽、匯入對帳單、處理差異、預覽並建立快照。");
+ main.append(account.details,daily.details,month.details);
+ if(accountPanel)account.content.append(accountPanel);
+ [cashPanel,transferPanel,transactionsPanel,pendingPanel,supplierPanel].forEach(node=>{if(node)daily.content.append(node);});
+ [portfolioPanel,importPanel,reconciliationPanel].forEach(node=>{if(node)month.content.append(node);});
+}
+mountBankWorkflowGroups();
+
+state.guideLinesAcknowledgedForImport="";
+state.guideReportPreviewDone=false;
+state.guideSnapshotCreated=false;
+state.guideNextTarget="bankScopePanel";
+function goToBankGuide(targetId){
+ let target=$(targetId);
+ if(targetId==="statementLines"&&!$("importSelect").value)target=$("importSelect");
+ if(!target)return;
+ const group=target.closest("details.bank-workflow-group");
+ if(group)group.open=true;
+ target.scrollIntoView({behavior:"smooth",block:"start"});
+ target.classList.add("bank-guide-section-focus");
+ window.setTimeout(()=>target.classList.remove("bank-guide-section-focus"),1400);
+}
+function renderBankWorkflowGuide(){
+ if(!$("bankWorkflowGuide"))return;
+ const hasCompany=Boolean(state.companyId);
+ const hasAccount=Boolean(state.accountId);
+ const selectedImport=$("importSelect").value;
+ const hasSelectedImport=Boolean(selectedImport&&state.imports.some(row=>row.id===selectedImport));
+ $("bankGuideScopeState").textContent=!hasCompany?"請選擇公司":!hasAccount?"請新增或選擇帳戶":"已選定公司與帳戶";
+ $("bankGuideDailyState").textContent=hasAccount?"可隨時使用，不影響月結步驟":"選定帳戶後即可使用";
+ $("bankGuideImportState").textContent=!hasAccount?"請先選擇帳戶":state.imports.length?"已有 "+state.imports.length+" 個匯入批次":"尚未匯入對帳單";
+ $("bankGuideLinesState").textContent=!hasSelectedImport?"先選擇一個匯入批次":state.guideLinesAcknowledgedForImport===selectedImport?"已確認本次檢查":"請檢查未配對、重複及已忽略明細";
+ $("bankGuideReportState").textContent=state.guideReportPreviewDone?"本次已產生預覽":"尚未產生預覽";
+ $("bankGuideSnapshotState").textContent=state.guideSnapshotCreated?"本次已建立快照":state.snapshots.length?"已有歷史快照":"尚未建立快照";
+ let title="",description="",target="bankScopePanel",button="前往下一步";
+ if(!hasCompany){title="先選擇作業公司";description="選擇正確公司後，才能載入該公司的銀行帳戶。";target="bankScopePanel";}
+ else if(!hasAccount){title="新增或選擇銀行帳戶";description="先確認帳戶名稱、末四碼及期初餘額，避免後續入帳到錯誤帳戶。";target="bankAccountManagement";}
+ else if(!state.imports.length){title="匯入銀行對帳單";description="選擇目前帳戶的銀行 CSV，匯入前會再確認檔案及帳戶。";target="bankStatementImportPanel";}
+ else if(!hasSelectedImport){title="選擇要核對的匯入批次";description="先挑選正確月份與檔案，再檢查該批次的每筆明細。";target="bankStatementImportPanel";}
+ else if(state.guideLinesAcknowledgedForImport!==selectedImport){title="檢查這批對帳明細";description="逐筆查看未配對、重複及已忽略項目；確認處理方式後，再進行月結預覽。";target="statementLines";button="前往檢查明細";}
+ else if(!state.guideReportPreviewDone){title="產生月結預覽";description="確認對帳期間與差異總額。預覽是唯讀，不會改動帳務。";target="reconciliationReportPanel";}
+ else if(!state.guideSnapshotCreated){title="確認後建立月結快照";description="快照會保存本次結果。若仍有差異，系統會保留「需檢查」狀態，不會替你自動對平。";target="snapshotForm";}
+ else{title="本次流程已完成";description="可在下方查看最近的對帳快照；若要核對其他月份，請重新選擇匯入批次並產生預覽。";target="snapshotList";button="查看對帳紀錄";}
+ state.guideNextTarget=target;
+ $("bankGuideNext").innerHTML='<div><span class="muted">建議下一步</span><strong>'+esc(title)+'</strong><p>'+esc(description)+'</p></div><button type="button" id="bankGuideNextButton">'+esc(button)+'</button>';
+}
+$("bankGuideNext").addEventListener("click",()=>goToBankGuide(state.guideNextTarget));
+$("bankWorkflowGuide").addEventListener("click",event=>{
+ const step=event.target.closest("[data-bank-guide-target]");
+ if(step)goToBankGuide(step.dataset.bankGuideTarget);
+});
+$("acknowledgeStatementReview").addEventListener("click",()=>{
+ const importId=$("importSelect").value;
+ if(!importId){status("lineActionStatus","請先選擇對帳單匯入批次。","error");return;}
+ state.guideLinesAcknowledgedForImport=importId;
+ $("statementReviewAcknowledgementNote").textContent="已記錄你已檢查此批次（僅本次頁面有效，沒有更改帳務資料）。";
+ status("lineActionStatus","已更新本頁作業指引；請確認所有差異均已依實際情況處理。","success");
+ renderBankWorkflowGuide();
+});
+$("importSelect").addEventListener("change",()=>{
+ state.guideLinesAcknowledgedForImport="";
+ state.guideReportPreviewDone=false;
+ state.guideSnapshotCreated=false;
+ $("statementReviewAcknowledgementNote").textContent="此確認只更新本頁的操作指引，不會更改或儲存任何銀行交易資料。";
+ renderBankWorkflowGuide();
+});
+$("reportStart").addEventListener("change",()=>{state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;renderBankWorkflowGuide();});
+$("reportEnd").addEventListener("change",()=>{state.guideReportPreviewDone=false;state.guideSnapshotCreated=false;renderBankWorkflowGuide();});
+renderBankWorkflowGuide();
 loadCompanies().catch(e=>status("scopeStatus",e.message,"error"));
 
 function labelResponsiveTables(root=document){
