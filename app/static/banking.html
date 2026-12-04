@@ -27,6 +27,8 @@ button:disabled{opacity:.55;cursor:wait}a{color:#2c5c41}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .status{font-size:12px;min-height:20px;color:#526257;margin-top:8px;overflow-wrap:anywhere}.status.error{color:#b42318}.status.success{color:#267047}
 .item{border:1px solid #e7eae6;border-radius:11px;padding:11px;margin-top:8px;display:grid;gap:5px}
+.account-balance-card.selected{border-color:#b8cbb9;background:#f7fbf6;box-shadow:inset 0 0 0 1px #d8e5d6}
+.account-balance-card.selected .account-selected-label{background:#e5f0e4;color:#2f6842}
 .item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.item strong{font-size:14px}.muted{font-size:12px;color:#6a746d;line-height:1.5}
 .pill{display:inline-block;font-size:11px;background:#eef2ee;color:#405347;border-radius:30px;padding:3px 8px}
 .empty{font-size:13px;color:#788079;padding:16px 0;text-align:center}.hidden{display:none!important}
@@ -450,7 +452,11 @@ function rebuildAccountSelectors(){
  if(state.accounts.length){$("transferFrom").value=state.accountId||state.accounts[0].account.id;$("transferTo").value=state.accounts.find(x=>x.account.id!==$("transferFrom").value)?.account.id||"";}
 }
 function renderAccounts(){
- $("accountList").innerHTML=state.accounts.length?state.accounts.map(x=>'<article class="item"><div class="item-head"><strong>'+esc(accountText(x))+'</strong><span class="pill">'+(x.account.is_active?"使用中":"已停用")+'</span></div><strong>目前餘額：NT$ '+fmtMoney(x.current_balance)+'</strong><div class="muted">期初餘額 NT$ '+fmtMoney(x.account.opening_balance)+' · 起算 '+esc(fmtDate(x.account.opening_balance_at))+'</div><div class="actions"><button type="button" class="secondary" data-use-account="'+esc(x.account.id)+'">查看此帳戶</button></div></article>').join(""):'<div class="empty">尚未建立銀行帳戶</div>';
+ $("accountList").innerHTML=state.accounts.length?state.accounts.map(x=>{
+  const selected=x.account.id===state.accountId;
+  const accountStatus=x.account.is_active?"使用中":"已停用";
+  return '<article class="item account-balance-card'+(selected?' selected':'')+'"><div class="item-head"><strong>'+esc(accountText(x))+'</strong><span class="pill">'+accountStatus+(selected?' · 目前選用':'')+'</span></div><strong>目前餘額：NT$ '+fmtMoney(x.current_balance)+'</strong><div class="muted">期初餘額 NT$ '+fmtMoney(x.account.opening_balance)+' · 起算 '+esc(fmtDate(x.account.opening_balance_at))+'</div><div class="actions"><button type="button" class="secondary" data-use-account="'+esc(x.account.id)+'">'+(selected?'前往此帳戶流水':'切換並查看')+'</button></div></article>';
+ }).join(""):'<div class="empty">尚未建立銀行帳戶</div>';
  rebuildAccountSelectors();
 }
 const bankTransactionTypeLabels={CASH_DEPOSIT:"現金存入",CASH_WITHDRAWAL:"現金提款",TRANSFER_IN:"轉入",TRANSFER_OUT:"轉出",BANK_FEE:"銀行手續費",INTEREST_IN:"利息收入",OTHER_ADJUSTMENT:"其他調整"};
@@ -567,8 +573,8 @@ async function onCompanyChange(){
 async function loadAccounts(){
  if(!state.companyId)return;
  state.accounts=await api("/companies/"+state.companyId+"/bank-accounts");
- renderAccounts();
  if(!state.accounts.some(x=>x.account.id===state.accountId))state.accountId=state.accounts[0]?.account.id||"";
+ renderAccounts();
  $("accountSelect").value=state.accountId;
  if(state.accountId)await loadAccountDetails();
 }
@@ -723,7 +729,37 @@ $("closeBankReviewEditor").addEventListener("click",closeBankReviewEditor);
 $("cancelBankReview").addEventListener("click",closeBankReviewEditor);
 $("exportBankReviewQueue").addEventListener("click",()=>{try{exportBankReviewQueueCsv();}catch(error){status("bankReviewStatus",error.message,"error");}});
 
-$("accountList").addEventListener("click",async e=>{const b=e.target.closest("[data-use-account]");if(!b)return;state.accountId=b.dataset.useAccount;$("accountSelect").value=state.accountId;await loadAccountDetails().catch(err=>status("scopeStatus",err.message,"error"));});
+$("accountList").addEventListener("click",async e=>{
+ const button=e.target.closest("[data-use-account]");
+ if(!button)return;
+ const accountId=button.dataset.useAccount;
+ if(!state.accounts.some(row=>row.account.id===accountId)){
+  status("scopeStatus","找不到這個銀行帳戶，請重新整理帳戶清單。","error");
+  return;
+ }
+ button.disabled=true;
+ button.textContent="正在載入…";
+ status("scopeStatus","正在切換帳戶並載入流水明細…");
+ try{
+  state.accountId=accountId;
+  $("accountSelect").value=accountId;
+  await loadAccountDetails();
+  renderAccounts();
+  const dailyGroup=$("bankDailyOperations");
+  if(dailyGroup)dailyGroup.open=true;
+  const detailPanel=$("transactionList")?.closest("section");
+  if(detailPanel){
+   detailPanel.scrollIntoView({behavior:"smooth",block:"start"});
+   detailPanel.classList.add("bank-guide-section-focus");
+   window.setTimeout(()=>detailPanel.classList.remove("bank-guide-section-focus"),1400);
+  }
+  const account=selectedAccount();
+  status("scopeStatus","已切換至 "+(account?accountText(account):"所選銀行帳戶")+"，帳戶流水已更新。","success");
+ }catch(error){
+  status("scopeStatus","帳戶已選取，但載入明細失敗："+error.message,"error");
+  renderAccounts();
+ }
+});
 $("accountForm").addEventListener("submit",async e=>{
  e.preventDefault();const button=e.submitter;button.disabled=true;status("accountStatus","正在建立帳戶…");
  try{
@@ -736,7 +772,7 @@ $("accountForm").addEventListener("submit",async e=>{
    bank_name:$("bankName").value.trim(),account_name:$("accountName").value.trim(),account_last4:$("accountLast4").value.trim(),
    opening_balance:$("openingBalance").value,opening_balance_at:new Date(value).toISOString()
   })});
-  $("accountForm").reset();$("openingAt").value=dateLocalNow();await loadAccounts();state.accountId=row.id;$("accountSelect").value=row.id;await loadAccountDetails();await loadBankPortfolioOverview();
+  $("accountForm").reset();$("openingAt").value=dateLocalNow();await loadAccounts();state.accountId=row.id;$("accountSelect").value=row.id;renderAccounts();await loadAccountDetails();await loadBankPortfolioOverview();
   status("accountStatus","銀行帳戶已建立。","success");
  }catch(err){status("accountStatus",err.message,"error");}finally{button.disabled=false;}
 });
