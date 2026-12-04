@@ -244,10 +244,14 @@ def build_bank_reconciliation_report(session:Session,*,company_id:UUID,bank_acco
     adjustments=[]
     for kind in adjustment_types:
         rows=[tx for tx in transactions if tx.transaction_type==kind]
+        unmatched_rows=[tx for tx in unmatched_transactions if tx.transaction_type==kind]
         adjustments.append({"transaction_type":kind,
-            "in_amount":sum((tx.amount for tx in rows if tx.direction=="IN"),Decimal("0.00")),
-            "out_amount":sum((tx.amount for tx in rows if tx.direction=="OUT"),Decimal("0.00")),
-            "count":len(rows)})
+            "in_amount":sum((tx.amount for tx in rows if tx.direction=="IN"),zero),
+            "out_amount":sum((tx.amount for tx in rows if tx.direction=="OUT"),zero),
+            "count":len(rows),
+            "unmatched_count":len(unmatched_rows),
+            "unmatched_in_amount":sum((tx.amount for tx in unmatched_rows if tx.direction=="IN"),zero),
+            "unmatched_out_amount":sum((tx.amount for tx in unmatched_rows if tx.direction=="OUT"),zero)})
     snapshot=session.execute(select(BankReconciliationSnapshot).where(
         BankReconciliationSnapshot.company_id==company_id,
         BankReconciliationSnapshot.bank_account_id==bank_account_id,
