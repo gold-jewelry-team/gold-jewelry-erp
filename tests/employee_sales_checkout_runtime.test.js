@@ -36,6 +36,24 @@ test("sales selection keeps the work site visible and folds optional sale number
   assert.match(html,/saleExtraDetails"\)\.open=true/);
 });
 
+test("draft confirmation renders server-saved weights, labor, trade-in, and tender breakdown", () => {
+  assert.match(html, /id="draftSettlementLabel"/);
+  assert.match(html, /id="draftPaymentMethod"/);
+  assert.match(html, /id="draftCashAmount"/);
+  assert.match(html, /商品小計（未含刷卡費）/);
+  assert.match(html, /刷卡手續費（5%）/);
+  assert.match(html, /function renderDraftLine\(line\)\{/);
+  assert.match(html, /商品淨重/);
+  assert.match(html, /商品總重/);
+  assert.match(html, /draftDetailCell\(facts,"工錢",money\(line\.labor_fee\)\)/);
+  assert.match(html, /draftDetailCell\(detailGrid,"賣出金價",formatSnapshotRate\(line\.sell_gold_price_value,line\.sell_gold_price_unit_code\)\)/);
+  assert.match(html, /draftDetailCell\(detailGrid,"舊金超出重量適用買進金價"/);
+  assert.match(html, /折算後重量/);
+  assert.match(html, /本項刷卡費分攤/);
+  assert.match(html, /draftCardFeeWrap"\)\.hidden=Number\(sale\.card_fee\|\|0\)<=0/);
+  assert.match(html, /sessionStorage\.setItem\(recoveryKey,sale\.id\)/);
+});
+
 test("server owns gold pricing and draft totals; browser submits item IDs and snapshots only", () => {
   assert.match(html, /\/gold-prices\/effective\?site_id=/);
   assert.match(html, /\/inventory\/stock\?site_id=/);
