@@ -67,7 +67,7 @@ test("mobile checkout keeps scanner flow ready and exposes a sticky draft action
   assert.match(html, /id="selectionFooterCount"/);
   assert.match(html, /\.selection-footer\{position:sticky;bottom:calc\(8px \+ env\(safe-area-inset-bottom\)\)/);
   assert.match(html, /if\(window\.matchMedia&&window\.matchMedia\("\(pointer:fine\)"\)\.matches\)\$\("productSearch"\)\.focus\(\);/);
-  assert.match(html, /scannerInput\.value="";if\(window\.matchMedia&&window\.matchMedia\("\(pointer:fine\)"\)\.matches\)scannerInput\.focus\(\);/);
+  assert.match(html, /scannerInput\.value="";\s*if\(window\.matchMedia&&window\.matchMedia\("\(pointer:fine\)"\)\.matches\)scannerInput\.focus\(\);/);
   assert.match(html, /尚未選擇商品|已選 /);
 });
 
