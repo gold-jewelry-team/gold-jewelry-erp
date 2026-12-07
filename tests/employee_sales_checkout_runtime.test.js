@@ -65,6 +65,7 @@ test("mobile checkout keeps scanner flow ready and exposes a sticky draft action
   assert.match(html, /event\.key==="Enter"\)\{event\.preventDefault\(\);searchProducts\(\);\}/);
   assert.match(html, /function updateSelectionCount\(\)\{/);
   assert.match(html, /id="selectionFooterCount"/);
+  assert.match(html, /id="createDraftButton" type="button" disabled>建立銷售草稿並試算<\/button>/);
   assert.match(html, /\.selection-footer\{position:sticky;bottom:calc\(8px \+ env\(safe-area-inset-bottom\)\)/);
   assert.match(html, /if\(window\.matchMedia&&window\.matchMedia\("\(pointer:fine\)"\)\.matches\)\$\("productSearch"\)\.focus\(\);/);
   assert.match(html, /scannerInput\.value="";\s*if\(window\.matchMedia&&window\.matchMedia\("\(pointer:fine\)"\)\.matches\)scannerInput\.focus\(\);/);
