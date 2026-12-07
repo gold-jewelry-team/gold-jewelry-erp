@@ -79,8 +79,13 @@
     .sale-extra-details[open]>summary::before{content:"−"}
     .sale-extra-details[open]>summary{margin-bottom:8px}
     .sale-extra-hint{font-size:11px;color:#778176;line-height:1.55;margin:2px 0 9px}
+    .selection-footer-count{flex:0 0 auto;font-size:12px;font-weight:800;color:#586653;white-space:nowrap}
     .hidden{display:none!important}
     [hidden]{display:none!important}
+    @media(max-width:899px){
+      .selection-footer{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:12;align-items:center;padding:9px 10px;border:1px solid #e4dfcc;border-radius:14px;background:rgba(255,255,255,.97);box-shadow:0 7px 22px rgba(42,68,97,.15);backdrop-filter:blur(10px)}
+      .selection-footer button{min-height:50px}
+    }
     @media(min-width:620px){
       main{padding:18px}
       .panel{padding:16px}
@@ -164,7 +169,7 @@
 
         <h2 style="margin-top:18px">掃描或搜尋商品</h2>
         <div class="search-row">
-          <input id="productSearch" type="search" autocomplete="off" placeholder="商品編號、條碼或名稱" aria-label="搜尋或掃描商品">
+          <input id="productSearch" type="search" autocomplete="off" placeholder="掃描條碼，或輸入商品編號／名稱" aria-label="掃描或搜尋商品">
           <button id="searchButton" type="button">搜尋</button>
         </div>
         <div id="productCount" class="muted" style="margin-top:8px">選擇據點後即可搜尋有庫存的商品。</div>
@@ -182,8 +187,11 @@
           </div>
           <div id="cardAmountWrap" hidden><label for="cardAmount">刷卡本金（整數元）</label><input id="cardAmount" type="number" min="1" step="1" inputmode="numeric" placeholder="輸入刷卡本金"></div>
         </div>
-        <div class="actions"><button id="createDraftButton" type="button" disabled>建立銷售草稿並試算</button></div>
         <p class="fine-print">建立草稿不會扣庫存；系統會保存商品、重量、金價與計價規則快照。每加入一件會形成一筆明細，且不可超過所選櫃位的現有件數。</p>
+        <div class="actions selection-footer" aria-label="銷售草稿操作">
+          <span id="selectionFooterCount" class="selection-footer-count" aria-live="polite">尚未選擇商品</span>
+          <button id="createDraftButton" type="button" disabled>建立草稿並試算</button>
+        </div>
       </section>
 
       <section id="draftPane" hidden>
@@ -350,7 +358,7 @@
       $("productList").replaceChildren(node("div","empty","正在載入此據點庫存…"));
       $("productCount").textContent="正在載入庫存與有效金價…";
       $("cartList").replaceChildren(node("div","empty","尚未選擇商品。"));
-      $("cartCount").textContent="（0 件）";
+      updateSelectionCount();
       const siteId=$("site").value;
       $("createDraftButton").disabled=true;
       if(!siteId){
@@ -380,6 +388,7 @@
         }else{
           setStatus("據點、庫存與目前有效金價已載入。成交價格仍會由伺服器重新核算。");
         }
+        if(window.matchMedia&&window.matchMedia("(pointer:fine)").matches)$("productSearch").focus();
       }catch(error){
         setStatus(error.message||"載入據點資料失敗。","error");
         $("productList").replaceChildren(node("div","empty",error.message||"載入失敗。"));
@@ -440,6 +449,9 @@
             old_gold_weight:"0",trade_in_source:""});
           renderCart();
           updateAddState();
+          const scannerInput=$("productSearch");
+          scannerInput.value="";
+          if(window.matchMedia&&window.matchMedia("(pointer:fine)").matches)scannerInput.focus();
         });
         updateAddState();
         actions.append(wrap,button);
@@ -463,10 +475,15 @@
         $("productList").replaceChildren(node("div","empty",error.message||"商品查詢失敗。"));
       }finally{$("searchButton").disabled=false;}
     }
+    function updateSelectionCount(){
+      const count=cart.length;
+      $("cartCount").textContent="（"+count+" 件）";
+      $("selectionFooterCount").textContent=count?"已選 "+count+" 件商品":"尚未選擇商品";
+    }
     function renderCart(){
       const list=$("cartList");
       list.replaceChildren();
-      $("cartCount").textContent="（"+cart.length+" 件）";
+      updateSelectionCount();
       $("site").disabled=cart.length>0||Boolean(currentSale&&currentSale.status==="DRAFT");
       if(!cart.length){
         list.append(node("div","empty","尚未選擇商品。"));

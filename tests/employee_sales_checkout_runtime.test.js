@@ -60,6 +60,17 @@ test("non-mixed sales keep actual receipts on the tender selected in the sale dr
   assert.match(html, /methodSelect\.disabled=remaining<=0\|\|isFixedReceipt/);
 });
 
+test("mobile checkout keeps scanner flow ready and exposes a sticky draft action", () => {
+  assert.match(html, /placeholder="掃描條碼，或輸入商品編號／名稱"/);
+  assert.match(html, /event\.key==="Enter"\)\{event\.preventDefault\(\);searchProducts\(\);\}/);
+  assert.match(html, /function updateSelectionCount\(\)\{/);
+  assert.match(html, /id="selectionFooterCount"/);
+  assert.match(html, /\.selection-footer\{position:sticky;bottom:calc\(8px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(html, /if\(window\.matchMedia&&window\.matchMedia\("\(pointer:fine\)"\)\.matches\)\$\("productSearch"\)\.focus\(\);/);
+  assert.match(html, /scannerInput\.value="";if\(window\.matchMedia&&window\.matchMedia\("\(pointer:fine\)"\)\.matches\)scannerInput\.focus\(\);/);
+  assert.match(html, /尚未選擇商品|已選 /);
+});
+
 test("old-gold trade-in fields stay collapsed until explicitly enabled per item", () => {
   assert.match(html, /tradeInToggle\.type="checkbox"/);
   assert.match(html, /tradeInFields\.hidden=!tradeInToggle\.checked/);
