@@ -59,10 +59,32 @@
     .price strong{display:block;font-size:16px;margin-top:3px;overflow-wrap:anywhere}
     .summary{background:linear-gradient(135deg,#f5f7f0,#fbf5e8);border:1px solid #e6dfca;border-radius:13px;padding:12px}
     .total{font-size:25px;font-weight:850;letter-spacing:.01em;color:#4c5e4d}
-    .summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-    .summary-cell{background:rgba(255,255,255,.72);border-radius:9px;padding:8px}
-    .summary-cell small{display:block;color:#72786d;font-size:11px}
+    .summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+    .summary-cell{background:rgba(255,255,255,.72);border-radius:9px;padding:8px;min-width:0}
+    .summary-cell small{display:block;color:#72786d;font-size:11px;line-height:1.45}
     .summary-cell strong{display:block;margin-top:3px;font-size:14px;overflow-wrap:anywhere}
+    .draft-total-row{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
+    .draft-total-side{min-width:0;display:grid;gap:5px;justify-items:end;text-align:right}
+    .draft-payment-method{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:4px 9px;border-radius:999px;background:#edf4ed;color:#4f7356;font-size:12px;font-weight:800}
+    .draft-line-list{display:grid;gap:10px;margin-top:12px}
+    .draft-line-card{min-width:0;padding:12px;border:1px solid #e3e8df;border-radius:13px;background:#fff}
+    .draft-line-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start}
+    .draft-line-amount{min-width:104px;text-align:right}
+    .draft-line-amount small{display:block;color:#6b756e;font-size:11px;line-height:1.4}
+    .draft-line-amount strong{display:block;margin-top:3px;color:#485b4a;font-size:17px;font-weight:850;overflow-wrap:anywhere}
+    .draft-line-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+    .draft-line-fact{min-width:0;padding:8px;border-radius:9px;background:#f6f8f3}
+    .draft-line-fact small{display:block;color:#72786d;font-size:11px;line-height:1.4}
+    .draft-line-fact strong{display:block;margin-top:3px;color:#3f4d40;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+    .draft-line-details{margin-top:10px;padding-top:9px;border-top:1px solid #edf0ec}
+    .draft-line-details>summary{display:flex;align-items:center;gap:7px;min-height:38px;cursor:pointer;list-style:none;color:#52745a;font-size:13px;font-weight:800}
+    .draft-line-details>summary::-webkit-details-marker{display:none}
+    .draft-line-details>summary::before{content:"＋";display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#edf4ed;color:#52745a;font-size:14px;flex:none}
+    .draft-line-details[open]>summary::before{content:"−"}
+    .draft-line-details[open]>summary{margin-bottom:8px}
+    .draft-line-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+    .draft-line-note{margin-top:8px;color:#73796f;font-size:11px;line-height:1.6}
+    @media(max-width:380px){.draft-line-heading{grid-template-columns:minmax(0,1fr)}.draft-line-amount{text-align:left}}
     .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
     .actions>*{flex:1}
     .confirm-row{display:flex;align-items:flex-start;gap:9px;margin-top:12px;padding:10px;border-radius:10px;background:#f7f8f2;font-size:13px;line-height:1.55}
@@ -197,17 +219,27 @@
       <section id="draftPane" hidden>
         <div class="summary-head"><h2>銷售試算結果</h2><span class="pill gold" id="saleStatus">草稿</span></div>
         <div class="summary">
-          <div class="muted" id="draftSaleNo">銷售單號</div>
-          <div class="total" id="draftTotal">NT$ 0</div>
+          <div class="draft-total-row">
+            <div>
+              <div class="muted" id="draftSettlementLabel">顧客應付總額</div>
+              <div class="total" id="draftTotal">NT$ 0</div>
+            </div>
+            <div class="draft-total-side">
+              <span class="draft-payment-method" id="draftPaymentMethod">現金</span>
+              <span class="muted" id="draftSaleNo">銷售單號</span>
+            </div>
+          </div>
           <div class="summary-grid">
-            <div class="summary-cell"><small>商品小計</small><strong id="draftSubtotal">NT$ 0</strong></div>
-            <div class="summary-cell"><small>刷卡手續費</small><strong id="draftCardFee">NT$ 0</strong></div>
-            <div class="summary-cell"><small>刷卡本金</small><strong id="draftCardAmount">NT$ 0</strong></div>
+            <div class="summary-cell"><small>商品小計（未含刷卡費）</small><strong id="draftSubtotal">NT$ 0</strong></div>
+            <div class="summary-cell" id="draftCardAmountWrap" hidden><small>刷卡本金</small><strong id="draftCardAmount">NT$ 0</strong></div>
+            <div class="summary-cell" id="draftCashAmountWrap" hidden><small>現金本金</small><strong id="draftCashAmount">NT$ 0</strong></div>
+            <div class="summary-cell" id="draftCardFeeWrap" hidden><small>刷卡手續費（5%）</small><strong id="draftCardFee">NT$ 0</strong></div>
             <div class="summary-cell"><small>商品件數</small><strong id="draftLines">0 件</strong></div>
           </div>
         </div>
-        <div id="draftLinesList" class="cart-list"></div>
-        <div class="notice warning">請再次核對商品、重量、折抵、單價與總額。按下「確認成交」後會正式扣除商品庫存，且不可直接作廢已完成銷售。</div>
+        <div id="draftLinesList" class="draft-line-list"></div>
+        <p class="fine-print">下方重量、工錢、金價與舊金折抵，都是伺服器建立草稿時保存的交易快照；畫面不會自行重算金價或更改折抵規則。</p>
+        <div class="notice warning">請再次核對每件商品的重量、工錢、舊金來源與折算重量，以及整筆應收／應退款額。按下「確認成交」後會正式扣除商品庫存，且不可直接作廢已完成銷售。</div>
         <div class="confirm-row">
           <input id="confirmStock" type="checkbox">
           <label for="confirmStock">我已核對商品與金額，確認要完成這筆銷售並扣除庫存。</label>
@@ -576,34 +608,83 @@
         !line.old_gold_weight||(Number(line.old_gold_weight)>0&&Boolean(line.trade_in_source))
       );
     }
+    function draftDetailCell(parent,label,value){
+      const cell=node("div","draft-line-fact");
+      cell.append(node("small","",label),node("strong","",value==null||value===""?"—":String(value)));
+      parent.append(cell);
+    }
+    function formatSnapshotRate(value,unit){
+      if(value===null||value===undefined||value==="")return "—";
+      return money(value)+"／"+(unitLabels[unit]||unit||"");
+    }
+    function renderDraftLine(line){
+      const card=node("article","draft-line-card");
+      const heading=node("div","draft-line-heading");
+      const identity=node("div","");
+      identity.append(node("div","product-title",line.product_name_snapshot||"商品"));
+      identity.append(node("div","code",line.product_code_snapshot||""));
+      const amount=node("div","draft-line-amount");
+      amount.append(
+        node("small","","本項成交金額（含刷卡費分攤）"),
+        node("strong","",money(line.final_amount))
+      );
+      heading.append(identity,amount);
+      card.append(heading);
+
+      const facts=node("div","draft-line-facts");
+      const unit=line.weight_unit_code;
+      const oldWeight=Number(line.old_gold_weight||0);
+      const tradeSource=line.trade_in_source==="LOCAL"?"本店舊金":line.trade_in_source==="EXTERNAL"?"外店舊金":"";
+      draftDetailCell(facts,"商品淨重",weight(line.net_weight,unit));
+      draftDetailCell(facts,"商品總重",weight(line.gross_weight,unit));
+      draftDetailCell(facts,"工錢",money(line.labor_fee));
+      draftDetailCell(facts,"舊金折抵",oldWeight>0?tradeSource+" "+weight(line.old_gold_weight,unit):"未使用");
+      card.append(facts);
+
+      const details=node("details","draft-line-details");
+      details.append(node("summary","","查看金價與折抵明細"));
+      const detailGrid=node("div","draft-line-detail-grid");
+      draftDetailCell(detailGrid,"賣出金價",formatSnapshotRate(line.sell_gold_price_value,line.sell_gold_price_unit_code));
+      draftDetailCell(detailGrid,"舊金超出重量適用買進金價",formatSnapshotRate(line.buy_gold_price_value,line.buy_gold_price_unit_code));
+      if(oldWeight>0){
+        const ratio=Number(line.trade_in_ratio);
+        draftDetailCell(detailGrid,"舊金來源",tradeSource);
+        draftDetailCell(detailGrid,"原始舊金重量",weight(line.old_gold_weight,unit));
+        draftDetailCell(detailGrid,"折算比例",Number.isFinite(ratio)?(ratio*100).toLocaleString("zh-TW",{maximumFractionDigits:2})+"%":"—");
+        draftDetailCell(detailGrid,"折算後重量",weight(line.adjusted_old_gold_weight,unit));
+      }
+      draftDetailCell(detailGrid,"本項商品金額（未含刷卡費）",money(line.subtotal));
+      draftDetailCell(detailGrid,"本項刷卡費分攤",money(line.card_fee));
+      draftDetailCell(detailGrid,"本項成交金額",money(line.final_amount));
+      details.append(detailGrid);
+      details.append(node("p","draft-line-note","金價依交易當時快照顯示；本店舊金與外店舊金比例以本筆保存值為準。"));
+      card.append(details);
+      return card;
+    }
     function renderDraft(sale,allowEdit=true){
       currentSale=sale;
       try{
         const recoveryKey="gold-erp-employee-active-sale:"+companyId;
-        if(sale.status==="COMPLETED")sessionStorage.setItem(recoveryKey,sale.id);
-        else sessionStorage.setItem(recoveryKey,sale.id);
+        sessionStorage.setItem(recoveryKey,sale.id);
       }catch(_error){}
       $("draftSaleNo").textContent="銷售單號："+sale.sale_no;
+      const settlementAmount=Number(sale.final_amount);
+      $("draftSettlementLabel").textContent=settlementAmount>0?"顧客應付總額":settlementAmount<0?"本店應付客人（退款）":"本次結算金額";
       $("draftTotal").textContent=money(sale.final_amount);
       $("draftSubtotal").textContent=money(sale.subtotal);
       $("draftCardFee").textContent=money(sale.card_fee);
       $("draftCardAmount").textContent=money(sale.card_amount);
+      $("draftCashAmount").textContent=money(sale.cash_amount);
+      $("draftCardAmountWrap").hidden=Number(sale.card_amount||0)<=0;
+      $("draftCashAmountWrap").hidden=Number(sale.cash_amount||0)<=0;
+      $("draftCardFeeWrap").hidden=Number(sale.card_fee||0)<=0;
+      const paymentLabels={CASH:"現金",CARD:"全額刷卡",MIXED:"刷卡＋現金",TRANSFER:"轉帳",OTHER:"其他"};
+      $("draftPaymentMethod").textContent=paymentLabels[sale.payment_method]||sale.payment_method||"—";
       $("draftLines").textContent=(sale.lines||[]).length+" 件";
       $("saleStatus").textContent=sale.status==="COMPLETED"?"已完成":"草稿";
       const list=$("draftLinesList");
       list.replaceChildren();
-      (sale.lines||[]).forEach(line=>{
-        const row=node("div","cart-item");
-        const info=node("div","");
-        info.append(node("div","product-title",line.product_name_snapshot||"商品"));
-        info.append(node("div","code",line.product_code_snapshot||""));
-        info.append(node("div","product-meta","淨重 "+weight(line.net_weight,line.weight_unit_code)+
-          "　舊金折抵 "+weight(line.old_gold_weight,line.weight_unit_code)));
-        const amount=node("div","summary-cell","");
-        amount.append(node("small","","本項成交金額"),node("strong","",money(line.final_amount)));
-        row.append(info,amount);
-        list.append(row);
-      });
+      (sale.lines||[]).forEach(line=>list.append(renderDraftLine(line)));
       $("completeButton").disabled=sale.status!=="DRAFT"||!$("confirmStock").checked;
       $("completeButton").textContent=sale.status==="COMPLETED"?"已完成成交":"確認成交並扣除庫存";
       $("backToSelection").hidden=sale.status!=="DRAFT"||!allowEdit;

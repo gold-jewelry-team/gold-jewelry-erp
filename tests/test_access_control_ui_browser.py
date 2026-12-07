@@ -1348,12 +1348,22 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
                 "net_weight": product["net_weight"],
                 "weight_unit_code": product["weight_unit_code"],
                 "labor_fee": product["labor_fee"],
+                "sell_gold_price_value": "14500.0000",
+                "sell_gold_price_unit_code": "TWD_PER_QIAN",
+                "buy_gold_price_value": "14000.0000",
+                "buy_gold_price_unit_code": "TWD_PER_QIAN",
+                "trade_in_source": line.get("trade_in_source"),
                 "old_gold_weight": line.get("old_gold_weight", "0"),
-                "final_amount": "1000.00",
+                "trade_in_ratio": "1.000000" if line.get("trade_in_source") == "LOCAL" else "0.950000" if line.get("trade_in_source") == "EXTERNAL" else None,
+                "adjusted_old_gold_weight": line.get("old_gold_weight", "0"),
+                "subtotal": "1000.00",
+                "card_fee": "13.00" if index == 1 else "12.00",
+                "final_amount": "1013.00" if index == 1 else "1012.00",
             })
         card_amount = int(payload.get("card_amount") or 0)
         card_fee = round(card_amount * 0.05)
         final_amount = 2000 + card_fee
+        cash_amount = 2000 - card_amount if payload["payment_method"] in {"CASH", "MIXED"} else 0
         return {
             "id": "sale-checkout-1",
             "company_id": "company-checkout",
@@ -1367,6 +1377,7 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
             "card_amount": f"{card_amount:.2f}",
             "card_fee": f"{card_fee:.2f}",
             "final_amount": f"{final_amount:.2f}",
+            "cash_amount": f"{cash_amount:.2f}",
             "completed_at": "2026-11-30T06:00:00+00:00" if status == "COMPLETED" else None,
             "voided_at": None,
             "note": payload.get("note"),
@@ -1461,16 +1472,41 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
         assert page.locator("#cartList .cart-item").first.locator(".cart-controls [hidden]").count() == 0
         trade_in_toggles.first.uncheck()
         assert page.locator("#cartList .cart-item").first.locator(".cart-controls [hidden]").count() == 1
+        trade_in_toggles.first.check()
+        first_trade_in_fields = page.locator("#cartList .cart-item").first.locator(".cart-controls")
+        first_trade_in_fields.locator('input[type="number"]').fill("0.2500")
+        first_trade_in_fields.locator("select").select_option("LOCAL")
 
         page.locator("#paymentMethod").select_option("MIXED")
         page.locator("#cardAmount").fill("500")
         page.get_by_role("button", name="建立銷售草稿並試算").click()
         page.locator("#draftPane").wait_for(state="visible")
         assert page.get_by_text("NT$ 2,000").count() >= 1
+        assert page.locator("#draftSettlementLabel").inner_text() == "顧客應付總額"
+        assert page.locator("#draftTotal").inner_text() == "NT$ 2,025"
+        assert page.locator("#draftPaymentMethod").inner_text() == "刷卡＋現金"
+        assert page.locator("#draftCashAmount").inner_text() == "NT$ 1,500"
+        assert page.locator("#draftCardAmount").inner_text() == "NT$ 500"
+        assert page.locator("#draftCardFee").inner_text() == "NT$ 25"
+        assert page.locator("#draftLinesList .draft-line-card").count() == 2
+        first_preview = page.locator("#draftLinesList .draft-line-card").first
+        assert "2.3 錢" in first_preview.inner_text()
+        assert "2.5 錢" in first_preview.inner_text()
+        assert "NT$ 300" in first_preview.inner_text()
+        assert "本店舊金 0.25 錢" in first_preview.inner_text()
+        first_preview.locator("details summary").click()
+        detail_text = first_preview.inner_text()
+        assert "NT$ 14,500／每錢" in detail_text
+        assert "NT$ 14,000／每錢" in detail_text
+        assert "折算比例" in detail_text
+        assert "折算後重量" in detail_text
+        assert "本項刷卡費分攤" in detail_text
         assert len(created_payloads) == 1
         assert created_payloads[0]["payment_method"] == "MIXED"
         assert created_payloads[0]["card_amount"] == "500"
         assert len(created_payloads[0]["lines"]) == 2
+        assert created_payloads[0]["lines"][0]["old_gold_weight"] == "0.2500"
+        assert created_payloads[0]["lines"][0]["trade_in_source"] == "LOCAL"
         assert all(line["product_id"] == product["id"] for line in created_payloads[0]["lines"])
         assert all(line["source_location_id"] == "location-checkout" for line in created_payloads[0]["lines"])
 
