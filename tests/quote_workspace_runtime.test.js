@@ -369,3 +369,85 @@ test("臨時估價建立銷售草稿時，會把商品、重量、工錢與舊�
   assert.equal(line.trade_in_ratio, "0.95");
   assert.match(get("saleStatus").textContent, /銷售草稿建立成功/);
 });
+
+
+test("報價清單顯示出貨位置；單一可用位置自動帶入、多個位置不預設", () => {
+  const { context, get } = setup();
+  context.renderQuoteCalculation = () => {};
+  context.inventoryLocations = [
+    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", is_active: true },
+    { id: "loc-b", name: "維修區", code: "REPAIR", is_active: true },
+  ];
+  const line = {
+    product: { product_code: "G-001", name: "金戒指", style_code: "", chain_length: "", net_weight: 1, weight_unit_code: "QIAN" },
+    weight: "1", labor: "300", oldWeight: "0", stockRows: [
+      { location_id: "loc-a", location_name: "展示櫃", quantity: 1 },
+      { location_id: "loc-b", location_name: "維修區", quantity: 2 },
+    ],
+    isEstimate: false,
+  };
+  context.quoteSelectedProducts = [line];
+  vm.runInContext(extract("function renderQuoteLines(){", "\nfunction quoteSetStatus("), context);
+  context.renderQuoteLines();
+  assert.match(get("quoteLines").innerHTML, /data-quote-line-location="0"/);
+  assert.match(get("quoteLines").innerHTML, /請選擇出貨位置/);
+  assert.equal(line.selectedLocationId, undefined);
+  line.stockRows = [line.stockRows[0]];
+  context.renderQuoteLines();
+  assert.equal(line.selectedLocationId, "loc-a");
+});
+
+
+test("報價轉正式銷售沿用已選櫃位、重量、工錢與舊金資料", () => {
+  const { context } = setup();
+  context.inventoryLocations = [
+    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", is_active: true },
+    { id: "loc-b", name: "維修區", code: "REPAIR", is_active: true },
+  ];
+  context.quoteSelectedProducts = [{
+    product: { id: "product-1", product_code: "G-001", name: "金戒指", weight_unit_code: "QIAN" },
+    weight: "1.25",
+    labor: "450",
+    oldWeight: "0.2",
+    tradeInSource: "EXTERNAL",
+    tradeInRatio: "0.95",
+    stockRows: [
+      { location_id: "loc-a", quantity: 1 },
+      { location_id: "loc-b", quantity: 2 },
+    ],
+    selectedLocationId: "loc-b",
+    isEstimate: false,
+  }];
+  context.transferQuoteToSale();
+  assert.equal(context.saleCartLines.length, 1);
+  assert.equal(context.saleCartLines[0].location.id, "loc-b");
+  assert.deepEqual(context.saleCartLines[0].locationOptions.map(item => item.id), ["loc-a", "loc-b"]);
+  assert.equal(context.saleCartLines[0].net_weight, 1.25);
+  assert.equal(context.saleCartLines[0].labor_fee, "450");
+  assert.equal(context.saleCartLines[0].old_gold_weight, "0.2");
+  assert.equal(context.saleCartLines[0].trade_in_source, "EXTERNAL");
+  assert.equal(context.saleCartLines[0].trade_in_ratio, "0.95");
+});
+
+
+test("多個可用出貨位置但尚未選擇時，報價不可轉入正式銷售", () => {
+  const { context, get } = setup();
+  context.inventoryLocations = [
+    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", is_active: true },
+    { id: "loc-b", name: "維修區", code: "REPAIR", is_active: true },
+  ];
+  context.quoteSelectedProducts = [{
+    product: { id: "product-1", product_code: "G-001", name: "金戒指", weight_unit_code: "QIAN" },
+    weight: "1", labor: "300", oldWeight: "0", tradeInSource: null,
+    tradeInRatio: "0.95",
+    stockRows: [
+      { location_id: "loc-a", quantity: 1 },
+      { location_id: "loc-b", quantity: 2 },
+    ],
+    selectedLocationId: "",
+    isEstimate: false,
+  }];
+  context.transferQuoteToSale();
+  assert.equal(context.saleCartLines.length, 0);
+  assert.match(get("quoteStatus").textContent, /請先在報價清單選擇出貨櫃位/);
+});
