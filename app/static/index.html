@@ -313,7 +313,7 @@ button.secondary{background:#edf2ed;color:#315b46;border-color:#dce6dc}
 #quoteWorkbenchPanel .quote-line-main{min-width:0}
 #quoteWorkbenchPanel .quote-line-main strong{display:block;font-size:13px}
 #quoteWorkbenchPanel .quote-line-main small{display:block;color:#68716b;font-size:11px;margin-top:3px;line-height:1.5}
-#quoteWorkbenchPanel .quote-line input,#quoteWorkbenchPanel .quote-line select{width:100%;min-width:0;min-height:38px;padding:7px;font-size:14px}
+#quoteWorkbenchPanel .quote-line input,#quoteWorkbenchPanel .quote-line select{width:100%;min-width:0;min-height:38px;padding:7px;font-size:14px}.quote-line-location{grid-column:1/-1;min-width:0}.quote-line-location span{display:block;color:#68716b;font-size:12px;padding:8px 0}
 #quoteWorkbenchPanel .quote-line label{display:block;margin-bottom:4px;font-size:10px;color:#68716b}
 #quoteWorkbenchPanel .quote-line .quote-remove{white-space:nowrap}
 #quoteWorkbenchPanel .quote-note{padding:10px;margin-top:10px;border-radius:10px;background:#f5f6f2;color:#59635c;font-size:12px;line-height:1.6}
@@ -1395,7 +1395,7 @@ button.secondary:disabled{opacity:.42}
 <div class="actions quote-primary-actions"><button id="quoteAddProductButton" type="button">加入報價清單</button></div>
 <div id="quoteEntryPreview" class="quote-note quote-live-preview" aria-live="polite">選取正式商品，或不選商品直接輸入重量與工錢，即時顯示試算金額；名稱可不填。</div>
 <div class="quote-step-card quote-cart-card">
- <div class="quote-step-heading"><span class="quote-step-number">4</span><div><strong>報價清單與付款試算</strong><small>確認每件商品重量、工錢、折抵方式，再核對付款組合</small></div></div>
+ <div class="quote-step-heading"><span class="quote-step-number">4</span><div><strong>報價清單與付款試算</strong><small>確認每件商品重量、工錢、折抵方式與出貨櫃位，再核對付款組合</small></div></div>
  <div id="quoteLines"><div class="empty">尚未選擇商品</div></div>
  <div class="grid quote-payment-grid"><div class="field"><label for="quotePaymentMethod">付款試算</label><select id="quotePaymentMethod"><option value="CASH">現金／轉帳（不加價）</option><option value="CARD">全額刷卡（加 5%）</option><option value="MIXED">自訂刷卡＋現金</option></select></div><div id="quoteMixedTenderFields" class="grid wide hidden"><div class="field"><label for="quoteCardAmount">刷卡金額（元）</label><input id="quoteCardAmount" type="number" min="0" step="1" value="0" inputmode="numeric" placeholder="輸入刷卡金額"></div><div class="field"><label for="quoteCashAmount">現金金額（元）</label><input id="quoteCashAmount" type="number" min="0" step="1" value="0" inputmode="numeric" placeholder="輸入現金金額"></div><p class="sub wide">可直接修改刷卡或現金其中一欄，另一欄會自動補足。刷卡部分加收 5% 手續費，現金部分不加價。</p></div></div><div id="quoteCalcSummary" class="quote-note quote-total-summary">選擇或新增商品後，會依目前有效金價、商品重量、工錢及舊金折抵，使用同一套規則試算。</div>
 <div class="actions quote-primary-actions"><button id="quoteTransferToSaleButton" type="button">確認要成交？轉入正式銷售</button></div>
@@ -5783,12 +5783,19 @@ function transferQuoteToSale(){
    converted.push({product:line.product,location:null,isEstimate:true,net_weight:Number(line.weight),labor_fee:String(line.labor),old_gold_weight:String(line.oldWeight||0),trade_in_source:line.tradeInSource||null,trade_in_ratio:String(line.tradeInRatio||0.95)});
    continue;
   }
-  const stockRows=(line.stockRows||[]).filter(row=>Number(row.quantity||0)>=1);
-  const stockRow=stockRows[0];
-  if(!stockRow){quoteSetStatus("正式商品 "+line.product.product_code+" 沒有可銷售庫存；請改走客訂／調貨流程，不能直接成交。",true);return;}
+  const stockRows=(line.stockRows||[]).filter(row=>Number(row.quantity||0)>=1).filter(row=>inventoryLocations.some(location=>location.id===row.location_id&&location.is_active));
+  if(!stockRows.length){quoteSetStatus("正式商品 "+line.product.product_code+" 沒有可銷售庫存；請改走客訂／調貨流程，不能直接成交。",true);return;}
+  const stockRow=line.selectedLocationId
+   ?stockRows.find(row=>row.location_id===line.selectedLocationId)
+   :(stockRows.length===1?stockRows[0]:null);
+  if(!stockRow){
+   quoteSetStatus("正式商品 "+line.product.product_code+" 有多個可用出貨位置，請先在報價清單選擇出貨櫃位。",true);
+   return;
+  }
   const location=inventoryLocations.find(item=>item.id===stockRow.location_id&&item.is_active);
   if(!location){quoteSetStatus("找不到商品 "+line.product.product_code+" 的有效出貨位置，請重新載入庫存。",true);return;}
-  converted.push({product:line.product,location,isEstimate:false,net_weight:Number(line.weight),labor_fee:String(line.labor),old_gold_weight:String(line.oldWeight||0),trade_in_source:line.tradeInSource||null,trade_in_ratio:String(line.tradeInRatio||0.95)});
+  const locationOptions=stockRows.map(row=>inventoryLocations.find(item=>item.id===row.location_id&&item.is_active)).filter(Boolean);
+  converted.push({product:line.product,location,locationOptions,isEstimate:false,net_weight:Number(line.weight),labor_fee:String(line.labor),old_gold_weight:String(line.oldWeight||0),trade_in_source:line.tradeInSource||null,trade_in_ratio:String(line.tradeInRatio||0.95)});
  }
  saleCartLines=converted;
  renderSaleCart();
@@ -5800,7 +5807,7 @@ function transferQuoteToSale(){
  const panel=$("salesPanel");
  const categoryButton=document.querySelector('.category-nav button[data-category="sales"]');if(categoryButton)categoryButton.click();
  panel.scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
- message("saleStatus","已將共用報價明細帶入銷售購物車。請確認付款方式與單號，再建立銷售草稿。");
+ message("saleStatus","已將共用報價明細帶入銷售購物車。出貨櫃位與報價重量、工錢、舊金資料已帶入；請再次核對後建立銷售草稿。");
 }
 $("quoteTransferToSaleButton").addEventListener("click",transferQuoteToSale);
 async function addSaleProduct(){
@@ -7902,9 +7909,17 @@ function renderQuoteLines(){
  const box=$("quoteLines");if(!box)return;
  box.innerHTML=quoteSelectedProducts.length?quoteSelectedProducts.map((line,index)=>{
   const p=line.product;
-  const locations=line.isEstimate?"非庫存預估規格":line.stockRows.map(row=>escapeHtml(row.location_name||row.location_code||"位置")+"："+escapeHtml(row.quantity)+" 件").join("、")||"無庫存紀錄";
+  const stockRows=line.isEstimate?[]:(line.stockRows||[]).filter(row=>Number(row.quantity||0)>=1).filter(row=>inventoryLocations.some(location=>location.id===row.location_id&&location.is_active));
+  if(stockRows.length===1&&!line.selectedLocationId)line.selectedLocationId=stockRows[0].location_id;
+  if(line.selectedLocationId&&!stockRows.some(row=>row.location_id===line.selectedLocationId))line.selectedLocationId="";
+  const locations=line.isEstimate?"非庫存預估規格":stockRows.map(row=>escapeHtml(row.location_name||row.location_code||inventoryLocations.find(location=>location.id===row.location_id)?.name||"位置")+"："+escapeHtml(row.quantity)+" 件").join("、")||"無可用庫存";
+  const locationMarkup=line.isEstimate
+   ?'<div class="quote-line-location"><label>出貨位置</label><span>臨時估價（不扣庫存）</span></div>'
+   :stockRows.length
+    ?'<div class="quote-line-location"><label>出貨位置（請確認櫃位）</label><select data-quote-line-location="'+index+'" aria-label="'+escapeHtml(p.name)+'出貨位置"><option value="">請選擇出貨位置</option>'+stockRows.map(row=>{const location=inventoryLocations.find(item=>item.id===row.location_id&&item.is_active);return '<option value="'+escapeHtml(row.location_id)+'"'+(line.selectedLocationId===row.location_id?' selected':'')+'>'+escapeHtml(location.name||location.code||"出貨位置")+'（可用 '+escapeHtml(row.quantity)+' 件）</option>';}).join("")+'</select></div>'
+    :'<div class="quote-line-location"><label>出貨位置</label><span>目前沒有可用庫存，無法直接轉為正式銷售</span></div>';
   const tradeInLabel=Number(line.oldWeight||0)>0?(line.tradeInSource==="LOCAL"?"本店 100%":"外店 "+(Number(line.tradeInRatio||0.95)*100)+"%"):"未使用客戶折抵";
-  return '<article class="quote-line"><div class="quote-line-main"><strong>'+(line.isEstimate?'<span class="pill">預估</span> ':'')+escapeHtml(p.product_code)+' · '+escapeHtml(p.name)+'</strong><small>款式：'+escapeHtml(p.style_code||"—")+' · 尺寸／長度：'+escapeHtml(p.chain_length||"—")+' · 原始重量：'+escapeHtml(p.net_weight)+' '+escapeHtml(goldUnitLabel(p.weight_unit_code))+' · 庫存：'+locations+' · 客戶折抵：'+escapeHtml(line.oldWeight||0)+' '+escapeHtml(goldUnitLabel(p.weight_unit_code))+'（'+escapeHtml(tradeInLabel)+'）</small></div><div><label>報價重量（'+escapeHtml(goldUnitLabel(p.weight_unit_code))+'）</label><input type="number" min="0" step="0.0001" value="'+escapeHtml(line.weight)+'" data-quote-weight="'+index+'"></div><div><label>工錢（元）</label><input type="number" min="0" step="0.01" value="'+escapeHtml(line.labor)+'" data-quote-labor="'+index+'"></div><button type="button" class="secondary quote-remove" data-quote-remove="'+index+'">移除</button></article>';
+  return '<article class="quote-line"><div class="quote-line-main"><strong>'+(line.isEstimate?'<span class="pill">預估</span> ':'')+escapeHtml(p.product_code)+' · '+escapeHtml(p.name)+'</strong><small>款式：'+escapeHtml(p.style_code||"—")+' · 尺寸／長度：'+escapeHtml(p.chain_length||"—")+' · 原始重量：'+escapeHtml(p.net_weight)+' '+escapeHtml(goldUnitLabel(p.weight_unit_code))+' · 庫存：'+locations+' · 客戶折抵：'+escapeHtml(line.oldWeight||0)+' '+escapeHtml(goldUnitLabel(p.weight_unit_code))+'（'+escapeHtml(tradeInLabel)+'）</small></div>'+locationMarkup+'<div><label>報價重量（'+escapeHtml(goldUnitLabel(p.weight_unit_code))+'）</label><input type="number" min="0" step="0.0001" value="'+escapeHtml(line.weight)+'" data-quote-weight="'+index+'"></div><div><label>工錢（元）</label><input type="number" min="0" step="0.01" value="'+escapeHtml(line.labor)+'" data-quote-labor="'+index+'"></div><button type="button" class="secondary quote-remove" data-quote-remove="'+index+'">移除</button></article>';
  }).join(""):'<div class="empty">尚未選擇商品</div>';
  renderQuoteCalculation();
 }
@@ -7913,6 +7928,12 @@ function quoteSetStatus(text,isError=false){
  const status=$("quoteSearchStatus");if(!status)return;
  status.textContent=text;
  status.style.color=isError?"#b42318":"#28724d";
+}
+function selectQuoteLineLocation(event){
+ const select=event.target.closest("[data-quote-line-location]");
+ if(!select)return;
+ const line=quoteSelectedProducts[Number(select.dataset.quoteLineLocation)];
+ if(line)line.selectedLocationId=select.value;
 }
 function updateQuoteTradeInRatioVisibility(){const field=$("quoteTradeInRatioField");if(!field)return;field.classList.toggle("hidden",$("quoteTradeInSource").value!=="EXTERNAL");}
 $("quoteTradeInSource").addEventListener("change",()=>{updateQuoteTradeInRatioVisibility();renderQuoteEntryPreview();});
@@ -7927,6 +7948,7 @@ $("quoteSearchResults").addEventListener("click",event=>{
  const button=event.target.closest("[data-quote-product]");if(!button)return;
  const product=inventoryProducts.find(p=>p.id===button.dataset.quoteProduct);if(product)selectQuoteProduct(product);
 });
+$("quoteLines").addEventListener("change",selectQuoteLineLocation);
 $("quoteLines").addEventListener("input",event=>{
  const wi=event.target.dataset.quoteWeight,li=event.target.dataset.quoteLabor;
  if(wi!==undefined&&quoteSelectedProducts[Number(wi)])quoteSelectedProducts[Number(wi)].weight=event.target.value;
