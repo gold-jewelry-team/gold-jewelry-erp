@@ -451,3 +451,22 @@ test("多個可用出貨位置但尚未選擇時，報價不可轉入正式銷�
   assert.equal(context.saleCartLines.length, 0);
   assert.match(get("quoteStatus").textContent, /請先在報價清單選擇出貨櫃位/);
 });
+
+
+test("報價櫃位下拉選單變更會更新該商品的選擇", () => {
+  const { context } = setup();
+  context.quoteSelectedProducts = [{ selectedLocationId: "" }];
+  vm.runInContext(
+    extract("function selectQuoteLineLocation(event){", "\nfunction updateQuoteTradeInRatioVisibility()"),
+    context,
+  );
+  context.selectQuoteLineLocation({
+    target: {
+      closest(selector) {
+        assert.equal(selector, "[data-quote-line-location]");
+        return { dataset: { quoteLineLocation: "0" }, value: "loc-b" };
+      },
+    },
+  });
+  assert.equal(context.quoteSelectedProducts[0].selectedLocationId, "loc-b");
+});

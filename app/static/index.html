@@ -7912,7 +7912,7 @@ function renderQuoteLines(){
   const stockRows=line.isEstimate?[]:(line.stockRows||[]).filter(row=>Number(row.quantity||0)>=1).filter(row=>inventoryLocations.some(location=>location.id===row.location_id&&location.is_active));
   if(stockRows.length===1&&!line.selectedLocationId)line.selectedLocationId=stockRows[0].location_id;
   if(line.selectedLocationId&&!stockRows.some(row=>row.location_id===line.selectedLocationId))line.selectedLocationId="";
-  const locations=line.isEstimate?"非庫存預估規格":(line.stockRows||[]).map(row=>escapeHtml(row.location_name||row.location_code||"位置")+"："+escapeHtml(row.quantity)+" 件").join("、")||"無庫存紀錄";
+  const locations=line.isEstimate?"非庫存預估規格":stockRows.map(row=>escapeHtml(row.location_name||row.location_code||inventoryLocations.find(location=>location.id===row.location_id)?.name||"位置")+"："+escapeHtml(row.quantity)+" 件").join("、")||"無可用庫存";
   const locationMarkup=line.isEstimate
    ?'<div class="quote-line-location"><label>出貨位置</label><span>臨時估價（不扣庫存）</span></div>'
    :stockRows.length
