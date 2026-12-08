@@ -7909,15 +7909,22 @@ function renderQuoteLines(){
  const box=$("quoteLines");if(!box)return;
  box.innerHTML=quoteSelectedProducts.length?quoteSelectedProducts.map((line,index)=>{
   const p=line.product;
-  const stockRows=line.isEstimate?[]:(line.stockRows||[]).filter(row=>Number(row.quantity||0)>=1).filter(row=>inventoryLocations.some(location=>location.id===row.location_id&&location.is_active));
-  if(stockRows.length===1&&!line.selectedLocationId)line.selectedLocationId=stockRows[0].location_id;
-  if(line.selectedLocationId&&!stockRows.some(row=>row.location_id===line.selectedLocationId))line.selectedLocationId="";
-  const locations=line.isEstimate?"非庫存預估規格":stockRows.map(row=>escapeHtml(row.location_name||row.location_code||inventoryLocations.find(location=>location.id===row.location_id)?.name||"位置")+"："+escapeHtml(row.quantity)+" 件").join("、")||"無可用庫存";
+  const activeLocations=(inventoryLocations||[]).filter(location=>location.is_active);
+  const locationBalances=line.isEstimate?[]:activeLocations.map(location=>{
+   const stock=(line.stockRows||[]).find(row=>row.location_id===location.id);
+   return {location,quantity:Number(stock?.quantity||0)};
+  });
+  const stockRows=locationBalances.filter(row=>row.quantity>=1);
+  if(stockRows.length===1&&!line.selectedLocationId)line.selectedLocationId=stockRows[0].location.id;
+  if(line.selectedLocationId&&!stockRows.some(row=>row.location.id===line.selectedLocationId))line.selectedLocationId="";
+  const locationSummary=line.isEstimate?"非庫存預估規格":locationBalances.map(row=>
+   escapeHtml(row.location.name||row.location.code||"位置")+"："+escapeHtml(row.quantity.toLocaleString("zh-TW",{maximumFractionDigits:3}))+" 件"
+  ).join("、")||"尚未設定啟用中的儲存位置";
   const locationMarkup=line.isEstimate
    ?'<div class="quote-line-location"><label>出貨位置</label><span>臨時估價（不扣庫存）</span></div>'
    :stockRows.length
-    ?'<div class="quote-line-location"><label>出貨位置（請確認櫃位）</label><select data-quote-line-location="'+index+'" aria-label="'+escapeHtml(p.name)+'出貨位置"><option value="">請選擇出貨位置</option>'+stockRows.map(row=>{const location=inventoryLocations.find(item=>item.id===row.location_id&&item.is_active);return '<option value="'+escapeHtml(row.location_id)+'"'+(line.selectedLocationId===row.location_id?' selected':'')+'>'+escapeHtml(location.name||location.code||"出貨位置")+'（可用 '+escapeHtml(row.quantity)+' 件）</option>';}).join("")+'</select></div>'
-    :'<div class="quote-line-location"><label>出貨位置</label><span>目前沒有可用庫存，無法直接轉為正式銷售</span></div>';
+    ?'<div class="quote-line-location"><label>出貨位置（僅列有可用庫存的櫃位）</label><select data-quote-line-location="'+index+'" aria-label="'+escapeHtml(p.name)+'出貨位置"><option value="">請選擇出貨位置</option>'+stockRows.map(row=>'<option value="'+escapeHtml(row.location.id)+'"'+(line.selectedLocationId===row.location.id?' selected':'')+'>'+escapeHtml(row.location.name||row.location.code||"出貨位置")+'（可用 '+escapeHtml(row.quantity.toLocaleString("zh-TW",{maximumFractionDigits:3}))+' 件）</option>').join("")+'</select></div>'
+    :'<div class="quote-line-location"><label>各櫃位庫存現況</label><span>'+locationSummary+'</span><span>目前沒有大於 0 件的可出貨庫存，請先完成進貨或庫位調撥，再轉入正式銷售。</span></div>';
   const tradeInLabel=Number(line.oldWeight||0)>0?(line.tradeInSource==="LOCAL"?"本店 100%":"外店 "+(Number(line.tradeInRatio||0.95)*100)+"%"):"未使用客戶折抵";
   return '<article class="quote-line"><div class="quote-line-main"><strong>'+(line.isEstimate?'<span class="pill">預估</span> ':'')+escapeHtml(p.product_code)+' · '+escapeHtml(p.name)+'</strong><small>款式：'+escapeHtml(p.style_code||"—")+' · 尺寸／長度：'+escapeHtml(p.chain_length||"—")+' · 原始重量：'+escapeHtml(p.net_weight)+' '+escapeHtml(goldUnitLabel(p.weight_unit_code))+' · 庫存：'+locations+' · 客戶折抵：'+escapeHtml(line.oldWeight||0)+' '+escapeHtml(goldUnitLabel(p.weight_unit_code))+'（'+escapeHtml(tradeInLabel)+'）</small></div>'+locationMarkup+'<div><label>報價重量（'+escapeHtml(goldUnitLabel(p.weight_unit_code))+'）</label><input type="number" min="0" step="0.0001" value="'+escapeHtml(line.weight)+'" data-quote-weight="'+index+'"></div><div><label>工錢（元）</label><input type="number" min="0" step="0.01" value="'+escapeHtml(line.labor)+'" data-quote-labor="'+index+'"></div><button type="button" class="secondary quote-remove" data-quote-remove="'+index+'">移除</button></article>';
  }).join(""):'<div class="empty">尚未選擇商品</div>';

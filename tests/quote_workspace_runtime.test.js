@@ -470,3 +470,52 @@ test("報價櫃位下拉選單變更會更新該商品的選擇", () => {
   });
   assert.equal(context.quoteSelectedProducts[0].selectedLocationId, "loc-b");
 });
+
+
+test("無可用庫存時仍列出所有啟用櫃位及零庫存，說明為何不能轉銷售", () => {
+  const { context, get } = setup();
+  context.renderQuoteCalculation = () => {};
+  context.inventoryLocations = [
+    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", is_active: true },
+    { id: "loc-b", name: "保險櫃", code: "SAFE", is_active: true },
+    { id: "loc-off", name: "停用櫃", code: "OLD", is_active: false },
+  ];
+  context.quoteSelectedProducts = [{
+    product: { product_code: "G00R-00003", name: "測試商品－可調式尾戒", style_code: "TEST", chain_length: "", net_weight: 0.42, weight_unit_code: "QIAN" },
+    weight: "0.42", labor: "500", oldWeight: "0", stockRows: [],
+    isEstimate: false,
+  }];
+  vm.runInContext(extract("function renderQuoteLines(){", "\nfunction quoteSetStatus("), context);
+  context.renderQuoteLines();
+  const markup = get("quoteLines").innerHTML;
+  assert.match(markup, /展示櫃：0 件/);
+  assert.match(markup, /保險櫃：0 件/);
+  assert.doesNotMatch(markup, /停用櫃/);
+  assert.match(markup, /目前沒有大於 0 件的可出貨庫存/);
+  assert.doesNotMatch(markup, /data-quote-line-location=/);
+});
+
+
+test("有可用庫存時，下拉選單只列正庫存櫃位但摘要仍顯示零庫存櫃位", () => {
+  const { context, get } = setup();
+  context.renderQuoteCalculation = () => {};
+  context.inventoryLocations = [
+    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", is_active: true },
+    { id: "loc-b", name: "保險櫃", code: "SAFE", is_active: true },
+  ];
+  context.quoteSelectedProducts = [{
+    product: { product_code: "G-001", name: "金戒指", style_code: "", chain_length: "", net_weight: 1, weight_unit_code: "QIAN" },
+    weight: "1", labor: "300", oldWeight: "0",
+    stockRows: [{ location_id: "loc-a", quantity: 2 }],
+    isEstimate: false,
+  }];
+  vm.runInContext(extract("function renderQuoteLines(){", "\nfunction quoteSetStatus("), context);
+  context.renderQuoteLines();
+  const markup = get("quoteLines").innerHTML;
+  assert.match(markup, /展示櫃：2 件/);
+  assert.match(markup, /保險櫃：0 件/);
+  assert.match(markup, /data-quote-line-location="0"/);
+  assert.match(markup, /可用 2 件/);
+  assert.doesNotMatch(markup, /value="loc-b"/);
+  assert.equal(context.quoteSelectedProducts[0].selectedLocationId, "loc-a");
+});
