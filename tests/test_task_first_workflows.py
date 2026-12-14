@@ -152,7 +152,7 @@ def test_inventory_search_filters_cached_stock_as_the_user_types():
     render_end = html.index("async function loadInventoryStock(){", render_start)
     render_function = html[render_start:render_end]
     load_start = render_end
-    load_end = html.index("async function loadInventoryMovements(){", load_start)
+    load_end = html.index("async function loadInventoryMovements(options={})", load_start)
     assert "filterInventoryStockRowsForDisplay(inventoryStockRows" in render_function
     assert "const filtered=displayRows.filter" in render_function
     assert "siteQuantityMilliByProduct=sumInventoryStockByProduct(inventoryStockRows)" in render_function
