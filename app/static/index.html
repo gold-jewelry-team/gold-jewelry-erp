@@ -893,6 +893,111 @@ button.secondary:disabled{opacity:.42}
  #stocktakePanel .stock-history-pager button{width:100%}
 }
 
+
+/* 庫存異動履歷：桌面清楚分欄、手機優先顯示來源與目的位置 */
+#inventoryMovementPanel .movement-history-filters{
+ grid-template-columns:repeat(6,minmax(0,1fr));
+ gap:10px;
+ align-items:end;
+}
+#inventoryMovementPanel .movement-history-filter{grid-column:span 2;min-width:0;margin:0}
+#inventoryMovementPanel .movement-filter-date{grid-column:span 3}
+#inventoryMovementPanel .movement-history-filter select,
+#inventoryMovementPanel .movement-history-filter input{
+ width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px;
+}
+#inventoryMovementPanel .movement-history-actions{
+ display:grid;grid-template-columns:minmax(112px,auto) minmax(0,1fr);gap:8px;margin:4px 0 10px;
+}
+#inventoryMovementPanel .movement-history-actions button{min-height:44px}
+#inventoryMovementPanel .movement-history-summary{
+ margin:6px 0 10px;padding:10px 12px;border:1px solid #e4e9df;border-radius:10px;
+ background:#f5f7f1;color:#46584b;font-size:12px;line-height:1.55;
+}
+#inventoryMovementPanel .movement-history-list{display:grid;gap:9px;min-width:0}
+#inventoryMovementPanel .stock-history-entry{
+ display:grid;gap:9px;min-width:0;padding:12px;border:1px solid #e4e9df;
+ border-left:3px solid #91a88f;border-radius:11px;background:#fffefa;
+}
+#inventoryMovementPanel .stock-history-entry-head{
+ display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0;
+}
+#inventoryMovementPanel .movement-history-entry-title{display:grid;gap:5px;min-width:0}
+#inventoryMovementPanel .movement-history-entry-title>strong{
+ color:#344d3c;font-size:13px;line-height:1.45;overflow-wrap:anywhere;
+}
+#inventoryMovementPanel .movement-history-type{
+ display:inline-flex;align-items:center;width:max-content;max-width:100%;min-height:23px;
+ padding:3px 8px;border-radius:999px;background:#edf2eb;color:#405b48;font-size:11px;font-weight:700;
+}
+#inventoryMovementPanel .movement-history-entry-stats{
+ display:grid;justify-items:end;gap:4px;flex:0 0 auto;
+}
+#inventoryMovementPanel .stock-history-quantity{
+ color:#315b46;font-size:15px;font-weight:850;font-variant-numeric:tabular-nums;
+}
+#inventoryMovementPanel .stock-history-entry-time{color:#7a827a;font-size:11px;white-space:nowrap}
+#inventoryMovementPanel .movement-history-route-grid{
+ display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;
+}
+#inventoryMovementPanel .movement-history-route-cell{
+ display:grid;gap:3px;min-width:0;padding:8px 9px;border:1px solid #eceee7;border-radius:9px;background:#f8faf6;
+}
+#inventoryMovementPanel .movement-history-route-cell>span{color:#7a827a;font-size:10px}
+#inventoryMovementPanel .movement-history-route-cell>strong{
+ color:#526154;font-size:12px;line-height:1.45;overflow-wrap:anywhere;
+}
+#inventoryMovementPanel .movement-history-route-arrow{color:#b28b3e;font-weight:800}
+#inventoryMovementPanel .stock-history-meta{
+ display:flex;flex-wrap:wrap;gap:4px 13px;font-size:10px;line-height:1.5;color:#737d74;overflow-wrap:anywhere;
+}
+#inventoryMovementPanel .movement-history-note{
+ margin:0;padding:8px 10px;border-radius:8px;background:#faf8f1;color:#72674f;
+ font-size:11px;line-height:1.55;overflow-wrap:anywhere;
+}
+#inventoryMovementPanel .stock-history-source-actions{display:flex;justify-content:flex-start}
+#inventoryMovementPanel .stock-history-source-actions button{min-height:44px;padding:9px 13px;font-size:12px}
+#inventoryMovementPanel .stock-history-source-view[hidden]{display:none!important}
+#inventoryMovementPanel .stock-history-source-card{
+ display:grid;gap:8px;padding:10px;border:1px solid #e6d8b7;border-radius:10px;
+ background:#fffdf7;color:#4c5146;font-size:12px;line-height:1.6;overflow-wrap:anywhere;
+}
+#inventoryMovementPanel .stock-history-source-card>strong{color:#654f27;font-size:13px}
+#inventoryMovementPanel .stock-history-source-summary{display:flex;flex-wrap:wrap;gap:5px 13px;color:#59665a}
+#inventoryMovementPanel .stock-history-source-line{display:grid;gap:4px;padding:9px;border-radius:8px;background:#f7f8f3}
+#inventoryMovementPanel .stock-history-source-line>strong{color:#405a47}
+#inventoryMovementPanel .stock-history-source-note{margin:0;color:#7b745f;font-size:10px}
+#inventoryMovementPanel .movement-history-more{display:flex;justify-content:center;margin:4px 0 2px}
+#inventoryMovementPanel .movement-history-more button{min-width:190px;min-height:46px}
+@media(max-width:760px){
+ #inventoryMovementPanel .movement-history-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #inventoryMovementPanel .movement-history-filter{grid-column:span 1}
+ #inventoryMovementPanel .movement-filter-location{grid-column:1/-1}
+ #inventoryMovementPanel .movement-filter-date{grid-column:span 1}
+}
+@media(max-width:560px){
+ #inventoryMovementPanel .movement-history-filters{gap:7px}
+ #inventoryMovementPanel .movement-history-actions{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+ #inventoryMovementPanel .movement-history-actions button{padding:9px 8px;font-size:12px}
+ #inventoryMovementPanel .stock-history-entry{padding:10px;gap:8px}
+ #inventoryMovementPanel .stock-history-entry-head{gap:7px}
+ #inventoryMovementPanel .movement-history-entry-title{flex:1 1 150px}
+ #inventoryMovementPanel .movement-history-entry-stats{gap:3px}
+ #inventoryMovementPanel .stock-history-quantity{font-size:14px}
+ #inventoryMovementPanel .stock-history-entry-time{font-size:10px;white-space:normal;text-align:right}
+ #inventoryMovementPanel .movement-history-route-grid{gap:5px}
+ #inventoryMovementPanel .movement-history-route-cell{padding:7px}
+ #inventoryMovementPanel .movement-history-route-cell>strong{font-size:11px}
+ #inventoryMovementPanel .movement-history-route-arrow{font-size:11px}
+ #inventoryMovementPanel .stock-history-source-actions button{width:100%}
+ #inventoryMovementPanel .movement-history-more button{width:100%}
+}
+@media(max-width:360px){
+ #inventoryMovementPanel .movement-history-route-grid{grid-template-columns:minmax(0,1fr)}
+ #inventoryMovementPanel .movement-history-route-arrow{display:none}
+ #inventoryMovementPanel .movement-history-actions{grid-template-columns:1fr}
+}
+
 </style>
 <link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">
 
@@ -1601,16 +1706,16 @@ button.secondary:disabled{opacity:.42}
 <section class="panel span2" id="inventoryMovementPanel">
 <h2>庫存異動紀錄</h2>
 <p class="sub">結果不明時，先依異動類型、商品與位置篩選並核對時間、數量及備註。異動紀錄 ID 可供人工追查；冪等識別碼是系統重送核對用，不代表可在遺失後自動恢復原請求。</p>
-<div class="grid">
-<div class="field"><label for="movementTypeFilter">異動類型</label><select id="movementTypeFilter"><option value="">全部類型</option><option value="RECEIPT">入庫</option><option value="SALE">銷售</option><option value="TRANSFER">櫃位調撥</option><option value="ADJUSTMENT">庫存調整</option><option value="RETURN">退貨</option><option value="REPAIR_SEND">送修</option><option value="REPAIR_RETURN">維修返還</option></select></div>
-<div class="field"><label for="movementProductFilter">商品</label><select id="movementProductFilter"><option value="">全部商品</option></select></div>
-<div class="field"><label for="movementLocationFilter">儲存位置</label><select id="movementLocationFilter"><option value="">全部位置</option></select></div>
-<div class="field"><label for="movementSince">開始日期</label><input id="movementSince" type="date"></div>
-<div class="field"><label for="movementUntil">結束日期</label><input id="movementUntil" type="date"></div>
+<div class="grid movement-history-filters">
+<div class="field movement-history-filter movement-filter-type"><label for="movementTypeFilter">異動類型</label><select id="movementTypeFilter"><option value="">全部類型</option><option value="RECEIPT">入庫</option><option value="SALE">銷售</option><option value="TRANSFER">櫃位調撥</option><option value="ADJUSTMENT">庫存調整</option><option value="RETURN">退貨</option><option value="REPAIR_SEND">送修</option><option value="REPAIR_RETURN">維修返還</option></select></div>
+<div class="field movement-history-filter movement-filter-product"><label for="movementProductFilter">商品</label><select id="movementProductFilter"><option value="">全部商品</option></select></div>
+<div class="field movement-history-filter movement-filter-location"><label for="movementLocationFilter">儲存位置</label><select id="movementLocationFilter"><option value="">全部位置</option></select></div>
+<div class="field movement-history-filter movement-filter-date"><label for="movementSince">開始日期</label><input id="movementSince" type="date"></div>
+<div class="field movement-history-filter movement-filter-date"><label for="movementUntil">結束日期</label><input id="movementUntil" type="date"></div>
 </div>
-<div class="actions"><button class="secondary" id="clearMovementFilters" type="button">清除篩選</button><button class="secondary" id="refreshMovements" type="button">查詢異動紀錄</button></div>
-<div id="movementResultsSummary" class="stock-results-summary" aria-live="polite">請先選擇公司與據點</div>
-<div id="movementList" aria-live="polite"><div class="empty">請先選擇公司與據點</div></div>
+<div class="actions movement-history-actions"><button class="secondary" id="clearMovementFilters" type="button">清除篩選</button><button id="refreshMovements" type="button">查詢異動紀錄</button></div>
+<div id="movementResultsSummary" class="stock-results-summary movement-history-summary" aria-live="polite">請先選擇公司與據點</div>
+<div id="movementList" class="movement-history-list" aria-live="polite"><div class="empty">請先選擇公司與據點</div></div>
 <hr>
 <h3>庫存操作恢復清單</h3>
 <p class="sub">只列出伺服器已保存的庫存操作。若操作結果不明或曾驗證失敗，請先核對商品、位置、數量及原因；按下恢復後，系統只會使用原始保存內容，不接受修改後的新內容。</p>
@@ -3735,8 +3840,8 @@ function renderInventoryMovementEntries(rows,locationNames,productNames){
    ?'<span>異動重量：'+escapeHtml(row.weight)+' '+escapeHtml(goldUnitLabel(row.weight_unit_code||"QIAN"))+'</span>':"";
   const reference=row.reference_type||row.reference_id
    ?'<span>來源關聯：'+escapeHtml(row.reference_type||"未分類")+(row.reference_id?' · '+escapeHtml(row.reference_id):"")+'</span>':"";
-  const note=row.note?'<span>備註：'+escapeHtml(row.note)+'</span>':"";
-  return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(productNames.get(row.product_id)||"商品資料不存在")+' · '+escapeHtml(movementTypeLabels[row.movement_type]||"其他庫存異動")+'</strong><span class="stock-history-entry-time">'+escapeHtml(occurredAt)+'</span><strong class="stock-history-quantity">'+escapeHtml(formatStockQuantity(row.quantity))+' 件</strong></div><div class="stock-history-route">來源：'+escapeHtml(from)+' → 目的：'+escapeHtml(to)+'</div><div class="stock-history-meta">'+weight+reference+'<span>異動流水 ID：'+escapeHtml(row.id||"—")+'</span>'+note+'</div>'+inventoryMovementSourceAction(row)+'</article>';
+  const note=row.note?'<p class="movement-history-note">備註：'+escapeHtml(row.note)+'</p>':"";
+  return '<article class="stock-history-entry"><div class="stock-history-entry-head"><div class="movement-history-entry-title"><strong>'+escapeHtml(productNames.get(row.product_id)||"商品資料不存在")+'</strong><span class="movement-history-type">'+escapeHtml(movementTypeLabels[row.movement_type]||"其他庫存異動")+'</span></div><div class="movement-history-entry-stats"><strong class="stock-history-quantity">'+escapeHtml(formatStockQuantity(row.quantity))+' 件</strong><time class="stock-history-entry-time">'+escapeHtml(occurredAt)+'</time></div></div><div class="movement-history-route-grid"><div class="movement-history-route-cell"><span>來源位置</span><strong>'+escapeHtml(from)+'</strong></div><div class="movement-history-route-arrow" aria-hidden="true">→</div><div class="movement-history-route-cell"><span>目的位置</span><strong>'+escapeHtml(to)+'</strong></div></div><div class="stock-history-meta">'+weight+reference+'<span>異動流水 ID：'+escapeHtml(row.id||"—")+'</span></div>'+note+inventoryMovementSourceAction(row)+'</article>';
  }).join("");
 }
 async function loadInventoryMovements(options={}){
