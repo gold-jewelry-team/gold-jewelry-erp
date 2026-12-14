@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
 
@@ -14,6 +15,7 @@ from app.models.inventory import InventoryMovement
 from app.models.product import Product
 from app.models.site import Site
 from app.models.storage_location import StorageLocation
+from app.models.stocktake_batch import StocktakeBatch
 from app.routers import inventory
 
 
@@ -387,6 +389,84 @@ def test_stocktake_snapshot_weight_unit_change_rejects_batch():
         )
         assert count == 0
         verify.close()
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+
+def test_stocktake_batch_history_filters_by_completion_date_and_difference():
+    engine, TestSession, (company_id, site_id, location_id, first_id, second_id) = _stocktake_context()
+    try:
+        client = TestClient(app)
+        base = f"/companies/{company_id}/inventory"
+        _opening_stock(client, company_id, site_id, location_id, first_id, "2", "1.1000")
+
+        changed = client.post(
+            f"{base}/stocktake-adjustments",
+            json={
+                "site_id": str(site_id),
+                "items": [_item(first_id, location_id, "2", "1", "1.1000")],
+            },
+        )
+        assert changed.status_code == 201, changed.text
+        changed_batch_id = changed.json()["stocktake_batch_id"]
+
+        unchanged = client.post(
+            f"{base}/stocktake-adjustments",
+            json={
+                "site_id": str(site_id),
+                "items": [_item(first_id, location_id, "1", "1", "0.5500")],
+            },
+        )
+        assert unchanged.status_code == 201, unchanged.text
+        unchanged_batch_id = unchanged.json()["stocktake_batch_id"]
+
+        # Set deterministic completion timestamps in the isolated test database.
+        # The first timestamp is midnight on Dec 13 in Taiwan (+08:00).
+        db = TestSession()
+        changed_batch = db.get(StocktakeBatch, changed_batch_id)
+        unchanged_batch = db.get(StocktakeBatch, unchanged_batch_id)
+        changed_batch.completed_at = datetime(2026, 12, 12, 16, 0, tzinfo=timezone.utc)
+        unchanged_batch.completed_at = datetime(2026, 12, 13, 16, 0, tzinfo=timezone.utc)
+        db.commit()
+        db.close()
+
+        with_difference = client.get(
+            f"{base}/stocktake-batches",
+            params={"site_id": str(site_id), "has_difference": "true"},
+        )
+        assert with_difference.status_code == 200, with_difference.text
+        assert [row["id"] for row in with_difference.json()] == [changed_batch_id]
+
+        without_difference = client.get(
+            f"{base}/stocktake-batches",
+            params={"site_id": str(site_id), "has_difference": "false"},
+        )
+        assert without_difference.status_code == 200, without_difference.text
+        assert [row["id"] for row in without_difference.json()] == [unchanged_batch_id]
+
+        taiwan_local_day = client.get(
+            f"{base}/stocktake-batches",
+            params={
+                "site_id": str(site_id),
+                "completed_from": "2026-12-13T00:00:00+08:00",
+                "completed_before": "2026-12-14T00:00:00+08:00",
+            },
+        )
+        assert taiwan_local_day.status_code == 200, taiwan_local_day.text
+        assert [row["id"] for row in taiwan_local_day.json()] == [changed_batch_id]
+
+        lower_boundary = client.get(
+            f"{base}/stocktake-batches",
+            params={
+                "site_id": str(site_id),
+                "completed_from": "2026-12-14T00:00:00+08:00",
+            },
+        )
+        assert lower_boundary.status_code == 200, lower_boundary.text
+        assert [row["id"] for row in lower_boundary.json()] == [unchanged_batch_id]
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
