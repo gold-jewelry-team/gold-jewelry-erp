@@ -6439,7 +6439,7 @@ $("stockList").addEventListener("click",async event=>{
  $("movementUntil").value="";
  try{
   await loadInventoryMovements();
-  $("inventoryMovementPanel").scrollIntoView({behavior:"smooth",block:"start"});
+  $("inventoryMovementPanel").scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
  }catch(error){message("globalStatus",error.message,true);}
 });
 $("inventorySearch").addEventListener("input",renderInventoryStock);
