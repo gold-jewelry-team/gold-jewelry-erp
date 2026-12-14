@@ -3276,9 +3276,11 @@ function renderInventoryStockHistory(rows,locations){
   const reference=row.reference_type||row.reference_id
    ?'<span>關聯單據：'+escapeHtml(row.reference_type||"未分類")+(row.reference_id?' · '+escapeHtml(row.reference_id):'')+'</span>':'';
   const note=row.note?'<span>備註：'+escapeHtml(row.note)+'</span>':'';
-  const sourceSupported=Boolean(row.reference_id&&["PURCHASE_LINE","SALE_LINE","SALE_RETURN_LINE"].includes(row.reference_type));
+  const operationSourceSupported=Boolean(row.reference_id&&["MANUAL_TRANSFER","MANUAL_ADJUSTMENT"].includes(row.reference_type));
+  const documentSourceSupported=Boolean(row.reference_id&&["PURCHASE_LINE","SALE_LINE","SALE_RETURN_LINE"].includes(row.reference_type));
+  const sourceSupported=operationSourceSupported||documentSourceSupported;
   const sourceAction=sourceSupported
-   ?'<div class="stock-history-source-actions"><button class="secondary" type="button" data-stock-history-source="'+escapeHtml(row.id)+'" aria-expanded="false">查看來源單據</button></div><div class="stock-history-source-view" data-stock-history-source-view hidden></div>'
+   ?'<div class="stock-history-source-actions"><button class="secondary" type="button" data-stock-history-source="'+escapeHtml(row.id)+'" data-stock-history-operation="'+String(operationSourceSupported)+'" aria-expanded="false">查看'+(operationSourceSupported?'操作紀錄':'來源單據')+'</button></div><div class="stock-history-source-view" data-stock-history-source-view hidden></div>'
    :'';
   return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(movementTypeLabels[row.movement_type]||"其他庫存異動")+'</strong><span class="stock-history-entry-time">'+escapeHtml(occurredAt)+'</span><strong class="stock-history-quantity">'+escapeHtml(formatStockQuantity(row.quantity))+' 件</strong></div><div class="stock-history-route">來源：'+escapeHtml(from)+' → 目的：'+escapeHtml(to)+'</div><div class="stock-history-meta">'+weight+reference+'<span>異動流水 ID：'+escapeHtml(row.id||"—")+'</span>'+note+'</div>'+sourceAction+'</article>';
  }).join("");
@@ -3318,6 +3320,51 @@ function renderStockHistorySourceDocument(source,record){
  }
  return '<div class="stock-history-source-card"><strong>'+escapeHtml(title)+'</strong><div class="stock-history-source-summary">'+summary+'</div>'+lineMarkup+'<p class="stock-history-source-note">唯讀檢視：這裡只讀取單據與對應明細，不會修改單據、庫存或帳務資料。</p></div>';
 }
+function renderInventoryOperationSource(record){
+ const payload=record&&record.payload&&typeof record.payload==="object"
+  ?record.payload.payload||{}:{};
+ const operationType=record.operation_type||"";
+ const locationsById=new Map((Array.isArray(inventoryLocations)?inventoryLocations:[]).map(item=>[
+  String(item.id),String(item.name||"未命名位置")+"（"+String(item.code||"—")+"）"
+ ]));
+ const product=(Array.isArray(inventoryProducts)?inventoryProducts:[]).find(item=>String(item.id)===String(payload.product_id));
+ const productLabel=product
+  ?String(product.product_code||"")+" · "+String(product.name||"")
+  :(payload.product_id?"商品資料目前無法顯示（"+payload.product_id+"）":"未記錄");
+ const locationLabel=id=>id?(locationsById.get(String(id))||"位置資料目前無法顯示（"+id+"）"):"未記錄";
+ const dateText=value=>value?(String(value).length===10?String(value):new Date(value).toLocaleString("zh-TW")):"—";
+ const statusLabels={PENDING:"待核對",COMPLETED:"已完成",FAILED:"曾失敗"};
+ const status=statusLabels[record.status]||record.status||"未設定";
+ const quantity=payload.quantity??"未記錄";
+ const weight=payload.weight!==null&&payload.weight!==undefined
+  ?'<span>操作重量：'+escapeHtml(payload.weight)+' '+escapeHtml(goldUnitLabel(payload.weight_unit_code||"QIAN"))+'</span>':'';
+ let title="",details="";
+ if(operationType==="MANUAL_TRANSFER"){
+  title="手動調撥操作紀錄";
+  details='<span>調撥商品：'+escapeHtml(productLabel)+'</span>'
+   +'<span>調出位置：'+escapeHtml(locationLabel(payload.from_location_id))+'</span>'
+   +'<span>調入位置：'+escapeHtml(locationLabel(payload.to_location_id))+'</span>'
+   +'<span>調撥數量：'+escapeHtml(quantity)+' 件</span>'+weight;
+ }else if(operationType==="MANUAL_ADJUSTMENT"){
+  title="手動庫存調整紀錄";
+  const direction=payload.direction==="IN"?"增加庫存":payload.direction==="OUT"?"減少庫存":"方向未記錄";
+  details='<span>調整商品：'+escapeHtml(productLabel)+'</span>'
+   +'<span>調整方向：'+escapeHtml(direction)+'</span>'
+   +'<span>儲存位置：'+escapeHtml(locationLabel(payload.location_id))+'</span>'
+   +'<span>調整數量：'+escapeHtml(quantity)+' 件</span>'+weight;
+ }else{
+  return '<div class="empty">此類操作紀錄目前無法顯示。</div>';
+ }
+ if(payload.occurred_at)details+='<span>異動時間：'+escapeHtml(dateText(payload.occurred_at))+'</span>';
+ if(payload.note)details+='<span>原始備註：'+escapeHtml(payload.note)+'</span>';
+ const summary='<span>操作狀態：'+escapeHtml(status)+'</span>'
+  +'<span>登記時間：'+escapeHtml(dateText(record.created_at))+'</span>'
+  +'<span>完成時間：'+escapeHtml(dateText(record.completed_at))+'</span>';
+ return '<div class="stock-history-source-card"><strong>'+escapeHtml(title)+'</strong>'
+  +'<div class="stock-history-source-summary">'+summary+'</div>'
+  +'<div class="stock-history-source-line">'+details+'</div>'
+  +'<p class="stock-history-source-note">唯讀檢視：內容取自原始操作登記，僅供追溯，不會重送操作或修改庫存。</p></div>';
+}
 async function loadStockHistorySource(button){
  const entry=button.closest(".stock-history-entry");
  const view=entry?.querySelector("[data-stock-history-source-view]");
@@ -3330,6 +3377,12 @@ async function loadStockHistorySource(button){
  button.disabled=true;
  view.innerHTML='<div class="empty">正在確認來源單據與明細…</div>';
  try{
+  if(button.dataset.stockHistoryOperation==="true"){
+   const operation=await api("/companies/"+companyId+"/inventory/movements/"+encodeURIComponent(button.dataset.stockHistorySource)+"/operation-source");
+   view.innerHTML=renderInventoryOperationSource(operation);
+   view.dataset.loaded="true";
+   return;
+  }
   const source=await api("/companies/"+companyId+"/inventory/movements/"+encodeURIComponent(button.dataset.stockHistorySource)+"/source");
   let record;
   if(source.document_type==="PURCHASE"){
