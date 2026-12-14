@@ -100,6 +100,8 @@ jobs:
         run: node --test tests/inventory_workspace_tabs_runtime.test.js
       - name: Run inventory stock visibility runtime tests
         run: node --test tests/inventory_stock_visibility_runtime.test.js
+      - name: Run inventory movement history runtime tests
+        run: node --test tests/inventory_movement_history_runtime.test.js
       - name: Run category workspace tabs runtime tests
         run: node --test tests/category_workspace_tabs_runtime.test.js
       - name: Run nested workspace compaction runtime tests
