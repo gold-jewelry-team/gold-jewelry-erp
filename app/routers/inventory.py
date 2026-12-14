@@ -282,6 +282,47 @@ def get_inventory_movement_source(
     raise HTTPException(status_code=404, detail="此類庫存異動目前沒有可直接開啟的來源單據。")
 
 
+@router.get(
+    "/movements/{movement_id}/operation-source",
+    response_model=InventoryOperationRequestRead,
+)
+def get_inventory_movement_operation_source(
+    company_id: UUID,
+    movement_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Resolve a manual movement to its exact immutable operation request."""
+    movement = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == movement_id,
+        InventoryMovement.company_id == company_id,
+    ))
+    if movement is None:
+        raise HTTPException(status_code=404, detail="找不到指定庫存異動。")
+
+    expected_types = {
+        "MANUAL_TRANSFER": ("MANUAL_TRANSFER", "TRANSFER"),
+        "MANUAL_ADJUSTMENT": ("MANUAL_ADJUSTMENT", "ADJUSTMENT"),
+    }
+    expected = expected_types.get(movement.reference_type or "")
+    if movement.reference_id is None or expected is None:
+        raise HTTPException(status_code=404, detail="此筆異動沒有可追溯的手動操作紀錄。")
+    expected_operation_type, expected_movement_type = expected
+    if movement.movement_type != expected_movement_type:
+        raise HTTPException(status_code=404, detail="庫存異動類型與操作來源不一致。")
+
+    request_row = db.scalar(select(InventoryOperationRequest).where(
+        InventoryOperationRequest.company_id == company_id,
+        InventoryOperationRequest.site_id == movement.site_id,
+        InventoryOperationRequest.idempotency_key == movement.reference_id,
+        InventoryOperationRequest.movement_id == movement.id,
+        InventoryOperationRequest.operation_type == expected_operation_type,
+        InventoryOperationRequest.status == "COMPLETED",
+    ))
+    if request_row is None:
+        raise HTTPException(status_code=404, detail="找不到與此流水完全相符的手動操作紀錄。")
+    return request_row
+
+
 @router.post(
     "/stocktake-adjustments",
     response_model=StocktakeAdjustmentBatchRead,
