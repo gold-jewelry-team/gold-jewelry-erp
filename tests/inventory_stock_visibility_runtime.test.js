@@ -137,7 +137,7 @@ test("stock cards expose expandable per-product history and use only the existin
   assert.ok(html.includes('data-stock-history-panel="'));
   assert.ok(html.includes('aria-expanded="false"'));
   assert.match(html, /new URLSearchParams\(\{site_id:selectedSiteId,product_id:productId,limit:"100"\}\)/);
-  assert.match(html, /api\("\/companies\"\+companyId\+"\/inventory\/movements\?"\+params\.toString\(\)\)/);
+  assert.ok(html.includes('const rows=await api("/companies/"+companyId+"/inventory/movements?"+params.toString());'));
   assert.ok(html.includes('data-stock-history-full="'));
   const start = html.indexOf('$("stockList").addEventListener("click",async event=>{');
   const end = html.indexOf('$("inventorySearch").addEventListener("input",renderInventoryStock);', start);
