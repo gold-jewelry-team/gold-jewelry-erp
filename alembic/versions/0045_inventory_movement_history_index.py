@@ -1,6 +1,6 @@
 """Add a composite index for paginated inventory movement history.
 
-Revision ID: 0045_inventory_movement_history_index
+Revision ID: 0045_move_cursor_idx
 Revises: 0044_stocktake_batches
 Create Date: 2026-12-14
 """
@@ -9,7 +9,7 @@ from typing import Sequence, Union
 from alembic import op
 
 
-revision: str = "0045_inventory_movement_history_index"
+revision: str = "0045_move_cursor_idx"
 down_revision: Union[str, None] = "0044_stocktake_batches"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
