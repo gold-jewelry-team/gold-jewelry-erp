@@ -1535,7 +1535,7 @@ button.secondary:disabled{opacity:.42}
  <div class="grid"><div class="field"><label for="stocktakeLocation">盤點儲存位置</label><select id="stocktakeLocation"><option value="">請選擇位置</option></select></div>
  <div class="field"><label for="stocktakeBarcode">掃描／輸入商品條碼（Enter／Tab）</label><input id="stocktakeBarcode" autocomplete="off" inputmode="numeric" placeholder="掃描器輸入後按 Enter／Tab"></div></div>
  <div class="actions"><button id="scanStocktakeButton" class="secondary" type="button">相機掃描</button><button id="refreshStocktake" class="secondary" type="button">重新讀取帳面庫存</button><button id="resetStocktake" class="secondary" type="button">清空本次盤點</button></div>
- <div id="stocktakeSummary" class="stocktake-summary" aria-live="polite">請先選擇盤點位置</div><div id="stocktakeStatus" class="status" role="status">尚未開始盤點</div><div id="stocktakeList" aria-live="polite"><div class="empty">請先選擇盤點位置</div></div>
+ <div id="stocktakeSummary" class="stocktake-summary" aria-live="polite">請先選擇盤點位置</div><div id="stocktakeStatus" class="status" role="status">尚未開始盤點</div><div id="stocktakeListTools" class="stocktake-list-tools" hidden><div id="stocktakeFilterBar" class="stocktake-filter-bar" role="group" aria-label="盤點清單篩選"><button type="button" data-stocktake-filter="all" aria-pressed="true">全部 <span data-stocktake-filter-count>0</span></button><button type="button" data-stocktake-filter="pending" aria-pressed="false">待核對 <span data-stocktake-filter-count>0</span></button><button type="button" data-stocktake-filter="variance" aria-pressed="false">有差異 <span data-stocktake-filter-count>0</span></button><button type="button" data-stocktake-filter="applied" aria-pressed="false">已入帳 <span data-stocktake-filter-count>0</span></button></div><div class="field stocktake-search-field"><label for="stocktakeSearch">搜尋商品名稱、商品編號或條碼</label><input id="stocktakeSearch" type="search" autocomplete="off" placeholder="輸入關鍵字快速尋找"></div></div><div id="stocktakeList" aria-live="polite"><div class="empty">請先選擇盤點位置</div></div>
  <div class="actions"><button id="applyStocktake" type="button">確認差異並更新庫存</button></div>
  <p class="muted">盤點草稿會暫存在目前瀏覽器；正式確認後，每筆差異會寫入不可覆寫的庫存異動紀錄。</p>
 </section>
@@ -2757,6 +2757,29 @@ function stocktakeBunnyFeedbackState({locationSelected,hasLines,pendingCount,ver
   variant:"is-success"
  };
 }
+let stocktakeFilterMode="all",stocktakeSearchTerm="";
+function stocktakeFilterCounts(lines){
+ const rows=Array.isArray(lines)?lines:[];
+ return {
+  all:rows.length,
+  pending:rows.filter(line=>!line.applied&&!line.verified).length,
+  variance:rows.filter(line=>!line.applied&&Number(line.counted)!==Number(line.expected)).length,
+  applied:rows.filter(line=>!!line.applied).length
+ };
+}
+function stocktakeLineMatchesFilter(line,filter,query){
+ if(!line)return false;
+ const product=line.product||{};
+ const term=String(query||"").trim().toLowerCase();
+ const searchable=[product.product_code,product.name,product.barcode].map(value=>String(value||"").toLowerCase()).join(" ");
+ if(term&&!searchable.includes(term))return false;
+ const applied=!!line.applied;
+ const hasVariance=Number(line.counted)!==Number(line.expected);
+ if(filter==="pending")return !applied&&!line.verified;
+ if(filter==="variance")return !applied&&hasVariance;
+ if(filter==="applied")return applied;
+ return true;
+}
 function renderStocktake(){
  const box=$("stocktakeList"),summary=$("stocktakeSummary");
  const appliedCount=stocktakeLines.filter(x=>x.applied).length;
@@ -2775,9 +2798,27 @@ function renderStocktake(){
   appliedCount
  });
  renderBunnyContextNote(summary,"bunnyStocktakeReviewHint",Boolean(bunnyState),bunnyState?.title||"",bunnyState?.copy||"",bunnyState?.variant||"");
+ const tools=$("stocktakeListTools"),search=$("stocktakeSearch");
+ const counts=stocktakeFilterCounts(stocktakeLines);
+ if(tools)tools.hidden=!stocktakeLocationId||!stocktakeLines.length;
+ if(search&&search.value!==stocktakeSearchTerm)search.value=stocktakeSearchTerm;
+ if(tools){
+  tools.querySelectorAll("[data-stocktake-filter]").forEach(button=>{
+   const filter=button.dataset.stocktakeFilter||"all";
+   button.setAttribute("aria-pressed",String(filter===stocktakeFilterMode));
+   const count=button.querySelector("[data-stocktake-filter-count]");
+   if(count)count.textContent=String(counts[filter]??0);
+  });
+ }
  if(!stocktakeLocationId){box.innerHTML='<div class="empty">請先選擇盤點位置</div>';$("applyStocktake").disabled=true;return;}
  if(!stocktakeLines.length){box.innerHTML='<div class="empty">此位置目前沒有帳面庫存商品。</div>';$("applyStocktake").disabled=true;return;}
- box.innerHTML=stocktakeLines.map((line,index)=>{
+ const visibleStocktakeLines=stocktakeLines.map((line,index)=>({line,index})).filter(entry=>stocktakeLineMatchesFilter(entry.line,stocktakeFilterMode,stocktakeSearchTerm));
+ if(!visibleStocktakeLines.length){
+  box.innerHTML='<div class="empty">目前篩選條件沒有符合的商品；可切換篩選或清除搜尋文字。</div>';
+  $("applyStocktake").disabled=!pending.length||pending.some(x=>!x.verified);
+  return;
+ }
+ box.innerHTML=visibleStocktakeLines.map(({line,index})=>{
   const variance=Number(line.counted)-Number(line.expected);
   const removeButton=Number(line.expected)===0&&!line.applied?'<button class="secondary" type="button" data-remove-stocktake="'+index+'">移除此非帳面商品</button>':'';
   return '<article class="item"><strong>'+escapeHtml(line.product.product_code)+' · '+escapeHtml(line.product.name)+'</strong><span class="muted">條碼：'+escapeHtml(line.product.barcode||"未設定")+' · 帳面數量：'+escapeHtml(line.expected)+'</span><div class="grid"><div class="field"><label>實際盤點數量（可填 0）</label><input type="number" min="0" step="1" value="'+escapeHtml(line.counted)+'" data-stocktake-count="'+index+'" '+(line.applied?'disabled':'')+'></div><div class="field"><label>差異</label><div class="pill">'+(variance>0?"+":"")+escapeHtml(variance)+(line.applied?" · 已入帳":"")+'</div></div></div><label><input type="checkbox" style="width:auto;min-height:0;margin-right:6px" data-stocktake-verified="'+index+'" '+(line.verified?'checked':'')+' '+(line.applied?'disabled':'')+'>已核對此商品（掃描確認或人工清點後勾選）</label><div class="actions">'+(line.applied?'<span class="muted">已完成</span>':removeButton)+'</div></article>';
@@ -2827,7 +2868,7 @@ async function loadStocktakeBaseline(refreshSnapshot=false){
  persistStocktakeDraft();renderStocktake();
 }
 function restoreStocktakeDraft(){
- stocktakeLines=[];stocktakeLocationId="";stocktakeBatchKey="";
+ stocktakeLines=[];stocktakeLocationId="";stocktakeBatchKey="";stocktakeFilterMode="all";stocktakeSearchTerm="";
  if(!companyId||!selectedSiteId)return;
  try{
   const raw=localStorage.getItem(stocktakeStorageKey());
@@ -6573,10 +6614,20 @@ $("goldPriceForm").addEventListener("submit",async event=>{
 $("refreshStock").addEventListener("click",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
 $("loadStocktakeBatchHistory").addEventListener("click",loadStocktakeBatchHistory);
 $("stocktakeBatchHistory").addEventListener("click",event=>{const button=event.target.closest("[data-stocktake-batch-detail]");if(button)loadStocktakeBatchDetails(button);});
+$("stocktakeFilterBar").addEventListener("click",event=>{
+ const button=event.target.closest("[data-stocktake-filter]");
+ if(!button)return;
+ stocktakeFilterMode=button.dataset.stocktakeFilter||"all";
+ renderStocktake();
+});
+$("stocktakeSearch").addEventListener("input",event=>{
+ stocktakeSearchTerm=event.target.value||"";
+ renderStocktake();
+});
 $("stocktakeLocation").addEventListener("change",async()=>{
  const next=$("stocktakeLocation").value;
  if(stocktakeLines.length&&!window.confirm("切換盤點位置會清空目前盤點清單，確定繼續？")){$("stocktakeLocation").value=stocktakeLocationId;return;}
- stocktakeLines=[];stocktakeLocationId=next;stocktakeBatchKey=newStocktakeBatchKey();
+ stocktakeLines=[];stocktakeLocationId=next;stocktakeBatchKey=newStocktakeBatchKey();stocktakeFilterMode="all";stocktakeSearchTerm="";
  try{await loadStocktakeBaseline();persistStocktakeDraft();renderStocktake();message("stocktakeStatus",next?"已載入帳面庫存清單；實盤數量預設為 0，掃描或人工清點後逐項核對。":"請選擇盤點位置。");if(next&&typeof $("stocktakeBarcode").focus==="function")$("stocktakeBarcode").focus();}catch(error){message("stocktakeStatus",error.message,true);}
 });
 $("stocktakeBarcode").addEventListener("keydown",event=>{handleKeyboardScannerInput(event,$("stocktakeBarcode").value,code=>handleScannedProductCode(code,"stocktake"));});
@@ -8231,7 +8282,20 @@ $("quoteOrderStatus").addEventListener("click",event=>{
  if(!win){$("quoteOrderStatus").textContent="瀏覽器封鎖了列印視窗，請允許此網站開啟彈出視窗後再試。";return;}
  const rows=(order.items||[]).map(item=>"<tr><td>"+escapeHtml(item.product_name||"商品")+"</td><td>"+escapeHtml(item.size_or_length||"—")+"</td><td>"+escapeHtml(item.weight)+" "+escapeHtml(goldUnitLabel(item.weight_unit_code||"QIAN"))+"</td><td>"+escapeHtml(item.labor_fee)+"</td><td>NT$ "+quoteMoney(item.estimated_line_amount||0)+"</td></tr>").join("");
  const delivery=order.expected_delivery_date?new Date(order.expected_delivery_date).toLocaleDateString("zh-TW"):"依雙方約定";
- win.document.write("<!doctype html><html lang='zh-Hant'><meta charset='utf-8'><title>客戶訂購單</title><style>body{font-family:Arial,'Noto Sans TC',sans-serif;padding:28px;color:#222}h1{text-align:center;font-size:24px}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{border:1px solid #aaa;padding:9px;text-align:left}th{background:#f2f2f2}.sum{margin-left:auto;width:280px;line-height:2}.muted{color:#666;font-size:12px;margin-top:28px}@media print{button{display:none}}</style><body><h1>客戶訂購單</h1><p>訂單編號："+escapeHtml(order.order_no)+"</p><p>客戶姓名："+escapeHtml(order.customer_name)+"　聯絡電話："+escapeHtml(order.customer_phone||"—")+"</p><p>預計交貨："+escapeHtml(delivery)+"</p><table><thead><tr><th>商品／款式</th><th>尺寸／長度</th><th>重量</th><th>工錢</th><th>預估金額</th></tr></thead><tbody>"+rows+"</tbody></table><div class='sum'><div>訂購總額：NT$ "+quoteMoney(order.total_amount)+"</div><div>已收訂金：NT$ "+quoteMoney(order.deposit_amount)+"</div><strong>尚欠尾款：NT$ "+quoteMoney(order.balance_amount)+"</strong></div><p>備註："+escapeHtml(order.note||"—")+"</p><p class='muted'>本單為客戶訂購憑據，非正式銷售發票。商品尚未扣除庫存；實際結帳依交貨時確認金價及商品資料為準。</p></body></html>");
+ win.document.write("<!doctype html><html lang='zh-Hant'><meta charset='utf-8'><title>客戶訂購單</title><style>body{font-family:Arial,'Noto Sans TC',sans-serif;padding:28px;color:#222}h1{text-align:center;font-size:24px}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{border:1px solid #aaa;padding:9px;text-align:left}th{background:#f2f2f2}.sum{margin-left:auto;width:280px;line-height:2}.muted{color:#666;font-size:12px;margin-top:28px}@media print{button{display:none}}
+/* 盤點清單快速篩選：長清單可先縮小範圍，不影響整批入帳資料。 */
+#stocktakePanel .stocktake-list-tools[hidden]{display:none!important}
+#stocktakePanel .stocktake-list-tools{display:grid;gap:8px;margin:10px 0}
+#stocktakePanel .stocktake-filter-bar{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 1px 6px;-webkit-overflow-scrolling:touch}
+#stocktakePanel .stocktake-filter-bar button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;min-height:38px;padding:7px 11px;border:1px solid #dce3dc;border-radius:999px;background:#f7f9f7;color:#405347;font-size:12px;font-weight:700}
+#stocktakePanel .stocktake-filter-bar button[aria-pressed="true"]{border-color:#b8cdbb;background:#e8f1e8;color:#24583d;box-shadow:inset 0 0 0 1px #cbdacb}
+#stocktakePanel .stocktake-filter-bar button span{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#e8ece7;color:#59665b;font-size:10px;font-variant-numeric:tabular-nums}
+#stocktakePanel .stocktake-filter-bar button[aria-pressed="true"] span{background:#fff;color:#24583d}
+#stocktakePanel .stocktake-search-field{margin:0}
+#stocktakePanel .stocktake-search-field label{font-weight:700}
+#stocktakePanel .stocktake-search-field input{min-height:42px}
+
+</style><body><h1>客戶訂購單</h1><p>訂單編號："+escapeHtml(order.order_no)+"</p><p>客戶姓名："+escapeHtml(order.customer_name)+"　聯絡電話："+escapeHtml(order.customer_phone||"—")+"</p><p>預計交貨："+escapeHtml(delivery)+"</p><table><thead><tr><th>商品／款式</th><th>尺寸／長度</th><th>重量</th><th>工錢</th><th>預估金額</th></tr></thead><tbody>"+rows+"</tbody></table><div class='sum'><div>訂購總額：NT$ "+quoteMoney(order.total_amount)+"</div><div>已收訂金：NT$ "+quoteMoney(order.deposit_amount)+"</div><strong>尚欠尾款：NT$ "+quoteMoney(order.balance_amount)+"</strong></div><p>備註："+escapeHtml(order.note||"—")+"</p><p class='muted'>本單為客戶訂購憑據，非正式銷售發票。商品尚未扣除庫存；實際結帳依交貨時確認金價及商品資料為準。</p></body></html>");
  win.document.close();
  win.focus();
  win.print();
