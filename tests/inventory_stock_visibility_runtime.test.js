@@ -79,3 +79,72 @@ test("movement history tells users when the latest 100 records may be incomplete
   assert.ok(html.includes("目前顯示最新 100 筆，可能還有更多符合條件的紀錄"));
   assert.ok(html.includes('$("clearMovementFilters").addEventListener("click"'));
 });
+
+test("product stock history renders a read-only, escaped movement timeline with trace fields", () => {
+  const start = html.indexOf("function renderInventoryStockHistory(rows,locations){");
+  const end = html.indexOf("async function loadInventoryStockHistory", start);
+  assert.ok(start >= 0 && end > start, "the product movement timeline renderer must exist");
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[char]));
+  const context = {
+    escapeHtml,
+    movementTypeLabels: { RECEIPT: "入庫", SALE: "銷售", TRANSFER: "櫃位調撥" },
+    formatStockQuantity: value => String(value),
+    goldUnitLabel: unit => unit === "QIAN" ? "錢" : "公克",
+  };
+  vm.createContext(context);
+  vm.runInContext(html.slice(start, end) +
+    ";globalThis.renderInventoryStockHistory=renderInventoryStockHistory;", context);
+  const markup = context.renderInventoryStockHistory([
+    {
+      product_id: "p-1", movement_type: "TRANSFER", quantity: "1.250",
+      from_location_id: "show", to_location_id: "repair",
+      weight: "0.8750", weight_unit_code: "QIAN",
+      reference_type: "REPAIR_SEND", reference_id: "ref-123",
+      id: "movement-456", occurred_at: "2026-12-14T03:00:00Z",
+      note: "<script>alert('x')</script>",
+    },
+    {
+      product_id: "p-1", movement_type: "SALE", quantity: "1.000",
+      from_location_id: "show", to_location_id: null,
+      weight: null, weight_unit_code: null, reference_type: null, reference_id: null,
+      id: "movement-457", occurred_at: "2026-12-13T03:00:00Z", note: null,
+    },
+  ], [
+    { id: "show", name: "展示櫃", code: "SHOW" },
+    { id: "repair", name: "維修區", code: "REPAIR" },
+  ]);
+  assert.ok(markup.includes("櫃位調撥"));
+  assert.ok(markup.includes("銷售"));
+  assert.ok(markup.includes("展示櫃（SHOW） → 目的：維修區（REPAIR）"));
+  assert.ok(markup.includes("0.8750 錢"));
+  assert.ok(markup.includes("關聯單據：REPAIR_SEND · ref-123"));
+  assert.ok(markup.includes("異動流水 ID：movement-456"));
+  assert.ok(markup.includes("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;"));
+  assert.ok(!markup.includes("<script>"));
+  const capped = context.renderInventoryStockHistory(Array.from({ length: 100 }, (_, i) => ({
+    product_id: "p-1", movement_type: "RECEIPT", quantity: "1.000",
+    from_location_id: null, to_location_id: "show", id: "m-" + i,
+    occurred_at: "2026-12-14T03:00:00Z", weight: null, reference_type: null,
+    reference_id: null, note: null,
+  })), [{ id: "show", name: "展示櫃", code: "SHOW" }]);
+  assert.ok(capped.includes("已達 100 筆顯示上限"));
+});
+
+test("stock cards expose expandable per-product history and use only the existing GET movements API", () => {
+  assert.ok(html.includes('data-stock-history-toggle="'));
+  assert.ok(html.includes('data-stock-history-panel="'));
+  assert.ok(html.includes('aria-expanded="false"'));
+  assert.match(html, /new URLSearchParams\(\{site_id:selectedSiteId,product_id:productId,limit:"100"\}\)/);
+  assert.ok(html.includes('const rows=await api("/companies/"+companyId+"/inventory/movements?"+params.toString());'));
+  assert.ok(html.includes('data-stock-history-full="'));
+  const start = html.indexOf('$("stockList").addEventListener("click",async event=>{');
+  const end = html.indexOf('$("inventorySearch").addEventListener("input",renderInventoryStock);', start);
+  assert.ok(start >= 0 && end > start, "the stock history controls must use a delegated card click handler");
+  const handler = html.slice(start, end);
+  assert.ok(handler.includes("await loadInventoryStockHistory(toggle.dataset.stockHistoryToggle,panel,toggle)"));
+  assert.ok(handler.includes('$("movementProductFilter").value=productId'));
+  assert.ok(handler.includes("await loadInventoryMovements()"));
+  assert.doesNotMatch(handler, /method:"(POST|PATCH|DELETE)"|\/adjustments|\/transfers/);
+});

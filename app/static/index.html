@@ -381,6 +381,26 @@ button.secondary{background:#edf2ed;color:#315b46;border-color:#dce6dc}
 #inventoryStockPanel .stock-location-quantity{flex:0 0 auto;min-width:66px;text-align:right;font-size:13px;font-weight:850;font-variant-numeric:tabular-nums;color:#315b46}
 #inventoryStockPanel .stock-location-quantity.is-zero{color:#8a8171;background:#f0eee8;border-radius:7px;padding:3px 7px}
 #inventoryStockPanel .stock-location-quantity.is-zero{color:#8a8171}
+#inventoryStockPanel .stock-item-actions{display:flex;justify-content:flex-start;padding-top:9px;border-top:1px solid #eee9de}
+#inventoryStockPanel .stock-history-panel{display:grid;gap:9px;padding:11px;border:1px solid #e4e9df;border-radius:11px;background:#f8faf6;min-width:0}
+#inventoryStockPanel .stock-history-panel[hidden]{display:none!important}
+#inventoryStockPanel .stock-history-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#inventoryStockPanel .stock-history-head strong{font-size:12px;color:#435347}
+#inventoryStockPanel .stock-history-notice{font-size:11px;line-height:1.5;color:#7a684a;margin:0}
+#inventoryStockPanel .stock-history-list{display:grid;gap:7px;max-height:430px;overflow:auto;overscroll-behavior:contain;padding-right:3px}
+#inventoryStockPanel .stock-history-entry{display:grid;gap:6px;padding:9px 10px;border:1px solid #e6e9e1;border-left:3px solid #91a88f;border-radius:9px;background:#fff}
+#inventoryStockPanel .stock-history-entry-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#inventoryStockPanel .stock-history-entry-head>strong{font-size:12px;color:#344d3c}
+#inventoryStockPanel .stock-history-entry-time{font-size:10px;color:#7a827a}
+#inventoryStockPanel .stock-history-quantity{flex:0 0 auto;font-size:13px;font-weight:800;color:#315b46;font-variant-numeric:tabular-nums}
+#inventoryStockPanel .stock-history-route{font-size:11px;line-height:1.55;color:#526154;overflow-wrap:anywhere}
+#inventoryStockPanel .stock-history-meta{display:grid;gap:3px;font-size:10px;color:#7a827a;overflow-wrap:anywhere}
+#inventoryStockPanel .stock-history-meta strong{color:#58665a;font-weight:700}
+@media(max-width:560px){
+ #inventoryStockPanel .stock-history-panel{padding:9px}
+ #inventoryStockPanel .stock-history-entry-head{align-items:flex-start;flex-wrap:wrap}
+ #inventoryStockPanel .stock-history-list{max-height:360px}
+}
 #inventoryStockPanel .stock-item-identity .stock-item-location-count{font-size:11px;font-weight:650;color:#768174}
 #inventoryStockPanel .stock-restock-alert{display:grid;gap:2px;width:fit-content;max-width:100%;padding:7px 9px;border:1px solid #ead49b;border-radius:9px;background:#fff8e7;color:#76551a}
 #inventoryStockPanel .stock-restock-alert strong{font-size:11px;font-weight:850;line-height:1.35}
@@ -3194,7 +3214,7 @@ function renderInventoryStock(){
    return '<div class="stock-location-row"><span class="stock-location-name"><strong>'+escapeHtml(row.location_name||"未命名位置")+'</strong><small>位置代碼 '+escapeHtml(row.location_code||"—")+' · '+escapeHtml(inventoryStockLocationStatus(location))+'</small></span><span class="stock-location-quantity'+zeroClass+'">'+escapeHtml(formatStockQuantity(quantity))+' 件</span></div>';
   }).join("");
   const restrictedMarkup=group.otherRestrictedQuantity>0?'<span><small>其他暫不可售</small><strong>'+escapeHtml(formatStockQuantity(group.otherRestrictedQuantity))+' 件</strong></span>':'';
-  return '<article class="item stock-item"><div class="stock-item-head"><div class="stock-item-identity"><strong>'+escapeHtml(group.product_name)+'</strong><span class="pill">'+escapeHtml(group.product_code)+'</span><span class="stock-item-location-count">'+group.rows.length+' 個儲存位置</span>'+restockAlert+'</div><div class="stock-item-quantity"><span>合計庫存</span><strong>'+escapeHtml(formatStockQuantity(group.siteTotalQuantity))+'</strong><small>件</small></div></div><div class="stock-item-meta"><span><small>條碼</small><strong>'+escapeHtml(group.barcode||"未設定")+'</strong></span>'+weight+'<span><small>可銷售庫存</small><strong>'+escapeHtml(formatStockQuantity(group.saleableQuantity))+' 件</strong></span><span><small>維修區</small><strong>'+escapeHtml(formatStockQuantity(group.repairQuantity))+' 件</strong></span><span><small>調撥中</small><strong>'+escapeHtml(formatStockQuantity(group.transitQuantity))+' 件</strong></span>'+restrictedMarkup+'</div><div class="stock-location-list">'+locations+'</div></article>';
+  return '<article class="item stock-item" data-stock-product="'+escapeHtml(group.product_id)+'"><div class="stock-item-head"><div class="stock-item-identity"><strong>'+escapeHtml(group.product_name)+'</strong><span class="pill">'+escapeHtml(group.product_code)+'</span><span class="stock-item-location-count">'+group.rows.length+' 個儲存位置</span>'+restockAlert+'</div><div class="stock-item-quantity"><span>合計庫存</span><strong>'+escapeHtml(formatStockQuantity(group.siteTotalQuantity))+'</strong><small>件</small></div></div><div class="stock-item-meta"><span><small>條碼</small><strong>'+escapeHtml(group.barcode||"未設定")+'</strong></span>'+weight+'<span><small>可銷售庫存</small><strong>'+escapeHtml(formatStockQuantity(group.saleableQuantity))+' 件</strong></span><span><small>維修區</small><strong>'+escapeHtml(formatStockQuantity(group.repairQuantity))+' 件</strong></span><span><small>調撥中</small><strong>'+escapeHtml(formatStockQuantity(group.transitQuantity))+' 件</strong></span>'+restrictedMarkup+'</div><div class="stock-location-list">'+locations+'</div><div class="stock-item-actions"><button class="secondary" type="button" data-stock-history-toggle="'+escapeHtml(group.product_id)+'" aria-expanded="false">查看異動履歷</button></div><div class="stock-history-panel" data-stock-history-panel="'+escapeHtml(group.product_id)+'" hidden></div></article>';
  }).join(""):'<div class="empty">'+(q?"沒有符合搜尋條件的庫存，請檢查條碼或清除搜尋。":"沒有符合條件的庫存資料")+'</div>';
 }
 async function loadInventoryStock(){
@@ -3229,6 +3249,40 @@ async function showScannedInventoryProduct(product,code){
   message("globalStatus","已找到商品："+identity+"；目前篩選位置為零庫存，已自動開啟「顯示零庫存項目」。");
  }else{
   message("globalStatus","商品已建檔："+identity+"；目前篩選的據點／儲存位置沒有庫存異動紀錄，請調整儲存位置或確認入庫紀錄。",true);
+ }
+}
+function renderInventoryStockHistory(rows,locations){
+ const locationNames=new Map((Array.isArray(locations)?locations:[]).map(location=>[
+  String(location.id),String(location.name||"未命名位置")+"（"+String(location.code||"—")+"）"
+ ]));
+ if(!Array.isArray(rows)||!rows.length)return '<div class="empty">此商品目前沒有符合條件的庫存異動紀錄。</div>';
+ const capped=rows.length>=100;
+ const entries=rows.map(row=>{
+  const from=row.from_location_id?(locationNames.get(String(row.from_location_id))||"位置資料不存在"):"—";
+  const to=row.to_location_id?(locationNames.get(String(row.to_location_id))||"位置資料不存在"):"—";
+  const occurredAt=row.occurred_at?new Date(row.occurred_at).toLocaleString("zh-TW"):"時間未記錄";
+  const weight=row.weight!==null&&row.weight!==undefined
+   ?'<span>異動重量：'+escapeHtml(row.weight)+' '+escapeHtml(goldUnitLabel(row.weight_unit_code||"QIAN"))+'</span>':'';
+  const reference=row.reference_type||row.reference_id
+   ?'<span>關聯單據：'+escapeHtml(row.reference_type||"未分類")+(row.reference_id?' · '+escapeHtml(row.reference_id):'')+'</span>':'';
+  const note=row.note?'<span>備註：'+escapeHtml(row.note)+'</span>':'';
+  return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(movementTypeLabels[row.movement_type]||"其他庫存異動")+'</strong><span class="stock-history-entry-time">'+escapeHtml(occurredAt)+'</span><strong class="stock-history-quantity">'+escapeHtml(formatStockQuantity(row.quantity))+' 件</strong></div><div class="stock-history-route">來源：'+escapeHtml(from)+' → 目的：'+escapeHtml(to)+'</div><div class="stock-history-meta">'+weight+reference+'<span>異動流水 ID：'+escapeHtml(row.id||"—")+'</span>'+note+'</div></article>';
+ }).join("");
+ return '<div class="stock-history-head"><strong>最近 '+rows.length+' 筆異動紀錄</strong><button class="secondary" type="button" data-stock-history-full="'+escapeHtml(rows[0].product_id||"")+'">查看完整異動紀錄</button></div>'+(capped?'<p class="stock-history-notice">已達 100 筆顯示上限，可能還有更早的異動；可前往完整異動紀錄並設定日期範圍。</p>':'')+'<div class="stock-history-list">'+entries+'</div>';
+}
+async function loadInventoryStockHistory(productId,panel,button){
+ if(!companyId||!selectedSiteId){panel.innerHTML='<div class="empty">請先選擇公司與據點。</div>';return;}
+ panel.innerHTML='<div class="empty">正在讀取商品異動履歷…</div>';
+ button.disabled=true;
+ try{
+  const params=new URLSearchParams({site_id:selectedSiteId,product_id:productId,limit:"100"});
+  const rows=await api("/companies/"+companyId+"/inventory/movements?"+params.toString());
+  panel.innerHTML=renderInventoryStockHistory(rows,inventoryLocations);
+  panel.dataset.loaded="true";
+ }catch(error){
+  panel.innerHTML='<div class="empty">讀取異動履歷失敗：'+escapeHtml(error.message||"請稍後再試。")+'。收合後重新展開即可重試。</div>';
+ }finally{
+  button.disabled=false;
  }
 }
 function movementDateBoundaryIso(value,endOfDay=false){
@@ -6362,6 +6416,32 @@ $("closeScanner").addEventListener("click",closeCameraScanner);
 $("switchScannerCamera").addEventListener("click",async()=>{scanFacingMode=scanFacingMode==="environment"?"user":"environment";await openCameraScanner(scanTarget);});
 $("scanModal").addEventListener("click",event=>{if(event.target===$("scanModal"))closeCameraScanner();});
 window.addEventListener("pagehide",stopCameraScanner);
+$("stockList").addEventListener("click",async event=>{
+ const toggle=event.target.closest("[data-stock-history-toggle]");
+ if(toggle){
+  const card=toggle.closest(".stock-item");
+  const panel=card?.querySelector("[data-stock-history-panel]");
+  if(!panel)return;
+  const expanding=panel.hidden;
+  panel.hidden=!expanding;
+  toggle.setAttribute("aria-expanded",String(expanding));
+  toggle.textContent=expanding?"收合異動履歷":"查看異動履歷";
+  if(expanding&&panel.dataset.loaded!=="true")await loadInventoryStockHistory(toggle.dataset.stockHistoryToggle,panel,toggle);
+  return;
+ }
+ const fullHistory=event.target.closest("[data-stock-history-full]");
+ if(!fullHistory)return;
+ const productId=fullHistory.dataset.stockHistoryFull;
+ $("movementProductFilter").value=productId;
+ $("movementTypeFilter").value="";
+ $("movementLocationFilter").value="";
+ $("movementSince").value="";
+ $("movementUntil").value="";
+ try{
+  await loadInventoryMovements();
+  $("inventoryMovementPanel").scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+ }catch(error){message("globalStatus",error.message,true);}
+});
 $("inventorySearch").addEventListener("input",renderInventoryStock);
 $("inventorySearch").addEventListener("keydown",async e=>{
  if(e.key!=="Enter")return;
