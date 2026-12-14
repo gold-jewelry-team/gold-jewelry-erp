@@ -157,7 +157,7 @@ def test_inventory_search_filters_cached_stock_as_the_user_types():
     assert "const filtered=displayRows.filter" in render_function
     assert "siteQuantityMilliByProduct=sumInventoryStockByProduct(inventoryStockRows)" in render_function
     assert "filterInventoryStockRowsForDisplay(inventoryStockRows,inventoryProducts,siteQuantityMilliByProduct" in render_function
-    assert "enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct)" in render_function
+    assert "enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct,stockDispositionByProduct)" in render_function
     assert "const sortedGroups=sortInventoryStockGroups(grouped,$(\"inventoryStockSort\").value)" in render_function
     assert 'id="inventoryStockSort"' in html
     assert '<option value="restock-first">補貨提醒優先</option>' in html
