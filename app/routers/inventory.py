@@ -383,6 +383,24 @@ def post_stocktake_adjustment_batch(
                 StocktakeBatch.idempotency_key == batch_key,
             )
         )
+        if batch is None and replayed:
+            # A browser may retain per-line retry keys while losing its batch key.
+            stored_lines = db.scalars(
+                select(StocktakeBatchLine).where(
+                    StocktakeBatchLine.company_id == company_id,
+                    StocktakeBatchLine.idempotency_key.in_(
+                        [item.idempotency_key for item in payload.items]
+                    ),
+                )
+            ).all()
+            batch_ids = {line.batch_id for line in stored_lines}
+            if len(stored_lines) == len(payload.items) and len(batch_ids) == 1:
+                batch = db.scalar(
+                    select(StocktakeBatch).where(
+                        StocktakeBatch.id == next(iter(batch_ids)),
+                        StocktakeBatch.company_id == company_id,
+                    )
+                )
         if batch is None:
             raise HTTPException(status_code=500, detail="盤點批次已處理，但無法讀取批次紀錄。")
         batch_read = _read_stocktake_batch(db, batch)
