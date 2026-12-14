@@ -51,9 +51,18 @@ test("movement source drill-down is offered only for exact supported reference t
   assert.match(purchase, /data-stock-history-source="movement-3"/);
   assert.match(purchase, /查看來源單據/);
 
-  assert.equal(context.inventoryMovementSourceAction({
-    id: "movement-4", reference_id: "repair-1", reference_type: "REPAIR_SEND"
-  }), "");
+  const repairSend = context.inventoryMovementSourceAction({
+    id: "movement-4", movement_type: "REPAIR_SEND", reference_id: "repair-1", reference_type: "REPAIR_ORDER"
+  });
+  assert.match(repairSend, /stock-history-source-unavailable/);
+  assert.match(repairSend, /目前尚無可核對的維修單據/);
+  assert.doesNotMatch(repairSend, /data-stock-history-source=/);
+
+  const repairReturn = context.inventoryMovementSourceAction({
+    id: "movement-5", movement_type: "REPAIR_RETURN", reference_id: null, reference_type: null
+  });
+  assert.match(repairReturn, /stock-history-source-unavailable/);
+  assert.doesNotMatch(repairReturn, /data-stock-history-source=/);
 });
 
 
@@ -195,4 +204,10 @@ test("movement history exposes an accessible CSV export action and status messag
   assert.match(panel, /id="movementExportStatus"/);
   assert.match(html, /exportInventoryMovements\(\$\("exportInventoryMovements"\)\)/);
   assert.match(html, /movement-history-actions \[data-movement-export\]/);
+});
+
+test("repair movement history explains unavailable document tracing without offering a broken link", () => {
+  assert.match(html, /stock-history-source-unavailable/);
+  assert.match(html, /目前尚無可核對的維修單據/);
+  assert.match(html, /stock-history-source-unavailable[^\\n]*role="note"/);
 });
