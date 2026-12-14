@@ -155,7 +155,7 @@ test("stocktake batch CSV exports immutable snapshots with Excel-safe text", () 
   assert.match(csv, /商品編號（盤點快照）/);
   assert.match(csv, /商品名稱（盤點快照）/);
   assert.match(csv, /庫存流水ID/);
-  assert.ok(csv.includes(',"\\'=HYPERLINK(""https://bad.example"",""商品"")",'));
+  assert.ok(csv.includes(context.stocktakeCsvCell('=HYPERLINK("https://bad.example","商品")', true)));
   assert.ok(csv.includes(',"-0.500",'));
   assert.ok(csv.includes('" 客戶備註, ""保留原文""\n第二行"'));
   assert.ok(csv.endsWith("\r\n"));
@@ -174,7 +174,7 @@ test("stocktake CSV quoting handles formulas, quotes, newlines and empty optiona
     ";globalThis.stocktakeCsvCell=stocktakeCsvCell;", context);
 
   assert.equal(context.stocktakeCsvCell(null, true), '""');
-  assert.equal(context.stocktakeCsvCell('=SUM(A1:A2)', true), '"\\'=SUM(A1:A2)"');
+  assert.equal(context.stocktakeCsvCell('=SUM(A1:A2)', true), "\"'=SUM(A1:A2)\"");
   assert.equal(context.stocktakeCsvCell('-0.500', false), '"-0.500"');
   assert.equal(context.stocktakeCsvCell('a,"b"\nc', true), '"a,""b""\nc"');
 });
