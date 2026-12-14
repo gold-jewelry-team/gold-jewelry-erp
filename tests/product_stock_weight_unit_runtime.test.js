@@ -24,7 +24,7 @@ test("product cards render localized weight units", () => {
 test("inventory movement records render localized weight units", () => {
   assert.match(
     html,
-    /escapeHtml\(x\.weight\)\s*\+\s*' '\s*\+\s*escapeHtml\(goldUnitLabel\(x\.weight_unit_code\s*\|\|\s*"QIAN"\)\)/
+    /escapeHtml\(row\.weight\)\s*\+\s*' '\s*\+\s*escapeHtml\(goldUnitLabel\(row\.weight_unit_code\s*\|\|\s*"QIAN"\)\)/
   );
   assert.doesNotMatch(html, /escapeHtml\(x\.weight_unit_code\s*\|\|\s*""\)/);
 });
