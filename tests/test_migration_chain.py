@@ -2,11 +2,12 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
-def test_alembic_history_is_a_single_linear_chain_through_stocktake_batch_history():
+def test_alembic_history_is_a_single_linear_chain_through_inventory_movement_history_index():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0044_stocktake_batches"]
+    assert script.get_heads() == ["0045_inventory_movement_history_index"]
 
     expected = [
+        "0045_inventory_movement_history_index",
         "0044_stocktake_batches",
         "0043_bank_reconciliation_reviews",
         "0042_product_reorder_points",
@@ -70,3 +71,10 @@ def test_docker_startup_does_not_apply_production_migrations():
     )
     assert "alembic upgrade head" not in dockerfile
     assert "exec uvicorn app.main:app" in dockerfile
+
+
+def test_inventory_movement_history_cursor_index_is_registered_in_model_metadata():
+    from app.models.inventory import InventoryMovement
+
+    index_names = {index.name for index in InventoryMovement.__table__.indexes}
+    assert "ix_inventory_movements_company_site_cursor" in index_names
