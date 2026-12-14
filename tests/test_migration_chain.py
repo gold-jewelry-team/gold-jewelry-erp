@@ -2,11 +2,12 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
-def test_alembic_history_is_a_single_linear_chain_through_bank_reconciliation_reviews():
+def test_alembic_history_is_a_single_linear_chain_through_stocktake_batch_history():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0043_bank_reconciliation_reviews"]
+    assert script.get_heads() == ["0044_stocktake_batches"]
 
     expected = [
+        "0044_stocktake_batches",
         "0043_bank_reconciliation_reviews",
         "0042_product_reorder_points",
         "0041_post_close_payment_entries",
