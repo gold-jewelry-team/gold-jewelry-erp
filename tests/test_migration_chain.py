@@ -4,10 +4,10 @@ from alembic.script import ScriptDirectory
 
 def test_alembic_history_is_a_single_linear_chain_through_inventory_movement_history_index():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0045_inventory_movement_history_index"]
+    assert script.get_heads() == ["0045_move_cursor_idx"]
 
     expected = [
-        "0045_inventory_movement_history_index",
+        "0045_move_cursor_idx",
         "0044_stocktake_batches",
         "0043_bank_reconciliation_reviews",
         "0042_product_reorder_points",
