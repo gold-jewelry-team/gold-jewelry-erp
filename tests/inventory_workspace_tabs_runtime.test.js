@@ -196,7 +196,7 @@ test("external barcode scanners submit exact product codes through the same inve
 
 test("inventory stock cards group multiple storage locations under one product",()=>{
   assert.match(html,/function groupInventoryStockRows\(rows\)/);
-  assert.ok(html.includes('const grouped=enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct)'));
+  assert.ok(html.includes('const grouped=enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct,stockDispositionByProduct)'));
   assert.ok(html.includes('const sortedGroups=sortInventoryStockGroups(grouped,$("inventoryStockSort").value)'));
   assert.match(html,/summary\.textContent="符合 "\+grouped\.length\+" 項商品 · "\+filtered\.length\+" 個儲存位置/);
   assert.match(html,/group\.rows\.map|group\.rows\.forEach/);
@@ -237,7 +237,7 @@ test("inventory stock sort control exposes quantity, zero-stock and replenishmen
   assert.ok(html.includes('<option value="quantity-asc">庫存由低到高</option>'));
   assert.ok(html.includes('<option value="zero-first">零庫存優先</option>'));
   assert.ok(html.includes('<option value="restock-first">補貨提醒優先</option>'));
-  assert.ok(html.includes('const grouped=enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct)'));
+  assert.ok(html.includes('const grouped=enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct,stockDispositionByProduct)'));
   assert.ok(html.includes('const sortedGroups=sortInventoryStockGroups(grouped,$("inventoryStockSort").value)'));
   assert.ok(html.includes('$("inventoryStockSort").addEventListener("change",()=>{'));
   assert.ok(html.includes('$("inventoryStockSort").value==="restock-first"'));
