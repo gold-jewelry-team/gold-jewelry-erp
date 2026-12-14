@@ -23,7 +23,8 @@ from app.models.storage_location import StorageLocation
 from app.routers.schemas.inventory import (
     InventoryAdjustmentCreate, InventoryMovementRead, InventoryMovementSourceRead, InventoryOperationRequestRead, InventoryTransferCreate, StockBalanceRead,
     StocktakeAdjustmentBatchCreate, StocktakeAdjustmentBatchRead,
-    StocktakeBatchLineRead, StocktakeBatchRead,
+    StocktakeBatchLineRead, StocktakeBatchRead, StocktakeBatchSummaryRead,
+    StocktakeMovementSourceRead,
 )
 from app.services.inventory import (
     InventoryIdempotencyConflict,
@@ -325,6 +326,20 @@ def get_inventory_movement_operation_source(
     return request_row
 
 
+def _read_stocktake_batch_summary(batch: StocktakeBatch) -> StocktakeBatchSummaryRead:
+    return StocktakeBatchSummaryRead(
+        id=batch.id,
+        company_id=batch.company_id,
+        site_id=batch.site_id,
+        idempotency_key=batch.idempotency_key,
+        applied_count=batch.applied_count,
+        adjustment_count=batch.adjustment_count,
+        no_change_count=batch.no_change_count,
+        created_at=batch.created_at,
+        completed_at=batch.completed_at,
+    )
+
+
 def _read_stocktake_batch(db: Session, batch: StocktakeBatch) -> StocktakeBatchRead:
     lines = db.scalars(
         select(StocktakeBatchLine)
@@ -335,15 +350,7 @@ def _read_stocktake_batch(db: Session, batch: StocktakeBatch) -> StocktakeBatchR
         .order_by(StocktakeBatchLine.created_at, StocktakeBatchLine.id)
     ).all()
     return StocktakeBatchRead(
-        id=batch.id,
-        company_id=batch.company_id,
-        site_id=batch.site_id,
-        idempotency_key=batch.idempotency_key,
-        applied_count=batch.applied_count,
-        adjustment_count=batch.adjustment_count,
-        no_change_count=batch.no_change_count,
-        created_at=batch.created_at,
-        completed_at=batch.completed_at,
+        **_read_stocktake_batch_summary(batch).model_dump(),
         lines=[StocktakeBatchLineRead.model_validate(line) for line in lines],
     )
 
@@ -426,7 +433,7 @@ def post_stocktake_adjustment_batch(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.get("/stocktake-batches", response_model=list[StocktakeBatchRead])
+@router.get("/stocktake-batches", response_model=list[StocktakeBatchSummaryRead])
 def list_stocktake_batches(
     company_id: UUID,
     site_id: UUID | None = None,
@@ -443,7 +450,7 @@ def list_stocktake_batches(
         statement.order_by(StocktakeBatch.created_at.desc(), StocktakeBatch.id.desc())
         .offset(offset).limit(limit)
     ).all()
-    return [_read_stocktake_batch(db, batch) for batch in batches]
+    return [_read_stocktake_batch_summary(batch) for batch in batches]
 
 
 @router.get("/stocktake-batches/{batch_id}", response_model=StocktakeBatchRead)
@@ -465,7 +472,7 @@ def get_stocktake_batch(
 
 @router.get(
     "/movements/{movement_id}/stocktake-source",
-    response_model=StocktakeBatchRead,
+    response_model=StocktakeMovementSourceRead,
 )
 def get_inventory_movement_stocktake_source(
     company_id: UUID,
@@ -497,7 +504,10 @@ def get_inventory_movement_stocktake_source(
     )
     if batch is None:
         raise HTTPException(status_code=404, detail="找不到此筆盤點異動所屬的批次。")
-    return _read_stocktake_batch(db, batch)
+    return StocktakeMovementSourceRead(
+        batch=_read_stocktake_batch_summary(batch),
+        line=StocktakeBatchLineRead.model_validate(line),
+    )
 
 
 @router.get("/operation-requests", response_model=list[InventoryOperationRequestRead])
