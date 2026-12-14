@@ -277,6 +277,7 @@ def get_inventory_movement_source(
             line_id=line.id,
             parent_document_id=sale.id,
             parent_document_no=sale.sale_no,
+            parent_line_id=line.sale_line_id,
         )
 
     raise HTTPException(status_code=404, detail="此類庫存異動目前沒有可直接開啟的來源單據。")
