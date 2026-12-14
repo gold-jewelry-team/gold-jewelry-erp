@@ -200,6 +200,6 @@ test("stocktake history offers local-date range and difference filters with pagi
   assert.match(html, /completed_before/);
   assert.match(html, /has_difference/);
   assert.match(html, /limit:String\(STOCKTAKE_BATCH_HISTORY_FETCH_SIZE\)/);
-  assert.match(html, /batch\.length/);
+  assert.match(html, /batches\.length/);
   assert.match(html, /開始日期不可晚於結束日期/);
 });
