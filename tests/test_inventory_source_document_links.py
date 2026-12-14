@@ -12,6 +12,7 @@ from app.db.base import Base
 from app.main import app
 from app.models.company import Company
 from app.models.inventory import InventoryMovement
+from app.models.inventory_operation_request import InventoryOperationRequest
 from app.models.product import Product
 from app.models.purchase import Purchase, PurchaseLine
 from app.models.sale import Sale, SaleLine
@@ -158,6 +159,138 @@ def test_inventory_movement_source_resolves_purchase_sale_and_return_documents()
             f"/companies/{uuid4()}/inventory/movements/{movement_ids['PURCHASE']}/source"
         )
         assert missing.status_code == 404
+    finally:
+        app.dependency_overrides.pop(inventory.get_db, None)
+        engine.dispose()
+
+
+def test_inventory_movement_operation_source_resolves_manual_transfer_and_adjustment():
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    db = TestSession()
+
+    company = Company(code="OP-SOURCE", name="手動操作追溯測試")
+    db.add(company)
+    db.flush()
+    site = Site(company_id=company.id, code="MAIN", name="總店")
+    db.add(site)
+    db.flush()
+    source_location = StorageLocation(
+        site_id=site.id, code="SHOW", name="展示櫃", location_type="STORE_FLOOR"
+    )
+    target_location = StorageLocation(
+        site_id=site.id, code="SAFE", name="保管櫃", location_type="STORAGE"
+    )
+    product = Product(
+        company_id=company.id, product_code="OP-SOURCE-001", name="手動操作追溯商品",
+        gross_weight=Decimal("1.2000"), net_weight=Decimal("1.1000"),
+    )
+    db.add_all([source_location, target_location, product])
+    db.flush()
+
+    transfer_key = uuid4()
+    transfer = InventoryMovement(
+        company_id=company.id, site_id=site.id, product_id=product.id,
+        movement_type="TRANSFER", from_location_id=source_location.id,
+        to_location_id=target_location.id, quantity=Decimal("1"),
+        reference_type="MANUAL_TRANSFER", reference_id=transfer_key,
+        note="測試調撥",
+    )
+    adjustment_key = uuid4()
+    adjustment = InventoryMovement(
+        company_id=company.id, site_id=site.id, product_id=product.id,
+        movement_type="ADJUSTMENT", to_location_id=target_location.id,
+        quantity=Decimal("2"), reference_type="MANUAL_ADJUSTMENT",
+        reference_id=adjustment_key, note="測試盤盈調整",
+    )
+    db.add_all([transfer, adjustment])
+    db.flush()
+
+    transfer_payload = {
+        "operation_type": "MANUAL_TRANSFER",
+        "company_id": str(company.id),
+        "site_id": str(site.id),
+        "payload": {
+            "site_id": str(site.id),
+            "product_id": str(product.id),
+            "from_location_id": str(source_location.id),
+            "to_location_id": str(target_location.id),
+            "quantity": "1",
+            "weight": None,
+            "weight_unit_code": None,
+            "occurred_at": None,
+            "note": "測試調撥",
+            "idempotency_key": str(transfer_key),
+        },
+    }
+    adjustment_payload = {
+        "operation_type": "MANUAL_ADJUSTMENT",
+        "company_id": str(company.id),
+        "site_id": str(site.id),
+        "payload": {
+            "site_id": str(site.id),
+            "product_id": str(product.id),
+            "location_id": str(target_location.id),
+            "direction": "IN",
+            "quantity": "2",
+            "weight": None,
+            "weight_unit_code": None,
+            "occurred_at": None,
+            "note": "測試盤盈調整",
+            "idempotency_key": str(adjustment_key),
+        },
+    }
+    db.add_all([
+        InventoryOperationRequest(
+            company_id=company.id, site_id=site.id, idempotency_key=transfer_key,
+            operation_type="MANUAL_TRANSFER", payload=transfer_payload,
+            payload_fingerprint="a" * 64, status="COMPLETED", movement_id=transfer.id,
+        ),
+        InventoryOperationRequest(
+            company_id=company.id, site_id=site.id, idempotency_key=adjustment_key,
+            operation_type="MANUAL_ADJUSTMENT", payload=adjustment_payload,
+            payload_fingerprint="b" * 64, status="COMPLETED", movement_id=adjustment.id,
+        ),
+    ])
+    db.commit()
+
+    company_id = company.id
+    transfer_id = transfer.id
+    adjustment_id = adjustment.id
+    db.close()
+
+    def override_db():
+        session = TestSession()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[inventory.get_db] = override_db
+    try:
+        client = TestClient(app)
+        for movement_id, expected_type in (
+            (transfer_id, "MANUAL_TRANSFER"),
+            (adjustment_id, "MANUAL_ADJUSTMENT"),
+        ):
+            response = client.get(
+                f"/companies/{company_id}/inventory/movements/{movement_id}/operation-source"
+            )
+            assert response.status_code == 200, response.text
+            payload = response.json()
+            assert payload["operation_type"] == expected_type
+            assert payload["status"] == "COMPLETED"
+            assert payload["movement_id"] == str(movement_id)
+
+        wrong_company = client.get(
+            f"/companies/{uuid4()}/inventory/movements/{transfer_id}/operation-source"
+        )
+        assert wrong_company.status_code == 404
     finally:
         app.dependency_overrides.pop(inventory.get_db, None)
         engine.dispose()
