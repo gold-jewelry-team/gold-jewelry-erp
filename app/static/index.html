@@ -3217,40 +3217,6 @@ function renderInventoryStock(){
   return '<article class="item stock-item" data-stock-product="'+escapeHtml(group.product_id)+'"><div class="stock-item-head"><div class="stock-item-identity"><strong>'+escapeHtml(group.product_name)+'</strong><span class="pill">'+escapeHtml(group.product_code)+'</span><span class="stock-item-location-count">'+group.rows.length+' 個儲存位置</span>'+restockAlert+'</div><div class="stock-item-quantity"><span>合計庫存</span><strong>'+escapeHtml(formatStockQuantity(group.siteTotalQuantity))+'</strong><small>件</small></div></div><div class="stock-item-meta"><span><small>條碼</small><strong>'+escapeHtml(group.barcode||"未設定")+'</strong></span>'+weight+'<span><small>可銷售庫存</small><strong>'+escapeHtml(formatStockQuantity(group.saleableQuantity))+' 件</strong></span><span><small>維修區</small><strong>'+escapeHtml(formatStockQuantity(group.repairQuantity))+' 件</strong></span><span><small>調撥中</small><strong>'+escapeHtml(formatStockQuantity(group.transitQuantity))+' 件</strong></span>'+restrictedMarkup+'</div><div class="stock-location-list">'+locations+'</div><div class="stock-item-actions"><button class="secondary" type="button" data-stock-history-toggle="'+escapeHtml(group.product_id)+'" aria-expanded="false">查看異動履歷</button></div><div class="stock-history-panel" data-stock-history-panel="'+escapeHtml(group.product_id)+'" hidden></div></article>';
  }).join(""):'<div class="empty">'+(q?"沒有符合搜尋條件的庫存，請檢查條碼或清除搜尋。":"沒有符合條件的庫存資料")+'</div>';
 }
-function renderInventoryStockHistory(rows,locations){
- const locationNames=new Map((Array.isArray(locations)?locations:[]).map(location=>[
-  String(location.id),String(location.name||"未命名位置")+"（"+String(location.code||"—")+"）"
- ]));
- if(!Array.isArray(rows)||!rows.length)return '<div class="empty">此商品目前沒有符合條件的庫存異動紀錄。</div>';
- const capped=rows.length>=100;
- const entries=rows.map(row=>{
-  const from=row.from_location_id?(locationNames.get(String(row.from_location_id))||"位置資料不存在"):"—";
-  const to=row.to_location_id?(locationNames.get(String(row.to_location_id))||"位置資料不存在"):"—";
-  const occurredAt=row.occurred_at?new Date(row.occurred_at).toLocaleString("zh-TW"):"時間未記錄";
-  const weight=row.weight!==null&&row.weight!==undefined
-   ?'<span>異動重量：'+escapeHtml(row.weight)+' '+escapeHtml(goldUnitLabel(row.weight_unit_code||"QIAN"))+'</span>':'';
-  const reference=row.reference_type||row.reference_id
-   ?'<span>關聯單據：'+escapeHtml(row.reference_type||"未分類")+(row.reference_id?' · '+escapeHtml(row.reference_id):'')+'</span>':'';
-  const note=row.note?'<span>備註：'+escapeHtml(row.note)+'</span>':'';
-  return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(movementTypeLabels[row.movement_type]||"其他庫存異動")+'</strong><span class="stock-history-entry-time">'+escapeHtml(occurredAt)+'</span><strong class="stock-history-quantity">'+escapeHtml(formatStockQuantity(row.quantity))+' 件</strong></div><div class="stock-history-route">來源：'+escapeHtml(from)+' → 目的：'+escapeHtml(to)+'</div><div class="stock-history-meta">'+weight+reference+'<span>異動流水 ID：'+escapeHtml(row.id||"—")+'</span>'+note+'</div></article>';
- }).join("");
- return '<div class="stock-history-head"><strong>最近 '+rows.length+' 筆異動紀錄</strong><button class="secondary" type="button" data-stock-history-full="'+escapeHtml(rows[0].product_id||"")+'">查看完整異動紀錄</button></div>'+(capped?'<p class="stock-history-notice">已達 100 筆顯示上限，可能還有更早的異動；可前往完整異動紀錄並設定日期範圍。</p>':'')+'<div class="stock-history-list">'+entries+'</div>';
-}
-async function loadInventoryStockHistory(productId,panel,button){
- if(!companyId||!selectedSiteId){panel.innerHTML='<div class="empty">請先選擇公司與據點。</div>';return;}
- panel.innerHTML='<div class="empty">正在讀取商品異動履歷…</div>';
- button.disabled=true;
- try{
-  const params=new URLSearchParams({site_id:selectedSiteId,product_id:productId,limit:"100"});
-  const rows=await api("/companies/"+companyId+"/inventory/movements?"+params.toString());
-  panel.innerHTML=renderInventoryStockHistory(rows,inventoryLocations);
-  panel.dataset.loaded="true";
- }catch(error){
-  panel.innerHTML='<div class="empty">讀取異動履歷失敗：'+escapeHtml(error.message||"請稍後再試。")+'。收合後重新展開即可重試。</div>';
- }finally{
-  button.disabled=false;
- }
-}
 async function loadInventoryStock(){
  const box=$("stockList"),summary=$("stockResultsSummary");
  if(!companyId||!selectedSiteId){inventoryStockRows=[];renderInventoryStock();renderInventoryReplenishmentList();return;}
@@ -3283,6 +3249,40 @@ async function showScannedInventoryProduct(product,code){
   message("globalStatus","已找到商品："+identity+"；目前篩選位置為零庫存，已自動開啟「顯示零庫存項目」。");
  }else{
   message("globalStatus","商品已建檔："+identity+"；目前篩選的據點／儲存位置沒有庫存異動紀錄，請調整儲存位置或確認入庫紀錄。",true);
+ }
+}
+function renderInventoryStockHistory(rows,locations){
+ const locationNames=new Map((Array.isArray(locations)?locations:[]).map(location=>[
+  String(location.id),String(location.name||"未命名位置")+"（"+String(location.code||"—")+"）"
+ ]));
+ if(!Array.isArray(rows)||!rows.length)return '<div class="empty">此商品目前沒有符合條件的庫存異動紀錄。</div>';
+ const capped=rows.length>=100;
+ const entries=rows.map(row=>{
+  const from=row.from_location_id?(locationNames.get(String(row.from_location_id))||"位置資料不存在"):"—";
+  const to=row.to_location_id?(locationNames.get(String(row.to_location_id))||"位置資料不存在"):"—";
+  const occurredAt=row.occurred_at?new Date(row.occurred_at).toLocaleString("zh-TW"):"時間未記錄";
+  const weight=row.weight!==null&&row.weight!==undefined
+   ?'<span>異動重量：'+escapeHtml(row.weight)+' '+escapeHtml(goldUnitLabel(row.weight_unit_code||"QIAN"))+'</span>':'';
+  const reference=row.reference_type||row.reference_id
+   ?'<span>關聯單據：'+escapeHtml(row.reference_type||"未分類")+(row.reference_id?' · '+escapeHtml(row.reference_id):'')+'</span>':'';
+  const note=row.note?'<span>備註：'+escapeHtml(row.note)+'</span>':'';
+  return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(movementTypeLabels[row.movement_type]||"其他庫存異動")+'</strong><span class="stock-history-entry-time">'+escapeHtml(occurredAt)+'</span><strong class="stock-history-quantity">'+escapeHtml(formatStockQuantity(row.quantity))+' 件</strong></div><div class="stock-history-route">來源：'+escapeHtml(from)+' → 目的：'+escapeHtml(to)+'</div><div class="stock-history-meta">'+weight+reference+'<span>異動流水 ID：'+escapeHtml(row.id||"—")+'</span>'+note+'</div></article>';
+ }).join("");
+ return '<div class="stock-history-head"><strong>最近 '+rows.length+' 筆異動紀錄</strong><button class="secondary" type="button" data-stock-history-full="'+escapeHtml(rows[0].product_id||"")+'">查看完整異動紀錄</button></div>'+(capped?'<p class="stock-history-notice">已達 100 筆顯示上限，可能還有更早的異動；可前往完整異動紀錄並設定日期範圍。</p>':'')+'<div class="stock-history-list">'+entries+'</div>';
+}
+async function loadInventoryStockHistory(productId,panel,button){
+ if(!companyId||!selectedSiteId){panel.innerHTML='<div class="empty">請先選擇公司與據點。</div>';return;}
+ panel.innerHTML='<div class="empty">正在讀取商品異動履歷…</div>';
+ button.disabled=true;
+ try{
+  const params=new URLSearchParams({site_id:selectedSiteId,product_id:productId,limit:"100"});
+  const rows=await api("/companies/"+companyId+"/inventory/movements?"+params.toString());
+  panel.innerHTML=renderInventoryStockHistory(rows,inventoryLocations);
+  panel.dataset.loaded="true";
+ }catch(error){
+  panel.innerHTML='<div class="empty">讀取異動履歷失敗：'+escapeHtml(error.message||"請稍後再試。")+'。收合後重新展開即可重試。</div>';
+ }finally{
+  button.disabled=false;
  }
 }
 function movementDateBoundaryIso(value,endOfDay=false){
