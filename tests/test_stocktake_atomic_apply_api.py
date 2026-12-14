@@ -471,3 +471,81 @@ def test_stocktake_batch_history_filters_by_completion_date_and_difference():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_inventory_movement_history_uses_stable_cursor_and_keeps_filters():
+    engine, TestSession, (company_id, site_id, location_id, first_id, second_id) = _stocktake_context()
+    try:
+        db = TestSession()
+        occurred = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+        created = datetime(2026, 12, 1, 10, 1, tzinfo=timezone.utc)
+        rows = [
+            InventoryMovement(
+                id=UUID(int=movement_id),
+                company_id=company_id,
+                site_id=site_id,
+                product_id=product_id,
+                movement_type=movement_type,
+                from_location_id=from_location_id,
+                to_location_id=to_location_id,
+                quantity=Decimal("1.000"),
+                weight=Decimal("1.0000"),
+                weight_unit_code="QIAN",
+                reference_type="HISTORY_TEST",
+                reference_id=UUID(int=100 + movement_id),
+                occurred_at=when,
+                created_at=created_at,
+            )
+            for movement_id, product_id, movement_type, from_location_id, to_location_id, when, created_at in [
+                (4, first_id, "RECEIPT", None, location_id, occurred, created),
+                (3, first_id, "SALE", location_id, None, occurred, created),
+                (2, second_id, "ADJUSTMENT", None, location_id, occurred, created),
+                (1, second_id, "RECEIPT", None, location_id,
+                 datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc),
+                 datetime(2026, 11, 30, 10, 1, tzinfo=timezone.utc)),
+            ]
+        ]
+        db.add_all(rows)
+        db.commit()
+        db.close()
+
+        client = TestClient(app)
+        base = f"/companies/{company_id}/inventory/movements"
+        first_page = client.get(base, params={"site_id": str(site_id), "limit": 2})
+        assert first_page.status_code == 200, first_page.text
+        first_rows = first_page.json()
+        assert [row["id"] for row in first_rows] == [str(UUID(int=4)), str(UUID(int=3))]
+
+        cursor = first_rows[-1]
+        second_page = client.get(base, params={
+            "site_id": str(site_id),
+            "limit": 2,
+            "before_occurred_at": cursor["occurred_at"],
+            "before_created_at": cursor["created_at"],
+            "before_id": cursor["id"],
+        })
+        assert second_page.status_code == 200, second_page.text
+        assert [row["id"] for row in second_page.json()] == [
+            str(UUID(int=2)), str(UUID(int=1))
+        ]
+
+        filtered = client.get(base, params={
+            "site_id": str(site_id),
+            "product_id": str(first_id),
+            "location_id": str(location_id),
+            "movement_type": "SALE",
+            "since": occurred.isoformat(),
+            "until": occurred.isoformat(),
+        })
+        assert filtered.status_code == 200, filtered.text
+        assert [row["id"] for row in filtered.json()] == [str(UUID(int=3))]
+
+        incomplete_cursor = client.get(base, params={
+            "site_id": str(site_id),
+            "before_id": str(UUID(int=3)),
+        })
+        assert incomplete_cursor.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()

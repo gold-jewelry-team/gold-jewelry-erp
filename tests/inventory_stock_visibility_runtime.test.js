@@ -69,14 +69,18 @@ test("movement history supports inclusive start and end dates and rejects revers
   assert.equal(context.movementDateBoundaryIso("2026-02-30", false), null);
 });
 
-test("movement history tells users when the latest 100 records may be incomplete", () => {
+test("movement history preserves date filters and offers cursor-based loading for older records", () => {
   assert.ok(html.includes('id="movementSince"'));
   assert.ok(html.includes('id="movementUntil"'));
   assert.ok(html.includes('id="clearMovementFilters"'));
   assert.ok(html.includes('params.set("since",since)'));
   assert.ok(html.includes('params.set("until",until)'));
   assert.ok(html.includes("開始日期不可晚於結束日期"));
-  assert.ok(html.includes("目前顯示最新 100 筆，可能還有更多符合條件的紀錄"));
+  assert.ok(html.includes("const INVENTORY_MOVEMENT_PAGE_SIZE=50"));
+  assert.ok(html.includes("載入更早紀錄"));
+  assert.ok(html.includes('params.set("before_occurred_at",inventoryMovementNextCursor.occurred_at)'));
+  assert.ok(html.includes('params.set("before_created_at",inventoryMovementNextCursor.created_at)'));
+  assert.ok(html.includes('params.set("before_id",inventoryMovementNextCursor.id)'));
   assert.ok(html.includes('$("clearMovementFilters").addEventListener("click"'));
 });
 

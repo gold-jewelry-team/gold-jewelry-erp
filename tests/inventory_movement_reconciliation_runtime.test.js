@@ -4,17 +4,17 @@ import test from "node:test";
 
 const html = fs.readFileSync("app/static/index.html", "utf8");
 
-test("inventory movement history exposes record and idempotency identifiers", () => {
-  const start = html.indexOf("async function loadInventoryMovements()");
-  const end = html.indexOf("\nfunction taipeiDateTimeLocalValue()", start);
+test("inventory movement history exposes record and source reference identifiers", () => {
+  const start = html.indexOf("function renderInventoryMovementEntries(rows,locationNames,productNames){");
+  const end = html.indexOf("\nasync function loadInventoryMovements(options={})", start);
   assert.ok(start >= 0 && end > start, "movement history renderer must exist");
   const renderer = html.slice(start, end);
-  assert.match(renderer, /異動紀錄 ID：/);
-  assert.match(renderer, /x\.id\|\|"—"/);
-  assert.match(renderer, /冪等識別碼：/);
-  assert.match(renderer, /x\.reference_id\|\|"—"/);
-  assert.match(renderer, /escapeHtml\(x\.id/);
-  assert.match(renderer, /escapeHtml\(x\.reference_id/);
+  assert.match(renderer, /異動流水 ID：/);
+  assert.match(renderer, /row\.id\|\|"—"/);
+  assert.match(renderer, /來源關聯：/);
+  assert.match(renderer, /row\.reference_id/);
+  assert.match(renderer, /escapeHtml\(row\.id/);
+  assert.match(renderer, /escapeHtml\(row\.reference_id/);
 });
 
 test("inventory adjustment and transfer warn against resubmitting unresolved operations", () => {
