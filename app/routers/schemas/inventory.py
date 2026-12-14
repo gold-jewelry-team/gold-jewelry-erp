@@ -114,7 +114,7 @@ class StocktakeBatchLineRead(BaseModel):
     created_at: datetime
 
 
-class StocktakeBatchRead(BaseModel):
+class StocktakeBatchSummaryRead(BaseModel):
     id: UUID
     company_id: UUID
     site_id: UUID
@@ -124,7 +124,15 @@ class StocktakeBatchRead(BaseModel):
     no_change_count: int
     created_at: datetime
     completed_at: datetime
+
+
+class StocktakeBatchRead(StocktakeBatchSummaryRead):
     lines: list[StocktakeBatchLineRead]
+
+
+class StocktakeMovementSourceRead(BaseModel):
+    batch: StocktakeBatchSummaryRead
+    line: StocktakeBatchLineRead
 
 
 class StocktakeAdjustmentBatchRead(BaseModel):
