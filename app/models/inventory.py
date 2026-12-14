@@ -30,6 +30,10 @@ class InventoryMovement(Base):
             name="ck_inventory_movements_transfer_locations",
         ),
         Index("ix_inventory_movements_company_product_time", "company_id", "product_id", "occurred_at"),
+        Index(
+            "ix_inventory_movements_company_site_cursor",
+            "company_id", "site_id", "occurred_at", "created_at", "id",
+        ),
         Index("ix_inventory_movements_from_location", "from_location_id", "occurred_at"),
         Index("ix_inventory_movements_to_location", "to_location_id", "occurred_at"),
     )
