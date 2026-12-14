@@ -2710,6 +2710,70 @@ function renderStocktakeBatchLines(batch){
    +'</div>';
  }).join("");
 }
+function stocktakeCsvCell(value,isText=false){
+ let text=value===null||value===undefined?"":String(value);
+ if(isText&&/^[\s\u0000-\u001f]*[=+\-@]/.test(text))text="'"+text;
+ return '"'+text.replace(/"/g,'""')+'"';
+}
+function stocktakeBatchCsv(batch){
+ if(!batch||!Array.isArray(batch.lines))throw new Error("盤點批次明細格式不正確，無法匯出。");
+ const headers=[
+  "盤點批次ID","批次建立時間","批次完成時間","公司ID","據點ID",
+  "批次商品數","差異筆數","無差異筆數",
+  "商品ID","商品編號（盤點快照）","商品名稱（盤點快照）",
+  "位置ID","位置代碼（盤點快照）","位置名稱（盤點快照）",
+  "帳面數量","實盤數量","數量差異","帳面淨重快照","重量單位",
+  "備註","庫存流水ID","明細建立時間"
+ ];
+ const textColumns=new Set([0,1,2,3,4,8,9,10,11,12,13,18,19,20,21]);
+ const rows=batch.lines.map(line=>[
+  batch.id,batch.created_at,batch.completed_at,batch.company_id,batch.site_id,
+  batch.applied_count,batch.adjustment_count,batch.no_change_count,
+  line.product_id,line.product_code_snapshot,line.product_name_snapshot,
+  line.location_id,line.location_code_snapshot,line.location_name_snapshot,
+  line.expected_quantity,line.actual_quantity,line.variance_quantity,
+  line.expected_net_weight,line.expected_weight_unit_code,line.note,
+  line.movement_id,line.created_at
+ ]);
+ return "\uFEFF"+[
+  headers.map((value,index)=>stocktakeCsvCell(value,true)).join(","),
+  ...rows.map(row=>row.map((value,index)=>stocktakeCsvCell(value,textColumns.has(index))).join(","))
+ ].join("\r\n")+"\r\n";
+}
+function stocktakeBatchCsvFilename(batch){
+ const rawDate=String(batch?.completed_at||batch?.created_at||"").slice(0,10);
+ const date=/^\d{4}-\d{2}-\d{2}$/.test(rawDate)?rawDate.replace(/-/g,""):"unknown-date";
+ const batchId=String(batch?.id||"batch").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,8)||"batch";
+ return "條碼盤點紀錄_"+date+"_"+batchId+".csv";
+}
+function downloadStocktakeBatchCsv(batch){
+ const content=stocktakeBatchCsv(batch);
+ const filename=stocktakeBatchCsvFilename(batch);
+ const blob=new Blob([content],{type:"text/csv;charset=utf-8;"});
+ const url=URL.createObjectURL(blob);
+ const link=document.createElement("a");
+ link.href=url;link.download=filename;link.style.display="none";
+ document.body.appendChild(link);link.click();link.remove();
+ window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+ return filename;
+}
+async function exportStocktakeBatchCsv(button){
+ const article=button.closest(".stock-history-entry");
+ const status=article?.querySelector("[data-stocktake-export-status]");
+ if(!companyId||!button.dataset.stocktakeBatchExport)return;
+ button.disabled=true;button.textContent="準備 CSV…";
+ if(status)status.textContent="正在讀取保存的盤點快照…";
+ try{
+  const batch=await api("/companies/"+companyId+"/inventory/stocktake-batches/"+encodeURIComponent(button.dataset.stocktakeBatchExport));
+  const filename=downloadStocktakeBatchCsv(batch);
+  if(status)status.textContent="已下載 "+filename+"（"+batch.lines.length+" 筆明細）";
+ }catch(error){
+  if(status)status.textContent="匯出失敗："+(error.message||"請稍後再試。");
+ }finally{
+  button.disabled=false;button.textContent="下載 CSV";
+ }
+}
+
 async function loadStocktakeBatchDetails(button){
  const article=button.closest(".stock-history-entry");
  const view=article?.querySelector("[data-stocktake-batch-lines]");
@@ -2740,7 +2804,7 @@ async function loadStocktakeBatchHistory(){
    const date=new Date(batch.completed_at||batch.created_at).toLocaleString("zh-TW");
    return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(date)+'</strong><strong class="stock-history-quantity">'+escapeHtml(batch.applied_count)+' 件</strong></div>'
     +'<div class="stock-history-meta"><span>差異：'+escapeHtml(batch.adjustment_count)+' 筆</span><span>無差異：'+escapeHtml(batch.no_change_count)+' 件</span><span>批次 ID：'+escapeHtml(batch.id)+'</span></div>'
-    +'<div class="actions"><button class="secondary" type="button" data-stocktake-batch-detail="'+escapeHtml(batch.id)+'">查看商品明細</button></div>'
+    +'<div class="actions"><button class="secondary" type="button" data-stocktake-batch-detail="'+escapeHtml(batch.id)+'">查看商品明細</button><button class="secondary" type="button" data-stocktake-batch-export="'+escapeHtml(batch.id)+'" aria-label="下載此盤點批次 CSV">下載 CSV</button></div>'+'<span class="muted" data-stocktake-export-status role="status"></span>'
     +'<div data-stocktake-batch-lines hidden></div></article>';
   }).join("");
  }catch(error){
@@ -6626,7 +6690,7 @@ $("goldPriceForm").addEventListener("submit",async event=>{
 });
 $("refreshStock").addEventListener("click",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
 $("loadStocktakeBatchHistory").addEventListener("click",loadStocktakeBatchHistory);
-$("stocktakeBatchHistory").addEventListener("click",event=>{const button=event.target.closest("[data-stocktake-batch-detail]");if(button)loadStocktakeBatchDetails(button);});
+$("stocktakeBatchHistory").addEventListener("click",event=>{const detailButton=event.target.closest("[data-stocktake-batch-detail]");if(detailButton){loadStocktakeBatchDetails(detailButton);return;}const exportButton=event.target.closest("[data-stocktake-batch-export]");if(exportButton)exportStocktakeBatchCsv(exportButton);});
 $("stocktakeFilterBar").addEventListener("click",event=>{
  const button=event.target.closest("[data-stocktake-filter]");
  if(!button)return;
