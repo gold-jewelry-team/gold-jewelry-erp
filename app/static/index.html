@@ -866,6 +866,19 @@ button.secondary:disabled{opacity:.42}
  .product-form-step-list{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
+/* 盤點清單快速篩選：長清單可先縮小範圍，不影響整批入帳資料。 */
+#stocktakePanel .stocktake-list-tools[hidden]{display:none!important}
+#stocktakePanel .stocktake-list-tools{display:grid;gap:8px;margin:10px 0}
+#stocktakePanel .stocktake-filter-bar{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 1px 6px;-webkit-overflow-scrolling:touch}
+#stocktakePanel .stocktake-filter-bar button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;min-height:38px;padding:7px 11px;border:1px solid #dce3dc;border-radius:999px;background:#f7f9f7;color:#405347;font-size:12px;font-weight:700}
+#stocktakePanel .stocktake-filter-bar button[aria-pressed="true"]{border-color:#b8cdbb;background:#e8f1e8;color:#24583d;box-shadow:inset 0 0 0 1px #cbdacb}
+#stocktakePanel .stocktake-filter-bar button span{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#e8ece7;color:#59665b;font-size:10px;font-variant-numeric:tabular-nums}
+#stocktakePanel .stocktake-filter-bar button[aria-pressed="true"] span{background:#fff;color:#24583d}
+#stocktakePanel .stocktake-search-field{margin:0}
+#stocktakePanel .stocktake-search-field label{font-weight:700}
+#stocktakePanel .stocktake-search-field input{min-height:42px}
+
+
 </style>
 <link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">
 
@@ -8283,18 +8296,6 @@ $("quoteOrderStatus").addEventListener("click",event=>{
  const rows=(order.items||[]).map(item=>"<tr><td>"+escapeHtml(item.product_name||"商品")+"</td><td>"+escapeHtml(item.size_or_length||"—")+"</td><td>"+escapeHtml(item.weight)+" "+escapeHtml(goldUnitLabel(item.weight_unit_code||"QIAN"))+"</td><td>"+escapeHtml(item.labor_fee)+"</td><td>NT$ "+quoteMoney(item.estimated_line_amount||0)+"</td></tr>").join("");
  const delivery=order.expected_delivery_date?new Date(order.expected_delivery_date).toLocaleDateString("zh-TW"):"依雙方約定";
  win.document.write("<!doctype html><html lang='zh-Hant'><meta charset='utf-8'><title>客戶訂購單</title><style>body{font-family:Arial,'Noto Sans TC',sans-serif;padding:28px;color:#222}h1{text-align:center;font-size:24px}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{border:1px solid #aaa;padding:9px;text-align:left}th{background:#f2f2f2}.sum{margin-left:auto;width:280px;line-height:2}.muted{color:#666;font-size:12px;margin-top:28px}@media print{button{display:none}}
-/* 盤點清單快速篩選：長清單可先縮小範圍，不影響整批入帳資料。 */
-#stocktakePanel .stocktake-list-tools[hidden]{display:none!important}
-#stocktakePanel .stocktake-list-tools{display:grid;gap:8px;margin:10px 0}
-#stocktakePanel .stocktake-filter-bar{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 1px 6px;-webkit-overflow-scrolling:touch}
-#stocktakePanel .stocktake-filter-bar button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;min-height:38px;padding:7px 11px;border:1px solid #dce3dc;border-radius:999px;background:#f7f9f7;color:#405347;font-size:12px;font-weight:700}
-#stocktakePanel .stocktake-filter-bar button[aria-pressed="true"]{border-color:#b8cdbb;background:#e8f1e8;color:#24583d;box-shadow:inset 0 0 0 1px #cbdacb}
-#stocktakePanel .stocktake-filter-bar button span{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#e8ece7;color:#59665b;font-size:10px;font-variant-numeric:tabular-nums}
-#stocktakePanel .stocktake-filter-bar button[aria-pressed="true"] span{background:#fff;color:#24583d}
-#stocktakePanel .stocktake-search-field{margin:0}
-#stocktakePanel .stocktake-search-field label{font-weight:700}
-#stocktakePanel .stocktake-search-field input{min-height:42px}
-
 </style><body><h1>客戶訂購單</h1><p>訂單編號："+escapeHtml(order.order_no)+"</p><p>客戶姓名："+escapeHtml(order.customer_name)+"　聯絡電話："+escapeHtml(order.customer_phone||"—")+"</p><p>預計交貨："+escapeHtml(delivery)+"</p><table><thead><tr><th>商品／款式</th><th>尺寸／長度</th><th>重量</th><th>工錢</th><th>預估金額</th></tr></thead><tbody>"+rows+"</tbody></table><div class='sum'><div>訂購總額：NT$ "+quoteMoney(order.total_amount)+"</div><div>已收訂金：NT$ "+quoteMoney(order.deposit_amount)+"</div><strong>尚欠尾款：NT$ "+quoteMoney(order.balance_amount)+"</strong></div><p>備註："+escapeHtml(order.note||"—")+"</p><p class='muted'>本單為客戶訂購憑據，非正式銷售發票。商品尚未扣除庫存；實際結帳依交貨時確認金價及商品資料為準。</p></body></html>");
  win.document.close();
  win.focus();
