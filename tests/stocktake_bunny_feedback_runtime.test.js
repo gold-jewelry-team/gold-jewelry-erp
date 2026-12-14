@@ -102,7 +102,7 @@ test("stocktake list filters count pending, variance and posted lines without ch
 
 test("stocktake filter controls are accessible and do not replace the full posting list", () => {
   assert.ok(html.includes('id="stocktakeListTools"'));
-  assert.ok(html.includes('id="stocktakeFilterBar" role="group" aria-label="盤點清單篩選"'));
+  assert.ok(html.includes('id="stocktakeFilterBar" class="stocktake-filter-bar" role="group" aria-label="盤點清單篩選"'));
   assert.ok(html.includes('id="stocktakeSearch" type="search"'));
   for (const filter of ["all", "pending", "variance", "applied"]) {
     assert.ok(html.includes('data-stocktake-filter="' + filter + '"'));
