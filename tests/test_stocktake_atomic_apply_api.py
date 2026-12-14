@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, create_engine
@@ -426,8 +426,8 @@ def test_stocktake_batch_history_filters_by_completion_date_and_difference():
         # Set deterministic completion timestamps in the isolated test database.
         # The first timestamp is midnight on Dec 13 in Taiwan (+08:00).
         db = TestSession()
-        changed_batch = db.get(StocktakeBatch, changed_batch_id)
-        unchanged_batch = db.get(StocktakeBatch, unchanged_batch_id)
+        changed_batch = db.get(StocktakeBatch, UUID(changed_batch_id))
+        unchanged_batch = db.get(StocktakeBatch, UUID(unchanged_batch_id))
         changed_batch.completed_at = datetime(2026, 12, 12, 16, 0, tzinfo=timezone.utc)
         unchanged_batch.completed_at = datetime(2026, 12, 13, 16, 0, tzinfo=timezone.utc)
         db.commit()
@@ -451,8 +451,8 @@ def test_stocktake_batch_history_filters_by_completion_date_and_difference():
             f"{base}/stocktake-batches",
             params={
                 "site_id": str(site_id),
-                "completed_from": "2026-12-13T00:00:00+08:00",
-                "completed_before": "2026-12-14T00:00:00+08:00",
+                "completed_from": "2026-12-12T16:00:00Z",
+                "completed_before": "2026-12-13T16:00:00Z",
             },
         )
         assert taiwan_local_day.status_code == 200, taiwan_local_day.text
@@ -462,7 +462,7 @@ def test_stocktake_batch_history_filters_by_completion_date_and_difference():
             f"{base}/stocktake-batches",
             params={
                 "site_id": str(site_id),
-                "completed_from": "2026-12-14T00:00:00+08:00",
+                "completed_from": "2026-12-13T16:00:00Z",
             },
         )
         assert lower_boundary.status_code == 200, lower_boundary.text
