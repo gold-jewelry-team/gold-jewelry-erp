@@ -417,7 +417,7 @@ def test_stocktake_batch_history_filters_by_completion_date_and_difference():
             f"{base}/stocktake-adjustments",
             json={
                 "site_id": str(site_id),
-                "items": [_item(first_id, location_id, "1", "1", "0.5500")],
+                "items": [_item(first_id, location_id, "1", "1", "1.1000")],
             },
         )
         assert unchanged.status_code == 201, unchanged.text
