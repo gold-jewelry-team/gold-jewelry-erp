@@ -59,6 +59,7 @@ class InventoryMovementSourceRead(BaseModel):
     line_id: UUID
     parent_document_id: UUID | None = None
     parent_document_no: str | None = None
+    parent_line_id: UUID | None = None
 
 
 class StockBalanceRead(BaseModel):

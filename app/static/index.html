@@ -406,6 +406,19 @@ button.secondary{background:#edf2ed;color:#315b46;border-color:#dce6dc}
 #inventoryStockPanel .stock-history-source-line{display:grid;gap:4px;padding:9px;border-radius:8px;background:#f7f8f3}
 #inventoryStockPanel .stock-history-source-line>strong{color:#405a47}
 #inventoryStockPanel .stock-history-source-note{margin:0;color:#7b745f;font-size:10px}
+
+#inventoryStockPanel .stock-history-parent-link{display:grid;gap:6px;min-width:0}
+#inventoryStockPanel .stock-history-parent-link>span{font-weight:700;color:#5d512f}
+#inventoryStockPanel .stock-history-parent-link button{width:fit-content;min-height:42px;padding:8px 12px;font-size:12px}
+#inventoryStockPanel .stock-history-parent-sale-view[hidden]{display:none!important}
+#inventoryStockPanel .stock-history-original-card{display:grid;gap:9px;padding:10px;border:1px solid #d8e2d6;border-radius:9px;background:#fbfdf9}
+#inventoryStockPanel .stock-history-original-card>strong{font-size:13px;color:#375641}
+#inventoryStockPanel .stock-history-original-lines{display:grid;gap:6px}
+#inventoryStockPanel .stock-history-original-line{display:grid;gap:4px;padding:9px;border:1px solid #e4e8e0;border-radius:8px;background:#fff;font-size:11px;color:#59665a}
+#inventoryStockPanel .stock-history-original-line>div{display:grid;gap:2px}
+#inventoryStockPanel .stock-history-original-line>div>strong{font-size:11px;color:#53614f}
+#inventoryStockPanel .stock-history-original-line.is-trace-target{border-color:#c5a96c;background:#fffaf0;box-shadow:inset 3px 0 #b48d42}
+#inventoryStockPanel .stock-history-original-line.is-trace-target>div>strong{color:#88621e}
 @media(max-width:560px){
  #inventoryStockPanel .stock-history-panel{padding:9px}
  #inventoryStockPanel .stock-history-entry-head{align-items:flex-start;flex-wrap:wrap}
@@ -3311,13 +3324,51 @@ function renderStockHistorySourceDocument(source,record){
  }else if(source.document_type==="SALE_RETURN"){
   const line=(record.lines||[]).find(item=>item.id===source.line_id);
   title="退貨單 "+(record.return_no||source.document_no);
-  summary='<span>原銷售單：'+escapeHtml(source.parent_document_no||"—")+'</span><span>退貨時間：'+escapeHtml(dateText(record.created_at))+'</span><span>沖回金額：'+escapeHtml(amountText(record.settlement_reversal_amount))+' '+escapeHtml(record.currency_code||"TWD")+'</span><span>退貨原因：'+escapeHtml(record.reason||"未填寫")+'</span>';
+  const parentLink=source.parent_document_id&&source.parent_line_id
+   ?'<div class="stock-history-parent-link"><span>原銷售單：'+escapeHtml(source.parent_document_no||"—")+'</span><button class="secondary" type="button" data-stock-history-parent-sale="'+escapeHtml(source.parent_document_id)+'" data-stock-history-parent-line="'+escapeHtml(source.parent_line_id)+'" aria-expanded="false">查看原銷售單</button><div class="stock-history-parent-sale-view" data-stock-history-parent-sale-view hidden></div></div>'
+   :'<span>原銷售單：'+escapeHtml(source.parent_document_no||"—")+'（目前無法定位原銷售明細）</span>';
+  summary=parentLink+'<span>退貨時間：'+escapeHtml(dateText(record.created_at))+'</span><span>沖回金額：'+escapeHtml(amountText(record.settlement_reversal_amount))+' '+escapeHtml(record.currency_code||"TWD")+'</span><span>退貨原因：'+escapeHtml(record.reason||"未填寫")+'</span>';
   lineMarkup=line?'<div class="stock-history-source-line"><strong>對應退貨明細</strong><span>商品：'+escapeHtml((line.product_code_snapshot||"商品")+" · "+line.product_name_snapshot)+'</span><span>重量：'+escapeHtml(line.net_weight)+' '+escapeHtml(goldUnitLabel(line.weight_unit_code||"QIAN"))+'</span><span>明細沖回：'+escapeHtml(amountText(line.settlement_reversal_amount))+' '+escapeHtml(record.currency_code||"TWD")+'</span></div>':'<div class="empty">退貨單存在，但找不到此履歷對應的退貨明細；請人工核對。</div>';
  }else{
   return '<div class="empty">此類庫存異動目前沒有可顯示的來源單據。</div>';
  }
  return '<div class="stock-history-source-card"><strong>'+escapeHtml(title)+'</strong><div class="stock-history-source-summary">'+summary+'</div>'+lineMarkup+'<p class="stock-history-source-note">唯讀檢視：這裡只讀取單據與對應明細，不會修改單據、庫存或帳務資料。</p></div>';
 }
+
+function renderStockHistoryOriginalSale(sale,traceLineId){
+ const dateText=value=>value?new Date(value).toLocaleString("zh-TW"):"—";
+ const amountText=value=>Number(value||0).toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2});
+ const statusLabels={DRAFT:"草稿",COMPLETED:"已完成",VOID:"已作廢"};
+ const lines=Array.isArray(sale.lines)?sale.lines:[];
+ const matched=lines.find(line=>line.id===traceLineId);
+ const lineMarkup=lines.length?lines.map(line=>{
+  const isTarget=line.id===traceLineId;
+  return '<div class="stock-history-original-line'+(isTarget?' is-trace-target':'')+'"><div><strong>'+(isTarget?'本次退貨商品':'銷售商品')+'</strong><span>'+escapeHtml((line.product_code_snapshot||"商品")+" · "+line.product_name_snapshot)+'</span></div><span>淨重：'+escapeHtml(line.net_weight)+' '+escapeHtml(goldUnitLabel(line.weight_unit_code||"QIAN"))+'</span><span>明細金額：'+escapeHtml(amountText(line.final_amount))+' '+escapeHtml(sale.currency_code||"TWD")+'</span></div>';
+ }).join(""):'<div class="empty">原銷售單沒有可顯示的商品明細。</div>';
+ return '<div class="stock-history-original-card"><strong>原銷售單 '+escapeHtml(sale.sale_no||"—")+'</strong><div class="stock-history-source-summary"><span>狀態：'+escapeHtml(statusLabels[sale.status]||sale.status||"未設定")+'</span><span>建立時間：'+escapeHtml(dateText(sale.created_at))+'</span><span>完成時間：'+escapeHtml(dateText(sale.completed_at))+'</span><span>付款方式：'+escapeHtml(paymentMethodDisplayLabel(sale.payment_method))+'</span><span>刷卡金額：'+escapeHtml(amountText(sale.card_amount))+' '+escapeHtml(sale.currency_code||"TWD")+'</span><span>刷卡手續費：'+escapeHtml(amountText(sale.card_fee))+' '+escapeHtml(sale.currency_code||"TWD")+'</span><span>銷售總額：'+escapeHtml(amountText(sale.final_amount))+' '+escapeHtml(sale.currency_code||"TWD")+'</span></div><div class="stock-history-original-lines">'+lineMarkup+'</div>'+(matched?'':'<p class="stock-history-source-note">注意：原銷售單存在，但找不到指定的原銷售明細；請人工核對，不會以商品名稱猜測。</p>')+'<p class="stock-history-source-note">唯讀檢視：此處僅顯示原銷售紀錄，不會修改銷售、庫存或付款資料。</p></div>';
+}
+async function loadStockHistoryOriginalSale(button){
+ const card=button.closest(".stock-history-source-card");
+ const view=card?.querySelector("[data-stock-history-parent-sale-view]");
+ if(!view||!companyId)return;
+ if(!view.hidden){
+  view.hidden=true;button.setAttribute("aria-expanded","false");button.textContent="查看原銷售單";return;
+ }
+ view.hidden=false;button.setAttribute("aria-expanded","true");button.textContent="收合原銷售單";
+ if(view.dataset.loaded==="true")return;
+ button.disabled=true;
+ view.innerHTML='<div class="empty">正在讀取原銷售單…</div>';
+ try{
+  const sale=await api("/companies/"+companyId+"/sales/"+encodeURIComponent(button.dataset.stockHistoryParentSale));
+  view.innerHTML=renderStockHistoryOriginalSale(sale,button.dataset.stockHistoryParentLine);
+  view.dataset.loaded="true";
+ }catch(error){
+  view.innerHTML='<div class="empty">原銷售單無法讀取：'+escapeHtml(error.message||"請稍後再試。")+'。退貨紀錄仍保留，請依原銷售單號人工核對。</div>';
+ }finally{
+  button.disabled=false;
+ }
+}
+
 async function loadStockHistorySource(button){
  const entry=button.closest(".stock-history-entry");
  const view=entry?.querySelector("[data-stock-history-source-view]");
@@ -6510,6 +6561,8 @@ $("stockList").addEventListener("click",async event=>{
   if(expanding&&panel.dataset.loaded!=="true")await loadInventoryStockHistory(toggle.dataset.stockHistoryToggle,panel,toggle);
   return;
  }
+ const parentSaleButton=event.target.closest("[data-stock-history-parent-sale]");
+ if(parentSaleButton){await loadStockHistoryOriginalSale(parentSaleButton);return;}
  const sourceButton=event.target.closest("[data-stock-history-source]");
  if(sourceButton){await loadStockHistorySource(sourceButton);return;}
  const fullHistory=event.target.closest("[data-stock-history-full]");

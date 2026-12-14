@@ -125,7 +125,7 @@ def test_inventory_movement_source_resolves_purchase_sale_and_return_documents()
     expected = {
         "PURCHASE": (purchase.id, "PO-SOURCE-001", purchase_line.id, None),
         "SALE": (sale.id, "SO-SOURCE-001", sale_line.id, None),
-        "SALE_RETURN": (returned.id, "RT-SOURCE-001", return_line.id, sale.id),
+        "SALE_RETURN": (returned.id, "RT-SOURCE-001", return_line.id, sale.id, sale_line.id),
     }
     db.close()
 
@@ -145,13 +145,18 @@ def test_inventory_movement_source_resolves_purchase_sale_and_return_documents()
             )
             assert response.status_code == 200, response.text
             payload = response.json()
-            expected_document_id, expected_no, expected_line_id, expected_parent_id = expected[document_type]
+            expected_values = expected[document_type]
+            expected_document_id, expected_no, expected_line_id, expected_parent_id = expected_values[:4]
+            expected_parent_line_id = expected_values[4] if len(expected_values) > 4 else None
             assert payload["document_type"] == document_type
             assert payload["document_id"] == str(expected_document_id)
             assert payload["document_no"] == expected_no
             assert payload["line_id"] == str(expected_line_id)
             assert payload["parent_document_id"] == (
                 str(expected_parent_id) if expected_parent_id else None
+            )
+            assert payload["parent_line_id"] == (
+                str(expected_parent_line_id) if expected_parent_line_id else None
             )
 
         missing = client.get(
