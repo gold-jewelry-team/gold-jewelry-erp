@@ -294,3 +294,67 @@ def test_inventory_movement_operation_source_resolves_manual_transfer_and_adjust
     finally:
         app.dependency_overrides.pop(inventory.get_db, None)
         engine.dispose()
+
+
+def test_repair_movement_source_returns_explicit_unavailable_document_reason():
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    db = TestSession()
+
+    company = Company(code="REPAIR-SOURCE", name="維修追溯狀態測試")
+    db.add(company)
+    db.flush()
+    site = Site(company_id=company.id, code="MAIN", name="總店")
+    db.add(site)
+    db.flush()
+    location = StorageLocation(
+        site_id=site.id, code="REPAIR", name="維修區", location_type="REPAIR"
+    )
+    product = Product(
+        company_id=company.id, product_code="REPAIR-001", name="維修追溯測試商品"
+    )
+    db.add_all([location, product])
+    db.flush()
+
+    send = InventoryMovement(
+        company_id=company.id, site_id=site.id, product_id=product.id,
+        movement_type="REPAIR_SEND", from_location_id=location.id,
+        quantity=Decimal("1"), reference_type="REPAIR_ORDER", reference_id=uuid4(),
+    )
+    returned = InventoryMovement(
+        company_id=company.id, site_id=site.id, product_id=product.id,
+        movement_type="REPAIR_RETURN", to_location_id=location.id,
+        quantity=Decimal("1"), reference_type=None, reference_id=None,
+    )
+    db.add_all([send, returned])
+    db.commit()
+    company_id = company.id
+    movement_ids = [send.id, returned.id]
+    db.close()
+
+    def override_db():
+        session = TestSession()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[inventory.get_db] = override_db
+    try:
+        client = TestClient(app)
+        for movement_id in movement_ids:
+            response = client.get(
+                f"/companies/{company_id}/inventory/movements/{movement_id}/source"
+            )
+            assert response.status_code == 404
+            assert response.json()["detail"] == (
+                "系統目前尚未建立可核對的維修單據資料，無法安全連結來源。"
+            )
+    finally:
+        app.dependency_overrides.pop(inventory.get_db, None)
+        engine.dispose()
