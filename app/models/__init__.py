@@ -7,6 +7,7 @@ from app.models.product import Product, ProductCategory
 from app.models.product_code_sequence import ProductCodeSequence
 from app.models.inventory import InventoryMovement
 from app.models.inventory_operation_request import InventoryOperationRequest
+from app.models.stocktake_batch import StocktakeBatch, StocktakeBatchLine
 from app.models.user_identity import AuthIdentity, CompanyMembership, User, UserSession
 from app.models.access_control import CompanyMembershipRole, CompanyRole, CompanyRolePermission, Permission, RecordActor
 from app.models.supplier import Supplier
@@ -17,7 +18,7 @@ from app.models.supplier_offering import SupplierCategoryOffering, SupplierProdu
 __all__ = [
     "Company", "Site", "StorageLocation", "GoldPrice", "Sale", "SaleLine",
     "Product", "ProductCategory", "ProductCodeSequence", "InventoryMovement",
-    "InventoryOperationRequest", "User", "AuthIdentity", "CompanyMembership",
+    "InventoryOperationRequest", "StocktakeBatch", "StocktakeBatchLine", "User", "AuthIdentity", "CompanyMembership",
     "UserSession", "Permission", "CompanyRole", "CompanyRolePermission", "CompanyMembershipRole", "RecordActor", "Supplier", "Purchase", "PurchaseLine",
     "SaleReturn", "SaleReturnLine", "DailyClosing", "DailyClosingPaymentSummary", "DailyClosingAdjustment",
     "PaymentTransaction", "PostClosePaymentEntry", "SupplierBill", "SupplierPayment", "SupplierPaymentAllocation",

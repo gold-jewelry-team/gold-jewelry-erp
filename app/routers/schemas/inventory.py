@@ -88,7 +88,51 @@ class StocktakeAdjustmentItem(BaseModel):
 
 class StocktakeAdjustmentBatchCreate(BaseModel):
     site_id: UUID
+    batch_idempotency_key: UUID | None = None
     items: list[StocktakeAdjustmentItem] = Field(min_length=1, max_length=500)
+
+
+class StocktakeBatchLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    batch_id: UUID
+    company_id: UUID
+    product_id: UUID
+    location_id: UUID
+    product_code_snapshot: str
+    product_name_snapshot: str
+    location_code_snapshot: str
+    location_name_snapshot: str
+    expected_quantity: Decimal
+    actual_quantity: Decimal
+    variance_quantity: Decimal
+    expected_net_weight: Decimal
+    expected_weight_unit_code: str
+    idempotency_key: UUID
+    movement_id: UUID | None
+    note: str | None
+    created_at: datetime
+
+
+class StocktakeBatchSummaryRead(BaseModel):
+    id: UUID
+    company_id: UUID
+    site_id: UUID
+    idempotency_key: UUID
+    applied_count: int
+    adjustment_count: int
+    no_change_count: int
+    created_at: datetime
+    completed_at: datetime
+
+
+class StocktakeBatchRead(StocktakeBatchSummaryRead):
+    lines: list[StocktakeBatchLineRead]
+
+
+class StocktakeMovementSourceRead(BaseModel):
+    batch: StocktakeBatchSummaryRead
+    line: StocktakeBatchLineRead
 
 
 class StocktakeAdjustmentBatchRead(BaseModel):
@@ -97,6 +141,8 @@ class StocktakeAdjustmentBatchRead(BaseModel):
     no_change_count: int
     replayed: bool
     movements: list[InventoryMovementRead]
+    stocktake_batch_id: UUID
+    batch: StocktakeBatchRead
 
 
 class InventoryOperationRequestRead(BaseModel):

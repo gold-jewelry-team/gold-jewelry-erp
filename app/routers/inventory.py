@@ -2,7 +2,7 @@ from collections import defaultdict
 from functools import wraps
 from datetime import datetime, timezone
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, NAMESPACE_URL, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import or_, select, update
@@ -16,12 +16,15 @@ from app.models.purchase import Purchase, PurchaseLine
 from app.models.sale import Sale, SaleLine
 from app.models.sale_return import SaleReturn, SaleReturnLine
 from app.models.inventory_operation_request import InventoryOperationRequest
+from app.models.stocktake_batch import StocktakeBatch, StocktakeBatchLine
 from app.models.product import Product
 from app.models.site import Site
 from app.models.storage_location import StorageLocation
 from app.routers.schemas.inventory import (
     InventoryAdjustmentCreate, InventoryMovementRead, InventoryMovementSourceRead, InventoryOperationRequestRead, InventoryTransferCreate, StockBalanceRead,
     StocktakeAdjustmentBatchCreate, StocktakeAdjustmentBatchRead,
+    StocktakeBatchLineRead, StocktakeBatchRead, StocktakeBatchSummaryRead,
+    StocktakeMovementSourceRead,
 )
 from app.services.inventory import (
     InventoryIdempotencyConflict,
@@ -323,6 +326,35 @@ def get_inventory_movement_operation_source(
     return request_row
 
 
+def _read_stocktake_batch_summary(batch: StocktakeBatch) -> StocktakeBatchSummaryRead:
+    return StocktakeBatchSummaryRead(
+        id=batch.id,
+        company_id=batch.company_id,
+        site_id=batch.site_id,
+        idempotency_key=batch.idempotency_key,
+        applied_count=batch.applied_count,
+        adjustment_count=batch.adjustment_count,
+        no_change_count=batch.no_change_count,
+        created_at=batch.created_at,
+        completed_at=batch.completed_at,
+    )
+
+
+def _read_stocktake_batch(db: Session, batch: StocktakeBatch) -> StocktakeBatchRead:
+    lines = db.scalars(
+        select(StocktakeBatchLine)
+        .where(
+            StocktakeBatchLine.batch_id == batch.id,
+            StocktakeBatchLine.company_id == batch.company_id,
+        )
+        .order_by(StocktakeBatchLine.created_at, StocktakeBatchLine.id)
+    ).all()
+    return StocktakeBatchRead(
+        **_read_stocktake_batch_summary(batch).model_dump(),
+        lines=[StocktakeBatchLineRead.model_validate(line) for line in lines],
+    )
+
+
 @router.post(
     "/stocktake-adjustments",
     response_model=StocktakeAdjustmentBatchRead,
@@ -334,24 +366,61 @@ def post_stocktake_adjustment_batch(
     response: Response,
     db: Session = Depends(get_db),
 ):
+    # Compatibility for a cached browser that has not yet stored a batch key:
+    # derive a stable key from its per-line keys, never from similar ledger rows.
+    batch_key = payload.batch_idempotency_key or uuid5(
+        NAMESPACE_URL,
+        "gold-erp-stocktake:" + str(company_id) + ":" + str(payload.site_id) + ":"
+        + ",".join(sorted(str(item.idempotency_key) for item in payload.items)),
+    )
     try:
         movements, replayed, no_change_count = apply_stocktake_adjustment_batch(
             db,
             company_id=company_id,
             site_id=payload.site_id,
+            batch_idempotency_key=batch_key,
             items=[item.model_dump() for item in payload.items],
         )
         db.commit()
         for movement in movements:
             db.refresh(movement)
+        batch = db.scalar(
+            select(StocktakeBatch).where(
+                StocktakeBatch.company_id == company_id,
+                StocktakeBatch.idempotency_key == batch_key,
+            )
+        )
+        if batch is None and replayed:
+            # A browser may retain per-line retry keys while losing its batch key.
+            stored_lines = db.scalars(
+                select(StocktakeBatchLine).where(
+                    StocktakeBatchLine.company_id == company_id,
+                    StocktakeBatchLine.idempotency_key.in_(
+                        [item.idempotency_key for item in payload.items]
+                    ),
+                )
+            ).all()
+            batch_ids = {line.batch_id for line in stored_lines}
+            if len(stored_lines) == len(payload.items) and len(batch_ids) == 1:
+                batch = db.scalar(
+                    select(StocktakeBatch).where(
+                        StocktakeBatch.id == next(iter(batch_ids)),
+                        StocktakeBatch.company_id == company_id,
+                    )
+                )
+        if batch is None:
+            raise HTTPException(status_code=500, detail="盤點批次已處理，但無法讀取批次紀錄。")
+        batch_read = _read_stocktake_batch(db, batch)
         if replayed:
             response.status_code = 200
         return StocktakeAdjustmentBatchRead(
-            applied_count=len(payload.items),
-            adjustment_count=len(movements),
+            applied_count=batch.applied_count,
+            adjustment_count=batch.adjustment_count,
             no_change_count=no_change_count,
             replayed=replayed,
             movements=movements,
+            stocktake_batch_id=batch.id,
+            batch=batch_read,
         )
     except StocktakeSnapshotConflict as exc:
         db.rollback()
@@ -362,6 +431,83 @@ def post_stocktake_adjustment_batch(
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/stocktake-batches", response_model=list[StocktakeBatchSummaryRead])
+def list_stocktake_batches(
+    company_id: UUID,
+    site_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    if db.get(Company, company_id) is None:
+        raise HTTPException(status_code=404, detail="找不到指定公司。")
+    statement = select(StocktakeBatch).where(StocktakeBatch.company_id == company_id)
+    if site_id is not None:
+        statement = statement.where(StocktakeBatch.site_id == site_id)
+    batches = db.scalars(
+        statement.order_by(StocktakeBatch.created_at.desc(), StocktakeBatch.id.desc())
+        .offset(offset).limit(limit)
+    ).all()
+    return [_read_stocktake_batch_summary(batch) for batch in batches]
+
+
+@router.get("/stocktake-batches/{batch_id}", response_model=StocktakeBatchRead)
+def get_stocktake_batch(
+    company_id: UUID,
+    batch_id: UUID,
+    db: Session = Depends(get_db),
+):
+    batch = db.scalar(
+        select(StocktakeBatch).where(
+            StocktakeBatch.id == batch_id,
+            StocktakeBatch.company_id == company_id,
+        )
+    )
+    if batch is None:
+        raise HTTPException(status_code=404, detail="找不到指定盤點批次。")
+    return _read_stocktake_batch(db, batch)
+
+
+@router.get(
+    "/movements/{movement_id}/stocktake-source",
+    response_model=StocktakeMovementSourceRead,
+)
+def get_inventory_movement_stocktake_source(
+    company_id: UUID,
+    movement_id: UUID,
+    db: Session = Depends(get_db),
+):
+    movement = db.scalar(
+        select(InventoryMovement).where(
+            InventoryMovement.id == movement_id,
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.reference_type == "STOCKTAKE",
+        )
+    )
+    if movement is None:
+        raise HTTPException(status_code=404, detail="此筆庫存異動不是可追溯的盤點差異。")
+    line = db.scalar(
+        select(StocktakeBatchLine).where(
+            StocktakeBatchLine.company_id == company_id,
+            StocktakeBatchLine.movement_id == movement.id,
+        )
+    )
+    if line is None:
+        raise HTTPException(status_code=404, detail="此筆盤點異動沒有可驗證的批次明細紀錄。")
+    batch = db.scalar(
+        select(StocktakeBatch).where(
+            StocktakeBatch.id == line.batch_id,
+            StocktakeBatch.company_id == company_id,
+        )
+    )
+    if batch is None:
+        raise HTTPException(status_code=404, detail="找不到此筆盤點異動所屬的批次。")
+    return StocktakeMovementSourceRead(
+        batch=_read_stocktake_batch_summary(batch),
+        line=StocktakeBatchLineRead.model_validate(line),
+    )
 
 
 @router.get("/operation-requests", response_model=list[InventoryOperationRequestRead])
