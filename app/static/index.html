@@ -2267,6 +2267,11 @@ let editingProduct=null;
 let inventoryProducts=[];
 let inventoryLocations=[];
 let inventoryStockRows=[];
+const INVENTORY_MOVEMENT_PAGE_SIZE=50;
+let inventoryMovementNextCursor=null;
+let inventoryMovementActiveParams="";
+let inventoryMovementDisplayedCount=0;
+let inventoryMovementLoadingMore=false;
 const movementTypeLabels={RECEIPT:"入庫",SALE:"銷售",TRANSFER:"櫃位調撥",ADJUSTMENT:"庫存調整",RETURN:"退貨",REPAIR_SEND:"送修",REPAIR_RETURN:"維修返還"};
 const goldPriceSourceLabels={MANUAL:"手動",IMPORT:"匯入",SYSTEM:"系統"};
 let dailyClosingsById=new Map();
@@ -3714,28 +3719,89 @@ function movementDateBoundaryIso(value,endOfDay=false){
  if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day)return null;
  return date.toISOString();
 }
-async function loadInventoryMovements(){
+function inventoryMovementSourceAction(row){
+ const operation=Boolean(row.reference_id&&["MANUAL_TRANSFER","MANUAL_ADJUSTMENT"].includes(row.reference_type));
+ const stocktake=Boolean(row.reference_id&&row.reference_type==="STOCKTAKE");
+ const document=Boolean(row.reference_id&&["PURCHASE_LINE","SALE_LINE","SALE_RETURN_LINE"].includes(row.reference_type));
+ if(!operation&&!stocktake&&!document)return "";
+ return '<div class="stock-history-source-actions"><button class="secondary" type="button" data-stock-history-source="'+escapeHtml(row.id)+'" data-stock-history-operation="'+String(operation)+'" data-stock-history-stocktake="'+String(stocktake)+'" aria-expanded="false">查看'+(operation?"操作紀錄":stocktake?"盤點紀錄":"來源單據")+'</button></div><div class="stock-history-source-view" data-stock-history-source-view hidden></div>';
+}
+function renderInventoryMovementEntries(rows,locationNames,productNames){
+ return rows.map(row=>{
+  const from=row.from_location_id?(locationNames.get(row.from_location_id)||"位置資料不存在"):"—";
+  const to=row.to_location_id?(locationNames.get(row.to_location_id)||"位置資料不存在"):"—";
+  const occurredAt=row.occurred_at?new Date(row.occurred_at).toLocaleString("zh-TW"):"時間未記錄";
+  const weight=row.weight!==null&&row.weight!==undefined
+   ?'<span>異動重量：'+escapeHtml(row.weight)+' '+escapeHtml(goldUnitLabel(row.weight_unit_code||"QIAN"))+'</span>':"";
+  const reference=row.reference_type||row.reference_id
+   ?'<span>來源關聯：'+escapeHtml(row.reference_type||"未分類")+(row.reference_id?' · '+escapeHtml(row.reference_id):"")+'</span>':"";
+  const note=row.note?'<span>備註：'+escapeHtml(row.note)+'</span>':"";
+  return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(productNames.get(row.product_id)||"商品資料不存在")+' · '+escapeHtml(movementTypeLabels[row.movement_type]||"其他庫存異動")+'</strong><span class="stock-history-entry-time">'+escapeHtml(occurredAt)+'</span><strong class="stock-history-quantity">'+escapeHtml(formatStockQuantity(row.quantity))+' 件</strong></div><div class="stock-history-route">來源：'+escapeHtml(from)+' → 目的：'+escapeHtml(to)+'</div><div class="stock-history-meta">'+weight+reference+'<span>異動流水 ID：'+escapeHtml(row.id||"—")+'</span>'+note+'</div>'+inventoryMovementSourceAction(row)+'</article>';
+ }).join("");
+}
+async function loadInventoryMovements(options={}){
+ const append=options.append===true;
  const box=$("movementList"),summary=$("movementResultsSummary");
- if(!companyId||!selectedSiteId){box.innerHTML='<div class="empty">請先選擇公司與據點</div>';summary.textContent="請先選擇公司與據點";return;}
- box.innerHTML='<div class="empty">異動紀錄載入中…</div>';
- summary.textContent="正在依條件查詢異動紀錄…";
- const sinceValue=$("movementSince").value,untilValue=$("movementUntil").value;
- const since=movementDateBoundaryIso(sinceValue,false),until=movementDateBoundaryIso(untilValue,true);
- if((sinceValue&&!since)||(untilValue&&!until)){summary.textContent="日期格式無效，請重新選擇日期。";box.innerHTML='<div class="empty">請檢查日期範圍</div>';return;}
- if(since&&until&&Date.parse(since)>Date.parse(until)){summary.textContent="開始日期不可晚於結束日期。";box.innerHTML='<div class="empty">請調整日期區間後再查詢</div>';return;}
- const params=new URLSearchParams({site_id:selectedSiteId,limit:"100"});
- if($("movementTypeFilter").value)params.set("movement_type",$("movementTypeFilter").value);
- if($("movementProductFilter").value)params.set("product_id",$("movementProductFilter").value);
- if($("movementLocationFilter").value)params.set("location_id",$("movementLocationFilter").value);
- if(since)params.set("since",since);
- if(until)params.set("until",until);
- const rows=await api("/companies/"+companyId+"/inventory/movements?"+params.toString());
- const locationNames=new Map(inventoryLocations.map(x=>[x.id,x.name+"（"+x.code+"）"]));
- const productNames=new Map(inventoryProducts.map(x=>[x.id,x.product_code+" · "+x.name]));
- summary.textContent=rows.length>=100
-  ?"目前顯示最新 100 筆，可能還有更多符合條件的紀錄；請縮小日期區間或增加篩選條件。"
-  :"共 "+rows.length+" 筆符合條件的庫存異動紀錄。";
- box.innerHTML=rows.length?rows.map(x=>'<article class="item"><strong>'+escapeHtml(productNames.get(x.product_id)||"商品資料不存在")+'</strong><span class="pill">'+escapeHtml(movementTypeLabels[x.movement_type]||"其他庫存異動")+'</span><span class="muted">來源：'+escapeHtml(x.from_location_id?(locationNames.get(x.from_location_id)||"位置資料不存在"):"—")+' → 目的：'+escapeHtml(x.to_location_id?(locationNames.get(x.to_location_id)||"位置資料不存在"):"—")+'</span><span class="muted">數量：'+escapeHtml(x.quantity)+(x.weight!==null&&x.weight!==undefined?' · 異動重量：'+escapeHtml(x.weight)+' '+escapeHtml(goldUnitLabel(x.weight_unit_code||"QIAN")):'')+' · 時間：'+escapeHtml(x.occurred_at?new Date(x.occurred_at).toLocaleString("zh-TW"):"—")+'</span><span class="muted">異動紀錄 ID：'+escapeHtml(x.id||"—")+' · 冪等識別碼：'+escapeHtml(x.reference_id||"—")+'</span>'+(x.note?'<span class="muted">備註：'+escapeHtml(x.note)+'</span>':'')+'</article>').join(""):'<div class="empty">目前沒有符合條件的異動紀錄</div>';
+ if(!companyId||!selectedSiteId){box.innerHTML='<div class="empty">請先選擇公司與據點</div>';summary.textContent="請先選擇公司與據點";inventoryMovementNextCursor=null;return;}
+ if(append&&(inventoryMovementLoadingMore||!inventoryMovementNextCursor))return;
+
+ let params;
+ if(append){
+  params=new URLSearchParams(inventoryMovementActiveParams);
+  params.set("before_occurred_at",inventoryMovementNextCursor.occurred_at);
+  params.set("before_created_at",inventoryMovementNextCursor.created_at);
+  params.set("before_id",inventoryMovementNextCursor.id);
+  const moreButton=box.querySelector("#loadMoreInventoryMovements");
+  if(moreButton)moreButton.disabled=true;
+  inventoryMovementLoadingMore=true;
+ }else{
+  box.innerHTML='<div class="empty">異動紀錄載入中…</div>';
+  summary.textContent="正在依條件查詢異動紀錄…";
+  inventoryMovementNextCursor=null;
+  inventoryMovementDisplayedCount=0;
+  const sinceValue=$("movementSince").value,untilValue=$("movementUntil").value;
+  const since=movementDateBoundaryIso(sinceValue,false),until=movementDateBoundaryIso(untilValue,true);
+  if((sinceValue&&!since)||(untilValue&&!until)){summary.textContent="日期格式無效，請重新選擇日期。";box.innerHTML='<div class="empty">請檢查日期範圍</div>';return;}
+  if(since&&until&&Date.parse(since)>Date.parse(until)){summary.textContent="開始日期不可晚於結束日期。";box.innerHTML='<div class="empty">請調整日期區間後再查詢</div>';return;}
+  params=new URLSearchParams({site_id:selectedSiteId,limit:String(INVENTORY_MOVEMENT_PAGE_SIZE+1)});
+  if($("movementTypeFilter").value)params.set("movement_type",$("movementTypeFilter").value);
+  if($("movementProductFilter").value)params.set("product_id",$("movementProductFilter").value);
+  if($("movementLocationFilter").value)params.set("location_id",$("movementLocationFilter").value);
+  if(since)params.set("since",since);
+  if(until)params.set("until",until);
+  inventoryMovementActiveParams=params.toString();
+ }
+
+ try{
+  const rows=await api("/companies/"+companyId+"/inventory/movements?"+params.toString());
+  const pageRows=rows.slice(0,INVENTORY_MOVEMENT_PAGE_SIZE);
+  const hasMore=rows.length>INVENTORY_MOVEMENT_PAGE_SIZE;
+  const locationNames=new Map(inventoryLocations.map(x=>[x.id,x.name+"（"+x.code+"）"]));
+  const productNames=new Map(inventoryProducts.map(x=>[x.id,x.product_code+" · "+x.name]));
+  if(append)box.querySelector("#loadMoreInventoryMovements")?.remove();
+  else box.innerHTML="";
+  if(pageRows.length){
+   box.insertAdjacentHTML("beforeend",renderInventoryMovementEntries(pageRows,locationNames,productNames));
+   inventoryMovementDisplayedCount+=pageRows.length;
+  }else if(!append){
+   box.innerHTML='<div class="empty">目前沒有符合條件的異動紀錄</div>';
+  }
+  inventoryMovementNextCursor=hasMore&&pageRows.length?{
+   occurred_at:pageRows[pageRows.length-1].occurred_at,
+   created_at:pageRows[pageRows.length-1].created_at,
+   id:pageRows[pageRows.length-1].id
+  }:null;
+  if(inventoryMovementNextCursor){
+   box.insertAdjacentHTML("beforeend",'<div class="actions movement-history-more"><button id="loadMoreInventoryMovements" class="secondary" type="button" data-movement-load-more>載入更早紀錄</button></div>');
+  }
+  summary.textContent=inventoryMovementNextCursor
+   ?"目前顯示 "+inventoryMovementDisplayedCount+" 筆，還有更早的異動紀錄可載入。"
+   :"共顯示 "+inventoryMovementDisplayedCount+" 筆符合條件的庫存異動紀錄。";
+ }finally{
+  inventoryMovementLoadingMore=false;
+  const moreButton=box.querySelector("#loadMoreInventoryMovements");
+  if(moreButton)moreButton.disabled=false;
+ }
 }
 async function loadInventoryOperationRequests(){
  const box=$("inventoryOperationRequestList");
@@ -6880,6 +6946,12 @@ $("stockList").addEventListener("click",async event=>{
   await loadInventoryMovements();
   $("inventoryMovementPanel").scrollIntoView({behavior:typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
  }catch(error){message("globalStatus",error.message,true);}
+});
+$("movementList").addEventListener("click",async event=>{
+ const sourceButton=event.target.closest("[data-stock-history-source]");
+ if(sourceButton){await loadStockHistorySource(sourceButton);return;}
+ const loadMore=event.target.closest("[data-movement-load-more]");
+ if(loadMore){await loadInventoryMovements({append:true}).catch(error=>message("globalStatus",error.message,true));}
 });
 $("inventorySearch").addEventListener("input",renderInventoryStock);
 $("inventorySearch").addEventListener("keydown",async e=>{
