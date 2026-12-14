@@ -1540,8 +1540,11 @@ button.secondary:disabled{opacity:.42}
 <div class="field"><label for="movementTypeFilter">異動類型</label><select id="movementTypeFilter"><option value="">全部類型</option><option value="RECEIPT">入庫</option><option value="SALE">銷售</option><option value="TRANSFER">櫃位調撥</option><option value="ADJUSTMENT">庫存調整</option><option value="RETURN">退貨</option><option value="REPAIR_SEND">送修</option><option value="REPAIR_RETURN">維修返還</option></select></div>
 <div class="field"><label for="movementProductFilter">商品</label><select id="movementProductFilter"><option value="">全部商品</option></select></div>
 <div class="field"><label for="movementLocationFilter">儲存位置</label><select id="movementLocationFilter"><option value="">全部位置</option></select></div>
+<div class="field"><label for="movementSince">開始日期</label><input id="movementSince" type="date"></div>
+<div class="field"><label for="movementUntil">結束日期</label><input id="movementUntil" type="date"></div>
 </div>
-<div class="actions"><button class="secondary" id="refreshMovements" type="button">重新載入異動紀錄</button></div>
+<div class="actions"><button class="secondary" id="clearMovementFilters" type="button">清除篩選</button><button class="secondary" id="refreshMovements" type="button">查詢異動紀錄</button></div>
+<div id="movementResultsSummary" class="stock-results-summary" aria-live="polite">請先選擇公司與據點</div>
 <div id="movementList" aria-live="polite"><div class="empty">請先選擇公司與據點</div></div>
 <hr>
 <h3>庫存操作恢復清單</h3>
@@ -2915,6 +2918,7 @@ async function loadInventoryOptions(){
   $("stockList").innerHTML='<div class="empty">請先選擇公司與據點</div>';
   renderInventoryReplenishmentList();
   $("movementList").innerHTML='<div class="empty">請先選擇公司與據點</div>';
+  $("movementResultsSummary").textContent="請先選擇公司與據點";
   for(const id of productIds)$(id).innerHTML=id==="movementProductFilter"?'<option value="">全部商品</option>':'<option value="">請選擇商品</option>';
   for(const id of locationIds)$(id).innerHTML=(id==="stockLocationFilter"||id==="movementLocationFilter")?'<option value="">全部位置</option>':'<option value="">請選擇位置</option>';
   return;
@@ -2997,6 +3001,37 @@ function sumInventoryStockByProduct(rows){
  });
  return totals;
 }
+function buildInventoryStockDispositionByProduct(rows,locations){
+ const locationLookup=new Map((Array.isArray(locations)?locations:[]).map(location=>[String(location.id),location]));
+ const result=new Map();
+ (Array.isArray(rows)?rows:[]).forEach(row=>{
+  const productId=String(row.product_id||"");
+  const locationId=String(row.location_id||"");
+  if(!productId)return;
+  const quantity=Number(row.quantity||0);
+  if(!Number.isFinite(quantity))return;
+  const quantityMilli=Math.round(quantity*1000);
+  const location=locationLookup.get(locationId);
+  const type=String(location?.location_type||"").toUpperCase();
+  const summary=result.get(productId)||{
+   totalMilli:0,saleableMilli:0,repairMilli:0,transitMilli:0,otherRestrictedMilli:0
+  };
+  summary.totalMilli+=quantityMilli;
+  if(type==="REPAIR")summary.repairMilli+=quantityMilli;
+  else if(type==="TRANSIT")summary.transitMilli+=quantityMilli;
+  else if(location&&location.is_active===true)summary.saleableMilli+=quantityMilli;
+  else summary.otherRestrictedMilli+=quantityMilli;
+  result.set(productId,summary);
+ });
+ return result;
+}
+function inventoryStockLocationStatus(location){
+ if(!location)return "位置資料待核對";
+ const type=String(location.location_type||"").toUpperCase();
+ if(type==="REPAIR")return "維修區";
+ if(type==="TRANSIT")return "調撥中";
+ return location.is_active===true?"可銷售":"已停用／不可銷售";
+}
 function productNeedsRestock(productId,productMap,siteQuantityMilliByProduct){
  const product=productMap&&typeof productMap.get==="function"?productMap.get(productId):null;
  if(!product||product.reorder_point===null||product.reorder_point===undefined||product.reorder_point==="")return false;
@@ -3011,14 +3046,23 @@ function filterInventoryStockRowsForDisplay(rows,products,siteQuantityMilliByPro
   Boolean(includeZero)||Number(row.quantity||0)!==0||productNeedsRestock(row.product_id,productMap,siteQuantityMilliByProduct)
  );
 }
-function enrichInventoryStockGroups(groups,products,siteQuantityMilliByProduct){
+function enrichInventoryStockGroups(groups,products,siteQuantityMilliByProduct,stockDispositionByProduct){
  const productMap=new Map((Array.isArray(products)?products:[]).map(product=>[product.id,product]));
  return (Array.isArray(groups)?groups:[]).map(group=>{
   const product=productMap.get(group.product_id);
   const threshold=product&&product.reorder_point!==null&&product.reorder_point!==undefined&&product.reorder_point!==""?Number(product.reorder_point):null;
   const siteQuantityMilli=(siteQuantityMilliByProduct&&typeof siteQuantityMilliByProduct.get==="function"?siteQuantityMilliByProduct.get(group.product_id):undefined)||0;
   const thresholdMilli=threshold!==null&&Number.isFinite(threshold)?Math.round(threshold*1000):null;
-  return {...group,siteQuantityMilli,siteTotalQuantity:siteQuantityMilli/1000,reorderPoint:threshold,needsRestock:thresholdMilli!==null&&siteQuantityMilli<=thresholdMilli};
+  const disposition=stockDispositionByProduct&&typeof stockDispositionByProduct.get==="function"
+   ?stockDispositionByProduct.get(String(group.product_id)):null;
+  const fallbackDisposition={totalMilli:siteQuantityMilli,saleableMilli:siteQuantityMilli,repairMilli:0,transitMilli:0,otherRestrictedMilli:0};
+  const stock=disposition||fallbackDisposition;
+  return {
+   ...group,siteQuantityMilli,siteTotalQuantity:siteQuantityMilli/1000,reorderPoint:threshold,
+   needsRestock:thresholdMilli!==null&&siteQuantityMilli<=thresholdMilli,
+   saleableQuantity:stock.saleableMilli/1000,repairQuantity:stock.repairMilli/1000,
+   transitQuantity:stock.transitMilli/1000,otherRestrictedQuantity:stock.otherRestrictedMilli/1000
+  };
  });
 }
 function buildInventoryReplenishmentRows(products,stockRows,locations){
@@ -3130,9 +3174,11 @@ function renderInventoryStock(){
  const selectedLocationId=$("stockLocationFilter").value;
  const siteQuantityMilliByProduct=sumInventoryStockByProduct(inventoryStockRows);
  const productMap=new Map(inventoryProducts.map(p=>[p.id,p]));
+ const stockDispositionByProduct=buildInventoryStockDispositionByProduct(inventoryStockRows,inventoryLocations);
+ const locationLookup=new Map(inventoryLocations.map(location=>[String(location.id),location]));
  const displayRows=filterInventoryStockRowsForDisplay(inventoryStockRows,inventoryProducts,siteQuantityMilliByProduct,$("includeZeroStock").checked);
  const filtered=displayRows.filter(x=>(!selectedLocationId||x.location_id===selectedLocationId)&&(!q||[x.product_code,x.product_name,x.barcode,x.location_name,x.location_code].some(v=>String(v||"").toLocaleLowerCase().includes(q))));
- const grouped=enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct);
+ const grouped=enrichInventoryStockGroups(groupInventoryStockRows(filtered),inventoryProducts,siteQuantityMilliByProduct,stockDispositionByProduct);
  const sortedGroups=sortInventoryStockGroups(grouped,$("inventoryStockSort").value);
  const quantityMilli=filtered.reduce((total,row)=>{const value=Number(row.quantity||0);return total+(Number.isFinite(value)?Math.round(value*1000):0);},0);
  summary.textContent="符合 "+grouped.length+" 項商品 · "+filtered.length+" 個儲存位置 · 數量合計 "+formatStockQuantity(quantityMilli/1000)+" 件"+(q?" · 搜尋中":"");
@@ -3144,9 +3190,11 @@ function renderInventoryStock(){
   const locations=group.rows.map(row=>{
    const quantity=Number(row.quantity||0);
    const zeroClass=quantity===0?' is-zero':'';
-   return '<div class="stock-location-row"><span class="stock-location-name"><strong>'+escapeHtml(row.location_name||"未命名位置")+'</strong><small>位置代碼 '+escapeHtml(row.location_code||"—")+'</small></span><span class="stock-location-quantity'+zeroClass+'">'+escapeHtml(formatStockQuantity(quantity))+' 件</span></div>';
+   const location=locationLookup.get(String(row.location_id));
+   return '<div class="stock-location-row"><span class="stock-location-name"><strong>'+escapeHtml(row.location_name||"未命名位置")+'</strong><small>位置代碼 '+escapeHtml(row.location_code||"—")+' · '+escapeHtml(inventoryStockLocationStatus(location))+'</small></span><span class="stock-location-quantity'+zeroClass+'">'+escapeHtml(formatStockQuantity(quantity))+' 件</span></div>';
   }).join("");
-  return '<article class="item stock-item"><div class="stock-item-head"><div class="stock-item-identity"><strong>'+escapeHtml(group.product_name)+'</strong><span class="pill">'+escapeHtml(group.product_code)+'</span><span class="stock-item-location-count">'+group.rows.length+' 個儲存位置</span>'+restockAlert+'</div><div class="stock-item-quantity"><span>合計庫存</span><strong>'+escapeHtml(formatStockQuantity(group.totalQuantity))+'</strong><small>件</small></div></div><div class="stock-item-meta"><span><small>條碼</small><strong>'+escapeHtml(group.barcode||"未設定")+'</strong></span>'+weight+'</div><div class="stock-location-list">'+locations+'</div></article>';
+  const restrictedMarkup=group.otherRestrictedQuantity>0?'<span><small>其他暫不可售</small><strong>'+escapeHtml(formatStockQuantity(group.otherRestrictedQuantity))+' 件</strong></span>':'';
+  return '<article class="item stock-item"><div class="stock-item-head"><div class="stock-item-identity"><strong>'+escapeHtml(group.product_name)+'</strong><span class="pill">'+escapeHtml(group.product_code)+'</span><span class="stock-item-location-count">'+group.rows.length+' 個儲存位置</span>'+restockAlert+'</div><div class="stock-item-quantity"><span>合計庫存</span><strong>'+escapeHtml(formatStockQuantity(group.siteTotalQuantity))+'</strong><small>件</small></div></div><div class="stock-item-meta"><span><small>條碼</small><strong>'+escapeHtml(group.barcode||"未設定")+'</strong></span>'+weight+'<span><small>可銷售庫存</small><strong>'+escapeHtml(formatStockQuantity(group.saleableQuantity))+' 件</strong></span><span><small>維修區</small><strong>'+escapeHtml(formatStockQuantity(group.repairQuantity))+' 件</strong></span><span><small>調撥中</small><strong>'+escapeHtml(formatStockQuantity(group.transitQuantity))+' 件</strong></span>'+restrictedMarkup+'</div><div class="stock-location-list">'+locations+'</div></article>';
  }).join(""):'<div class="empty">'+(q?"沒有符合搜尋條件的庫存，請檢查條碼或清除搜尋。":"沒有符合條件的庫存資料")+'</div>';
 }
 async function loadInventoryStock(){
@@ -3183,17 +3231,35 @@ async function showScannedInventoryProduct(product,code){
   message("globalStatus","商品已建檔："+identity+"；目前篩選的據點／儲存位置沒有庫存異動紀錄，請調整儲存位置或確認入庫紀錄。",true);
  }
 }
+function movementDateBoundaryIso(value,endOfDay=false){
+ const match=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!match)return value?null:"";
+ const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
+ const date=new Date(year,month-1,day,endOfDay?23:0,endOfDay?59:0,endOfDay?59:0,endOfDay?999:0);
+ if(date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day)return null;
+ return date.toISOString();
+}
 async function loadInventoryMovements(){
- const box=$("movementList");
- if(!companyId||!selectedSiteId){box.innerHTML='<div class="empty">請先選擇公司與據點</div>';return;}
+ const box=$("movementList"),summary=$("movementResultsSummary");
+ if(!companyId||!selectedSiteId){box.innerHTML='<div class="empty">請先選擇公司與據點</div>';summary.textContent="請先選擇公司與據點";return;}
  box.innerHTML='<div class="empty">異動紀錄載入中…</div>';
+ summary.textContent="正在依條件查詢異動紀錄…";
+ const sinceValue=$("movementSince").value,untilValue=$("movementUntil").value;
+ const since=movementDateBoundaryIso(sinceValue,false),until=movementDateBoundaryIso(untilValue,true);
+ if((sinceValue&&!since)||(untilValue&&!until)){summary.textContent="日期格式無效，請重新選擇日期。";box.innerHTML='<div class="empty">請檢查日期範圍</div>';return;}
+ if(since&&until&&Date.parse(since)>Date.parse(until)){summary.textContent="開始日期不可晚於結束日期。";box.innerHTML='<div class="empty">請調整日期區間後再查詢</div>';return;}
  const params=new URLSearchParams({site_id:selectedSiteId,limit:"100"});
  if($("movementTypeFilter").value)params.set("movement_type",$("movementTypeFilter").value);
  if($("movementProductFilter").value)params.set("product_id",$("movementProductFilter").value);
  if($("movementLocationFilter").value)params.set("location_id",$("movementLocationFilter").value);
+ if(since)params.set("since",since);
+ if(until)params.set("until",until);
  const rows=await api("/companies/"+companyId+"/inventory/movements?"+params.toString());
  const locationNames=new Map(inventoryLocations.map(x=>[x.id,x.name+"（"+x.code+"）"]));
  const productNames=new Map(inventoryProducts.map(x=>[x.id,x.product_code+" · "+x.name]));
+ summary.textContent=rows.length>=100
+  ?"目前顯示最新 100 筆，可能還有更多符合條件的紀錄；請縮小日期區間或增加篩選條件。"
+  :"共 "+rows.length+" 筆符合條件的庫存異動紀錄。";
  box.innerHTML=rows.length?rows.map(x=>'<article class="item"><strong>'+escapeHtml(productNames.get(x.product_id)||"商品資料不存在")+'</strong><span class="pill">'+escapeHtml(movementTypeLabels[x.movement_type]||"其他庫存異動")+'</span><span class="muted">來源：'+escapeHtml(x.from_location_id?(locationNames.get(x.from_location_id)||"位置資料不存在"):"—")+' → 目的：'+escapeHtml(x.to_location_id?(locationNames.get(x.to_location_id)||"位置資料不存在"):"—")+'</span><span class="muted">數量：'+escapeHtml(x.quantity)+(x.weight!==null&&x.weight!==undefined?' · 異動重量：'+escapeHtml(x.weight)+' '+escapeHtml(goldUnitLabel(x.weight_unit_code||"QIAN")):'')+' · 時間：'+escapeHtml(x.occurred_at?new Date(x.occurred_at).toLocaleString("zh-TW"):"—")+'</span><span class="muted">異動紀錄 ID：'+escapeHtml(x.id||"—")+' · 冪等識別碼：'+escapeHtml(x.reference_id||"—")+'</span>'+(x.note?'<span class="muted">備註：'+escapeHtml(x.note)+'</span>':'')+'</article>').join(""):'<div class="empty">目前沒有符合條件的異動紀錄</div>';
 }
 async function loadInventoryOperationRequests(){
@@ -6366,6 +6432,14 @@ $("replenishmentList").addEventListener("click",event=>{
 });
 
 $("refreshMovements").addEventListener("click",()=>loadInventoryMovements().catch(e=>message("globalStatus",e.message,true)));
+$("clearMovementFilters").addEventListener("click",()=>{
+ $("movementTypeFilter").value="";
+ $("movementProductFilter").value="";
+ $("movementLocationFilter").value="";
+ $("movementSince").value="";
+ $("movementUntil").value="";
+ loadInventoryMovements().catch(e=>message("globalStatus",e.message,true));
+});
 $("refreshInventoryOperationRequests").addEventListener("click",()=>loadInventoryOperationRequests().catch(e=>message("globalStatus",e.message,true)));
 $("inventoryOperationRequestList").addEventListener("click",async event=>{
  const button=event.target.closest("[data-operation-retry]");
