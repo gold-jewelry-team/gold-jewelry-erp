@@ -43,6 +43,9 @@ function setup(values = {}) {
     $: get,
     inventoryProducts: [],
     inventoryLocations: [],
+    isSaleableStorageLocation(location) {
+      return Boolean(location&&location.is_active&&!["REPAIR","TRANSIT"].includes(String(location.location_type||"").toUpperCase()));
+    },
     quoteSelectedProducts: [],
     quoteStockRowsByProduct: new Map(),
     saleCartLines: [],
@@ -371,12 +374,12 @@ test("臨時估價建立銷售草稿時，會把商品、重量、工錢與舊�
 });
 
 
-test("報價清單顯示出貨位置；單一可用位置自動帶入、多個位置不預設", () => {
+test("報價清單顯示維修庫存但不提供出貨；唯一可銷售位置自動帶入", () => {
   const { context, get } = setup();
   context.renderQuoteCalculation = () => {};
   context.inventoryLocations = [
-    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", is_active: true },
-    { id: "loc-b", name: "維修區", code: "REPAIR", is_active: true },
+    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", location_type: "STORE_FLOOR", is_active: true },
+    { id: "loc-b", name: "維修區", code: "REPAIR", location_type: "REPAIR", is_active: true },
   ];
   const line = {
     product: { product_code: "G-001", name: "金戒指", style_code: "", chain_length: "", net_weight: 1, weight_unit_code: "QIAN" },
@@ -390,8 +393,11 @@ test("報價清單顯示出貨位置；單一可用位置自動帶入、多個�
   vm.runInContext(extract("function renderQuoteLines(){", "\nfunction quoteSetStatus("), context);
   context.renderQuoteLines();
   assert.match(get("quoteLines").innerHTML, /data-quote-line-location="0"/);
-  assert.match(get("quoteLines").innerHTML, /請選擇出貨位置/);
-  assert.equal(line.selectedLocationId, undefined);
+  assert.match(get("quoteLines").innerHTML, /展示櫃：1 件/);
+  assert.match(get("quoteLines").innerHTML, /維修區：2 件/);
+  assert.match(get("quoteLines").innerHTML, /維修區／調撥中庫存仍會列入上方庫存摘要/);
+  assert.doesNotMatch(get("quoteLines").innerHTML, /value="loc-b"/);
+  assert.equal(line.selectedLocationId, "loc-a");
   line.stockRows = [line.stockRows[0]];
   context.renderQuoteLines();
   assert.equal(line.selectedLocationId, "loc-a");
@@ -401,8 +407,8 @@ test("報價清單顯示出貨位置；單一可用位置自動帶入、多個�
 test("報價轉正式銷售沿用已選櫃位、重量、工錢與舊金資料", () => {
   const { context } = setup();
   context.inventoryLocations = [
-    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", is_active: true },
-    { id: "loc-b", name: "維修區", code: "REPAIR", is_active: true },
+    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", location_type: "STORE_FLOOR", is_active: true },
+    { id: "loc-b", name: "保險櫃", code: "SAFE", location_type: "SAFE", is_active: true },
   ];
   context.quoteSelectedProducts = [{
     product: { id: "product-1", product_code: "G-001", name: "金戒指", weight_unit_code: "QIAN" },
@@ -433,8 +439,8 @@ test("報價轉正式銷售沿用已選櫃位、重量、工錢與舊金資料",
 test("多個可用出貨位置但尚未選擇時，報價不可轉入正式銷售", () => {
   const { context, get } = setup();
   context.inventoryLocations = [
-    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", is_active: true },
-    { id: "loc-b", name: "維修區", code: "REPAIR", is_active: true },
+    { id: "loc-a", name: "展示櫃", code: "SHOWCASE", location_type: "STORE_FLOOR", is_active: true },
+    { id: "loc-b", name: "保險櫃", code: "SAFE", location_type: "SAFE", is_active: true },
   ];
   context.quoteSelectedProducts = [{
     product: { id: "product-1", product_code: "G-001", name: "金戒指", weight_unit_code: "QIAN" },
@@ -452,6 +458,36 @@ test("多個可用出貨位置但尚未選擇時，報價不可轉入正式銷�
   assert.match(get("quoteStatus").textContent, /請先在報價清單選擇出貨櫃位/);
 });
 
+
+
+test("只有維修區及調撥中庫存時，不提供一般銷售出貨選項", () => {
+  const { context, get } = setup();
+  context.renderQuoteCalculation = () => {};
+  context.inventoryLocations = [
+    { id: "loc-repair", name: "維修區", code: "REPAIR", location_type: "REPAIR", is_active: true },
+    { id: "loc-transit", name: "調撥中", code: "TRANSIT", location_type: "TRANSIT", is_active: true },
+  ];
+  context.quoteSelectedProducts = [{
+    product: { id: "product-1", product_code: "G-002", name: "待維修商品", weight_unit_code: "QIAN" },
+    weight: "1", labor: "300", oldWeight: "0",
+    stockRows: [
+      { location_id: "loc-repair", quantity: 1 },
+      { location_id: "loc-transit", quantity: 2 },
+    ],
+    isEstimate: false,
+  }];
+  vm.runInContext(extract("function renderQuoteLines(){", "\nfunction quoteSetStatus("), context);
+  context.renderQuoteLines();
+  const markup = get("quoteLines").innerHTML;
+  assert.match(markup, /維修區：1 件/);
+  assert.match(markup, /調撥中：2 件/);
+  assert.match(markup, /目前只有維修區／調撥中庫存/);
+  assert.doesNotMatch(markup, /data-quote-line-location=/);
+
+  context.transferQuoteToSale();
+  assert.equal(context.saleCartLines.length, 0);
+  assert.match(get("quoteStatus").textContent, /目前只有維修區／調撥中庫存/);
+});
 
 test("報價櫃位下拉選單變更會更新該商品的選擇", () => {
   const { context } = setup();

@@ -21,6 +21,18 @@ from app.services.pricing.sales import SalePricingInput, calculate_sale_amount
 PRICING_RULE_VERSION = "legacy-v1"
 CARD_FEE_RATE = Decimal("0.05")
 
+_NON_SELLABLE_SALE_LOCATION_TYPES = frozenset({"REPAIR", "TRANSIT"})
+
+
+def _require_sale_source_location(
+    location: StorageLocation | None, *, site_id: UUID
+) -> StorageLocation:
+    if location is None or location.site_id != site_id or not location.is_active:
+        raise ValueError("出貨儲存位置不存在、未啟用或不屬於銷售據點。")
+    if location.location_type in _NON_SELLABLE_SALE_LOCATION_TYPES:
+        raise ValueError("維修區或調撥中位置不可作為一般銷售出貨位置；請先調撥至可銷售位置。")
+    return location
+
 
 _GOLD_UNIT_GRAMS = {
     "QIAN": Decimal("3.75"),
@@ -212,9 +224,10 @@ def create_sale_draft(
                     f"商品重量單位已由 {requested_label} 變更為 {current_label}；"
                     "請重新載入商品，並重新確認本次重量及舊金折抵重量，避免沿用舊單位數字。"
                 )
-            location = session.get(StorageLocation, item.get("source_location_id"))
-            if location is None or location.site_id != site_id or not location.is_active:
-                raise ValueError("出貨儲存位置不存在、未啟用或不屬於銷售據點。")
+            location = _require_sale_source_location(
+                session.get(StorageLocation, item.get("source_location_id")),
+                site_id=site_id,
+            )
             weight = item.get("net_weight") or product.net_weight
             gross_weight = product.gross_weight
             weight_unit_code = product.weight_unit_code
@@ -547,6 +560,10 @@ def complete_sale(session: Session, *, company_id: UUID, sale_id: UUID) -> Sale:
             continue
         if line.product_id is None or line.source_location_id is None:
             raise ValueError("銷售明細的商品與出貨儲存位置資料不完整。")
+        _require_sale_source_location(
+            session.get(StorageLocation, line.source_location_id),
+            site_id=sale.site_id,
+        )
         create_inventory_movement(
             session,
             company_id=company_id,

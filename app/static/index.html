@@ -2897,6 +2897,9 @@ function restorePendingInventoryTransfer(){
  setInventoryTransferFormLocked(true);
  message("transferStatus","已恢復一筆尚未確認結果的櫃位調撥。請按「重試尚未確認的調撥」沿用原識別碼；確認前不要修改內容。",true);
 }
+function isSaleableStorageLocation(location){
+ return Boolean(location&&location.is_active&&!["REPAIR","TRANSIT"].includes(String(location.location_type||"").toUpperCase()));
+}
 async function loadInventoryOptions(){
  setInventoryAdjustmentFormLocked(false);
  setInventoryTransferFormLocked(false);
@@ -2943,13 +2946,15 @@ async function loadInventoryOptions(){
  $("purchaseProduct").innerHTML='<option value="">請選擇商品</option>'+productOptions;
  $("movementProductFilter").innerHTML='<option value="">全部商品</option>'+allProductOptions;
  const activeLocations=locations.filter(x=>x.is_active);
+ const saleableLocations=activeLocations.filter(isSaleableStorageLocation);
  const locationOptions=locations.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name)+'（'+escapeHtml(x.code)+'）'+(x.is_active?'':'（已停用）')+'</option>').join("");
  const activeLocationOptions=activeLocations.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name)+'（'+escapeHtml(x.code)+'）</option>').join("");
+ const saleableLocationOptions=saleableLocations.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name)+'（'+escapeHtml(x.code)+'）</option>').join("");
  $("stockLocationFilter").innerHTML='<option value="">全部位置</option>'+locationOptions;
  $("adjustmentLocation").innerHTML='<option value="">請選擇位置</option>'+activeLocationOptions;
  $("transferFromLocation").innerHTML='<option value="">請選擇來源</option>'+activeLocationOptions;
  $("transferToLocation").innerHTML='<option value="">請選擇目的</option>'+activeLocationOptions;
- $("saleLocation").innerHTML='<option value="">請選擇位置</option>'+activeLocationOptions;
+ $("saleLocation").innerHTML='<option value="">請選擇可出貨位置</option>'+saleableLocationOptions;
  $("purchaseReceiveLocation").innerHTML='<option value="">請選擇位置</option>'+activeLocationOptions;
  $("movementLocationFilter").innerHTML='<option value="">全部位置</option>'+locationOptions;
  $("stocktakeLocation").innerHTML='<option value="">請選擇位置</option>'+activeLocationOptions;
@@ -3773,7 +3778,7 @@ async function loadClosingAdjustments(){
   const unit=line.product.weight_unit_code||"QIAN";
   const locationText=line.isEstimate?"臨時估價／不扣庫存":(line.location?.name||"未指定出貨位置");
   const locationMarkup=line.isEstimate?escapeHtml(locationText):(Array.isArray(line.locationOptions)&&line.locationOptions.length>1
-   ?'<select data-sale-line-location="'+index+'">'+line.locationOptions.map(location=>'<option value="'+escapeHtml(location.id)+'"'+(line.location?.id===location.id?' selected':'')+'>'+escapeHtml(location.name)+'（'+escapeHtml(location.code||"")+'）</option>').join("")+'</select>'
+   ?'<select data-sale-line-location="'+index+'">'+(line.location?'':'<option value="">請選擇可出貨位置</option>')+line.locationOptions.map(location=>'<option value="'+escapeHtml(location.id)+'"'+(line.location?.id===location.id?' selected':'')+'>'+escapeHtml(location.name)+'（'+escapeHtml(location.code||"")+'）</option>').join("")+'</select>'
    :escapeHtml(locationText));
   const weightMarkup=line.customerOrderLine
    ?'<input type="number" min="0.0001" step="0.0001" data-sale-line-weight="'+index+'" value="'+escapeHtml(line.net_weight)+'" aria-label="交貨實測淨重">'
@@ -5674,8 +5679,11 @@ $("salesHistoryList").addEventListener("click",async event=>{
      name:line.product_name_snapshot,net_weight:line.net_weight,gross_weight:line.gross_weight,
      weight_unit_code:line.weight_unit_code
     };
-    const location=line.source_location_id?(inventoryLocations.find(item=>item.id===line.source_location_id)||{id:line.source_location_id,name:"原出貨位置"}):null;
-    return {product,location,isEstimate:!line.product_id,customerOrderLine:Boolean(sale.customer_order_id),net_weight:String(line.net_weight),labor_fee:String(line.labor_fee),
+    const originalLocation=line.source_location_id?(inventoryLocations.find(item=>item.id===line.source_location_id)||{id:line.source_location_id,name:"原出貨位置"}):null;
+    const availableLocationIds=new Set(inventoryStockRows.filter(row=>row.product_id===line.product_id&&Number(row.quantity)>=1).map(row=>row.location_id));
+    const locationOptions=line.product_id?inventoryLocations.filter(item=>isSaleableStorageLocation(item)&&(availableLocationIds.has(item.id)||item.id===originalLocation?.id)):[];
+    const location=isSaleableStorageLocation(originalLocation)?originalLocation:(locationOptions.length===1?locationOptions[0]:null);
+    return {product,location,locationOptions,isEstimate:!line.product_id,customerOrderLine:Boolean(sale.customer_order_id),net_weight:String(line.net_weight),labor_fee:String(line.labor_fee),
      old_gold_weight:String(line.old_gold_weight||0),trade_in_source:line.trade_in_source,
      trade_in_ratio:String(line.trade_in_ratio||0.95)};
    });
@@ -5783,8 +5791,15 @@ function transferQuoteToSale(){
    converted.push({product:line.product,location:null,isEstimate:true,net_weight:Number(line.weight),labor_fee:String(line.labor),old_gold_weight:String(line.oldWeight||0),trade_in_source:line.tradeInSource||null,trade_in_ratio:String(line.tradeInRatio||0.95)});
    continue;
   }
-  const stockRows=(line.stockRows||[]).filter(row=>Number(row.quantity||0)>=1).filter(row=>inventoryLocations.some(location=>location.id===row.location_id&&location.is_active));
-  if(!stockRows.length){quoteSetStatus("正式商品 "+line.product.product_code+" 沒有可銷售庫存；請改走客訂／調貨流程，不能直接成交。",true);return;}
+  const positiveStockRows=(line.stockRows||[]).filter(row=>Number(row.quantity||0)>=1);
+  const stockRows=positiveStockRows.filter(row=>inventoryLocations.some(location=>location.id===row.location_id&&isSaleableStorageLocation(location)));
+  if(!stockRows.length){
+   const hasRestrictedStock=positiveStockRows.some(row=>inventoryLocations.some(location=>location.id===row.location_id&&location.is_active&&!isSaleableStorageLocation(location)));
+   quoteSetStatus(hasRestrictedStock
+    ?"正式商品 "+line.product.product_code+" 目前只有維修區／調撥中庫存，請先調撥至可銷售位置。"
+    :"正式商品 "+line.product.product_code+" 沒有可銷售庫存；請改走客訂／調貨流程，不能直接成交。",true);
+   return;
+  }
   const stockRow=line.selectedLocationId
    ?stockRows.find(row=>row.location_id===line.selectedLocationId)
    :(stockRows.length===1?stockRows[0]:null);
@@ -5792,9 +5807,9 @@ function transferQuoteToSale(){
    quoteSetStatus("正式商品 "+line.product.product_code+" 有多個可用出貨位置，請先在報價清單選擇出貨櫃位。",true);
    return;
   }
-  const location=inventoryLocations.find(item=>item.id===stockRow.location_id&&item.is_active);
+  const location=inventoryLocations.find(item=>item.id===stockRow.location_id&&isSaleableStorageLocation(item));
   if(!location){quoteSetStatus("找不到商品 "+line.product.product_code+" 的有效出貨位置，請重新載入庫存。",true);return;}
-  const locationOptions=stockRows.map(row=>inventoryLocations.find(item=>item.id===row.location_id&&item.is_active)).filter(Boolean);
+  const locationOptions=stockRows.map(row=>inventoryLocations.find(item=>item.id===row.location_id&&isSaleableStorageLocation(item))).filter(Boolean);
   converted.push({product:line.product,location,locationOptions,isEstimate:false,net_weight:Number(line.weight),labor_fee:String(line.labor),old_gold_weight:String(line.oldWeight||0),trade_in_source:line.tradeInSource||null,trade_in_ratio:String(line.tradeInRatio||0.95)});
  }
  saleCartLines=converted;
@@ -5817,7 +5832,7 @@ async function addSaleProduct(){
  const product=inventoryProducts.find(x=>x.id===productId);
  const location=inventoryLocations.find(x=>x.id===locationId);
  if(!product||!product.is_active){message("saleStatus","請選擇有效商品。",true);return;}
- if(!location||!location.is_active){message("saleStatus","請選擇有效出貨位置。",true);return;}
+ if(!isSaleableStorageLocation(location)){message("saleStatus","請選擇有效的一般銷售出貨位置；維修區及調撥中位置不可直接出貨。",true);return;}
  if(saleCartLines.some(x=>x.product.id===product.id)){message("saleStatus","每件商品只能加入一次，這件商品已在購物車。",true);return;}
  const button=$("addSaleLine");button.disabled=true;
  try{
@@ -5855,6 +5870,10 @@ $("saleBarcodeScan").addEventListener("keydown",event=>{
 $("salePaymentMethod").addEventListener("change",syncSalePaymentFields);
 $("createSaleDraft").addEventListener("click",async()=>{
  if(!companyId||!selectedSiteId||!saleCartLines.length||currentSale)return;
+ if(saleCartLines.some(line=>!line.isEstimate&&!isSaleableStorageLocation(line.location))){
+  message("saleStatus","有商品尚未選擇可銷售的出貨位置；請選擇正庫存櫃位，維修區及調撥中不可直接出貨。",true);
+  return;
+ }
  const method=$("salePaymentMethod").value;
  const cardText=$("saleCardAmount").value.trim();
  if(method==="MIXED"&&cardText===""){message("saleStatus","部分刷卡請輸入顧客指定的刷卡本金。",true);return;}
@@ -7624,10 +7643,15 @@ async function startCustomerOrderSale(orderId){
    if(!product)throw new Error("客訂商品 "+(item.product_code||"")+" 已停用或不存在，請先確認商品主檔。");
    const stockRows=(quoteStockRowsByProduct.get(product.id)||[]).filter(stock=>Number(stock.quantity)>=1);
    const locations=stockRows.map(stock=>{
-    const location=inventoryLocations.find(candidate=>candidate.id===stock.location_id&&candidate.is_active);
+    const location=inventoryLocations.find(candidate=>candidate.id===stock.location_id&&isSaleableStorageLocation(candidate));
     return location?{id:location.id,name:location.name,code:location.code}:null;
    }).filter(Boolean);
-   if(!locations.length)throw new Error(product.product_code+" "+product.name+" 目前沒有可出貨庫存，請先完成進貨或庫位調整。");
+   if(!locations.length){
+    const hasRestrictedStock=stockRows.some(stock=>inventoryLocations.some(location=>location.id===stock.location_id&&location.is_active&&!isSaleableStorageLocation(location)));
+    throw new Error(hasRestrictedStock
+     ?product.product_code+" "+product.name+" 目前只有維修區／調撥中庫存，請先調撥至可銷售位置。"
+     :product.product_code+" "+product.name+" 目前沒有可出貨庫存，請先完成進貨或庫位調整。");
+   }
    const orderSnapshotProduct={...product,weight_unit_code:item.weight_unit_code||product.weight_unit_code};
    lines.push({
     product:orderSnapshotProduct,location:locations[0],locationOptions:locations,customerOrderLine:true,isEstimate:false,
@@ -7914,7 +7938,8 @@ function renderQuoteLines(){
    const stock=(line.stockRows||[]).find(row=>row.location_id===location.id);
    return {location,quantity:Number(stock?.quantity||0)};
   });
-  const stockRows=locationBalances.filter(row=>row.quantity>=1);
+  const stockRows=locationBalances.filter(row=>row.quantity>=1&&isSaleableStorageLocation(row.location));
+  const restrictedStockRows=locationBalances.filter(row=>row.quantity>=1&&!isSaleableStorageLocation(row.location));
   if(stockRows.length===1&&!line.selectedLocationId)line.selectedLocationId=stockRows[0].location.id;
   if(line.selectedLocationId&&!stockRows.some(row=>row.location.id===line.selectedLocationId))line.selectedLocationId="";
   const locationSummary=line.isEstimate?"非庫存預估規格":locationBalances.map(row=>
@@ -7923,8 +7948,8 @@ function renderQuoteLines(){
   const locationMarkup=line.isEstimate
    ?'<div class="quote-line-location"><label>出貨位置</label><span>臨時估價（不扣庫存）</span></div>'
    :stockRows.length
-    ?'<div class="quote-line-location"><label>出貨位置（僅列有可用庫存的櫃位）</label><select data-quote-line-location="'+index+'" aria-label="'+escapeHtml(p.name)+'出貨位置"><option value="">請選擇出貨位置</option>'+stockRows.map(row=>'<option value="'+escapeHtml(row.location.id)+'"'+(line.selectedLocationId===row.location.id?' selected':'')+'>'+escapeHtml(row.location.name||row.location.code||"出貨位置")+'（可用 '+escapeHtml(row.quantity.toLocaleString("zh-TW",{maximumFractionDigits:3}))+' 件）</option>').join("")+'</select></div>'
-    :'<div class="quote-line-location"><label>各櫃位庫存現況</label><span>'+locationSummary+'</span><span>目前沒有大於 0 件的可出貨庫存，請先完成進貨或庫位調撥，再轉入正式銷售。</span></div>';
+    ?'<div class="quote-line-location"><label>出貨位置（僅列可一般銷售的正庫存櫃位）</label><select data-quote-line-location="'+index+'" aria-label="'+escapeHtml(p.name)+'出貨位置"><option value="">請選擇出貨位置</option>'+stockRows.map(row=>'<option value="'+escapeHtml(row.location.id)+'"'+(line.selectedLocationId===row.location.id?' selected':'')+'>'+escapeHtml(row.location.name||row.location.code||"出貨位置")+'（可用 '+escapeHtml(row.quantity.toLocaleString("zh-TW",{maximumFractionDigits:3}))+' 件）</option>').join("")+'</select>'+(restrictedStockRows.length?'<span>維修區／調撥中庫存仍會列入上方庫存摘要，但不列入一般銷售出貨。</span>':'')+'</div>'
+    :'<div class="quote-line-location"><label>各櫃位庫存現況</label><span>'+locationSummary+'</span><span>'+(restrictedStockRows.length?'目前只有維修區／調撥中庫存，請先調撥至可銷售位置，再轉入正式銷售。' :'目前沒有大於 0 件的可出貨庫存，請先完成進貨或庫位調撥，再轉入正式銷售。')+'</span></div>';
   const tradeInLabel=Number(line.oldWeight||0)>0?(line.tradeInSource==="LOCAL"?"本店 100%":"外店 "+(Number(line.tradeInRatio||0.95)*100)+"%"):"未使用客戶折抵";
   return '<article class="quote-line"><div class="quote-line-main"><strong>'+(line.isEstimate?'<span class="pill">預估</span> ':'')+escapeHtml(p.product_code)+' · '+escapeHtml(p.name)+'</strong><small>款式：'+escapeHtml(p.style_code||"—")+' · 尺寸／長度：'+escapeHtml(p.chain_length||"—")+' · 原始重量：'+escapeHtml(p.net_weight)+' '+escapeHtml(goldUnitLabel(p.weight_unit_code))+' · 庫存：'+locationSummary+' · 客戶折抵：'+escapeHtml(line.oldWeight||0)+' '+escapeHtml(goldUnitLabel(p.weight_unit_code))+'（'+escapeHtml(tradeInLabel)+'）</small></div>'+locationMarkup+'<div><label>報價重量（'+escapeHtml(goldUnitLabel(p.weight_unit_code))+'）</label><input type="number" min="0" step="0.0001" value="'+escapeHtml(line.weight)+'" data-quote-weight="'+index+'"></div><div><label>工錢（元）</label><input type="number" min="0" step="0.01" value="'+escapeHtml(line.labor)+'" data-quote-labor="'+index+'"></div><button type="button" class="secondary quote-remove" data-quote-remove="'+index+'">移除</button></article>';
  }).join(""):'<div class="empty">尚未選擇商品</div>';

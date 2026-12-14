@@ -369,6 +369,10 @@
       $("paymentPane").hidden=name!=="payment";
       setStep(name==="selection"?1:name==="draft"?2:3);
     }
+    const NON_SELLABLE_LOCATION_TYPES=new Set(["REPAIR","TRANSIT"]);
+    function isSaleableStockLocation(location){
+      return Boolean(location&&location.is_active&&!NON_SELLABLE_LOCATION_TYPES.has(String(location.location_type||"").toUpperCase()));
+    }
     function formatPrice(price){
       if(!price)return "尚未設定";
       return money(price.price_value)+"／"+(unitLabels[price.unit_code]||price.unit_code||"");
@@ -401,20 +405,27 @@
       }
       const base="/companies/"+encodeURIComponent(companyId);
       try{
-        const [stock,buy,sell]=await Promise.all([
+        const [stock,locations,buy,sell]=await Promise.all([
           fetchJson(base+"/inventory/stock?site_id="+encodeURIComponent(siteId)),
+          fetchJson(base+"/sites/"+encodeURIComponent(siteId)+"/storage-locations"),
           fetchJson(base+"/gold-prices/effective?site_id="+encodeURIComponent(siteId)+"&price_type=BUY"),
           fetchJson(base+"/gold-prices/effective?site_id="+encodeURIComponent(siteId)+"&price_type=SELL")
         ]);
         priceReady=Boolean(buy&&sell&&Number(buy.price_value)>0&&Number(sell.price_value)>0);
-        stockRows=(Array.isArray(stock)?stock:[]).filter(row=>Number(row.quantity)>=1);
+        const locationById=new Map((Array.isArray(locations)?locations:[]).map(location=>[location.id,location]));
+        const positiveStockRows=(Array.isArray(stock)?stock:[]).filter(row=>Number(row.quantity)>=1);
+        stockRows=positiveStockRows.filter(row=>isSaleableStockLocation(locationById.get(row.location_id)));
+        const hasRestrictedStock=positiveStockRows.some(row=>{
+          const location=locationById.get(row.location_id);
+          return location&&location.is_active&&!isSaleableStockLocation(location);
+        });
         $("priceInfo").replaceChildren();
         const buyBox=node("div","price"),sellBox=node("div","price");
         buyBox.append(node("small","","目前買進金價"),node("strong","",formatPrice(buy)));
         sellBox.append(node("small","","目前賣出金價"),node("strong","",formatPrice(sell)));
         $("priceInfo").append(buyBox,sellBox);
-        $("productList").replaceChildren(node("div","empty",stockRows.length?"請掃描或輸入商品編號、條碼或名稱。":"此據點目前沒有可銷售庫存。"));
-        $("productCount").textContent="目前有 "+stockRows.length+" 個商品／櫃位庫存項目可供查詢。";
+        $("productList").replaceChildren(node("div","empty",stockRows.length?"請掃描或輸入商品編號、條碼或名稱。":(hasRestrictedStock?"目前僅有維修區／調撥中庫存，請先調撥至可銷售位置。":"此據點目前沒有可銷售庫存。")));
+        $("productCount").textContent="目前有 "+stockRows.length+" 個可銷售商品／櫃位庫存項目可供查詢。"+(hasRestrictedStock?" 維修區／調撥中庫存不列入出貨。":"");
         if(!priceReady){
           setStatus("此據點尚未建立有效且大於 0 的買進及賣出金價。請管理者先更新金價，才可建立銷售草稿。","warning");
         }else{

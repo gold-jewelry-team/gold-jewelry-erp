@@ -1406,6 +1406,12 @@ def test_employee_sales_checkout_prices_on_server_completes_stock_and_records_ac
                 "product_name": product["name"], "location_id": "location-checkout",
                 "location_code": "A01", "location_name": "一樓展示櫃", "quantity": "2.000",
             }])
+        elif request.method == "GET" and path.endswith("/storage-locations"):
+            json_response(route, [{
+                "id": "location-checkout", "site_id": "site-checkout",
+                "code": "A01", "name": "一樓展示櫃",
+                "location_type": "STORE_FLOOR", "is_active": True,
+            }])
         elif request.method == "GET" and path.endswith("/gold-prices/effective"):
             price_type = "BUY" if "price_type=BUY" in url else "SELL"
             json_response(route, {
