@@ -133,7 +133,8 @@ def test_stocktake_batch_applies_all_differences_and_exact_retry_is_safe():
             f"{base}/movements/{first_line['movement_id']}/stocktake-source"
         )
         assert source.status_code == 200, source.text
-        assert source.json()["id"] == batch_id
+        assert source.json()["batch"]["id"] == batch_id
+        assert source.json()["line"]["movement_id"] == first_line["movement_id"]
         listed = client.get(f"{base}/stocktake-batches", params={"site_id": str(site_id)})
         assert listed.status_code == 200, listed.text
         assert [row["id"] for row in listed.json()] == [batch_id]
