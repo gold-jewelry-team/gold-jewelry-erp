@@ -958,6 +958,7 @@ button.secondary:disabled{opacity:.42}
  font-size:11px;line-height:1.55;overflow-wrap:anywhere;
 }
 #inventoryMovementPanel .stock-history-source-actions{display:flex;justify-content:flex-start}
+#inventoryMovementPanel .stock-history-source-unavailable{display:inline-flex;align-items:center;min-height:32px;padding:6px 10px;border:1px solid #e7e8df;border-radius:8px;background:#f7f8f3;color:#687266;font-size:11px;line-height:1.5}
 #inventoryMovementPanel .stock-history-source-actions button{min-height:44px;padding:9px 13px;font-size:12px}
 #inventoryMovementPanel .stock-history-source-view[hidden]{display:none!important}
 #inventoryMovementPanel .stock-history-source-card{
@@ -3828,6 +3829,8 @@ function movementDateBoundaryIso(value,endOfDay=false){
  return date.toISOString();
 }
 function inventoryMovementSourceAction(row){
+ const repair=["REPAIR_SEND","REPAIR_RETURN"].includes(row.movement_type);
+ if(repair)return '<span class="stock-history-source-unavailable" role="note">目前尚無可核對的維修單據</span>';
  const operation=Boolean(row.reference_id&&["MANUAL_TRANSFER","MANUAL_ADJUSTMENT"].includes(row.reference_type));
  const stocktake=Boolean(row.reference_id&&row.reference_type==="STOCKTAKE");
  const document=Boolean(row.reference_id&&["PURCHASE_LINE","SALE_LINE","SALE_RETURN_LINE"].includes(row.reference_type));
