@@ -54,6 +54,13 @@ test("draft confirmation renders server-saved weights, labor, trade-in, and tend
   assert.match(html, /sessionStorage\.setItem\(recoveryKey,sale\.id\)/);
 });
 
+test("employee checkout excludes repair and transit stock from shipping choices",()=>{
+  assert.match(html,/NON_SELLABLE_LOCATION_TYPES=new Set\(\["REPAIR","TRANSIT"\]\)/);
+  assert.match(html,/sites\/"\+encodeURIComponent\(siteId\)\+"\/storage-locations/);
+  assert.match(html,/stockRows=positiveStockRows\.filter\(row=>isSaleableStockLocation\(locationById\.get\(row\.location_id\)\)\)/);
+  assert.match(html,/目前僅有維修區／調撥中庫存/);
+});
+
 test("server owns gold pricing and draft totals; browser submits item IDs and snapshots only", () => {
   assert.match(html, /\/gold-prices\/effective\?site_id=/);
   assert.match(html, /\/inventory\/stock\?site_id=/);
