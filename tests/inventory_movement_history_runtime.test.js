@@ -55,3 +55,30 @@ test("movement source drill-down is offered only for exact supported reference t
     id: "movement-4", reference_id: "repair-1", reference_type: "REPAIR_SEND"
   }), "");
 });
+
+
+test("movement history filters and action controls are touch-friendly on small screens", () => {
+  const panelStart = html.indexOf('<section class="panel span2" id="inventoryMovementPanel">');
+  const panelEnd = html.indexOf('<section class="panel span2" id="goldPricePanel">', panelStart);
+  assert.ok(panelStart >= 0 && panelEnd > panelStart);
+  const panel = html.slice(panelStart, panelEnd);
+  assert.match(panel, /class="grid movement-history-filters"/);
+  assert.match(panel, /movement-filter-location/);
+  assert.match(panel, /movement-filter-date/);
+  assert.match(panel, /class="actions movement-history-actions"/);
+  assert.match(panel, /class="stock-results-summary movement-history-summary"/);
+  assert.match(html, /#inventoryMovementPanel \.movement-history-filter select,[\s\S]{0,200}min-height:44px/);
+  assert.match(html, /#inventoryMovementPanel \.stock-history-source-actions button\{min-height:44px/);
+  assert.match(html, /@media\(max-width:760px\)[\s\S]{0,350}#inventoryMovementPanel \.movement-history-filters/);
+  assert.match(html, /@media\(max-width:560px\)[\s\S]{0,350}#inventoryMovementPanel \.stock-history-entry/);
+});
+
+test("movement history cards visually separate product, movement type, quantity, route and timestamp", () => {
+  assert.match(html, /movement-history-entry-title/);
+  assert.match(html, /movement-history-type/);
+  assert.match(html, /movement-history-entry-stats/);
+  assert.match(html, /movement-history-route-grid/);
+  assert.match(html, /來源位置/);
+  assert.match(html, /目的位置/);
+  assert.match(html, /movement-history-note/);
+});
