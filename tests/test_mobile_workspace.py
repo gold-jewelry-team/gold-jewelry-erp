@@ -260,7 +260,10 @@ def test_inventory_stock_cards_group_locations_and_separate_product_trace_detail
     # The grouped stock-card renderer escapes all dynamic product and location values.
     assert 'escapeHtml(group.product_name)' in response.text
     assert 'escapeHtml(group.product_code)' in response.text
-    assert 'escapeHtml(formatStockQuantity(group.totalQuantity))' in response.text
+    assert 'escapeHtml(formatStockQuantity(group.siteTotalQuantity))' in response.text
+    assert '可銷售庫存' in response.text
+    assert '維修區' in response.text
+    assert '調撥中' in response.text
     assert 'escapeHtml(row.location_name||"未命名位置")' in response.text
     assert 'escapeHtml(row.location_code||"—")' in response.text
     assert 'escapeHtml(formatStockQuantity(quantity))' in response.text
