@@ -121,11 +121,11 @@ test("movement history CSV exports all filtered rows with safe text cells", () =
   ]);
   assert.ok(csv.startsWith("\uFEFF"));
   assert.match(csv, /異動時間/);
-  assert.match(csv, /'\\=CMD|"'=CMD"/);
+  assert.match(csv, /"'=CMD"/);
   assert.match(csv, /金戒指, ""特款""/);
   assert.match(csv, /'=HYPERLINK/);
-  assert.match(csv, /1\\.000/);
-  assert.match(csv, /2\\.5000/);
+  assert.match(csv, /1\.000/);
+  assert.match(csv, /2\.5000/);
   assert.match(csv, /保險櫃（SAFE）/);
 });
 
@@ -193,6 +193,6 @@ test("movement history exposes an accessible CSV export action and status messag
   assert.match(panel, /id="exportInventoryMovements"/);
   assert.match(panel, /data-movement-export="true"/);
   assert.match(panel, /id="movementExportStatus"/);
-  assert.match(html, /exportInventoryMovements\\(\\$\\("exportInventoryMovements"\\)\\)/);
-  assert.match(html, /movement-history-actions \\[data-movement-export\\]/);
+  assert.match(html, /exportInventoryMovements\(\$\("exportInventoryMovements"\)\)/);
+  assert.match(html, /movement-history-actions \[data-movement-export\]/);
 });
