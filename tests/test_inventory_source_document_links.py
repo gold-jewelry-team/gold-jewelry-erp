@@ -101,7 +101,7 @@ def test_inventory_movement_source_resolves_purchase_sale_and_return_documents()
     purchase_movement = InventoryMovement(
         company_id=company.id, site_id=site.id, product_id=product.id,
         movement_type="RECEIPT", to_location_id=location.id, quantity=Decimal("1"),
-        reference_type="PURCHASE_LINE", reference_id=purchase_line.id,
+        reference_type="PR-TEST-KEY", reference_id=purchase_line.id,
     )
     sale_movement = InventoryMovement(
         company_id=company.id, site_id=site.id, product_id=product.id,
