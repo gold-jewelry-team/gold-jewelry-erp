@@ -1528,8 +1528,9 @@ button.secondary:disabled{opacity:.42}
 <div id="replenishmentList" aria-live="polite"><div class="empty">請先選擇公司與據點</div></div>
 </section>
 <section class="panel span2" id="stocktakePanel">
- <div class="actions" style="align-items:center;justify-content:space-between"><h2 style="margin:0">條碼盤點</h2><button id="loadStocktakeBatchHistory" class="secondary" type="button">查看最近盤點紀錄</button></div>
+ <h2>條碼盤點</h2>
  <p class="sub">選擇儲存位置後逐件掃描商品；每個商品條碼在同一盤點批次只計一次。可手動修正實盤數量，確認差異後才寫入庫存異動。</p>
+ <div class="actions"><button id="loadStocktakeBatchHistory" class="secondary" type="button">查看最近盤點紀錄</button></div>
  <div id="stocktakeBatchHistory" class="stock-history-list" aria-live="polite"></div>
  <div class="grid"><div class="field"><label for="stocktakeLocation">盤點儲存位置</label><select id="stocktakeLocation"><option value="">請選擇位置</option></select></div>
  <div class="field"><label for="stocktakeBarcode">掃描／輸入商品條碼（Enter／Tab）</label><input id="stocktakeBarcode" autocomplete="off" inputmode="numeric" placeholder="掃描器輸入後按 Enter／Tab"></div></div>
