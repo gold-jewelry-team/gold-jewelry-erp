@@ -1,6 +1,8 @@
 """Validated inventory ledger operations and derived stock balances."""
 from datetime import datetime, timezone
 from decimal import Decimal
+from hashlib import sha256
+import json
 from uuid import UUID
 
 from sqlalchemy import or_, select
@@ -11,6 +13,7 @@ from app.models.inventory import InventoryMovement
 from app.models.product import Product
 from app.models.site import Site
 from app.models.storage_location import StorageLocation
+from app.models.stocktake_batch import StocktakeBatch, StocktakeBatchLine
 
 
 _INBOUND_ONLY = {"RECEIPT", "RETURN", "REPAIR_RETURN"}
@@ -144,14 +147,10 @@ def apply_stocktake_adjustment_batch(
     *,
     company_id: UUID,
     site_id: UUID,
+    batch_idempotency_key: UUID,
     items: list[dict],
 ) -> tuple[list[InventoryMovement], bool, int]:
-    """Validate every stocktake snapshot before applying any adjustment.
-
-    All product rows are locked in a stable order. Any stale quantity/weight
-    snapshot aborts the whole transaction, so a newer sale/return/transfer
-    cannot be overwritten by an old count.
-    """
+    """Validate and atomically persist an immutable stocktake batch and ledger deltas."""
     if not items:
         raise ValueError("盤點清單不可為空。")
     if len(items) > 500:
@@ -164,7 +163,41 @@ def apply_stocktake_adjustment_batch(
     if len(set(idempotency_keys)) != len(idempotency_keys):
         raise ValueError("盤點項目的冪等識別碼不可重複。")
 
-    # Serialize batches for this company and lock inventory rows in stable order.
+    canonical_items = []
+    note_by_key = {}
+    for item in items:
+        expected = item["expected_quantity"]
+        actual = item["actual_quantity"]
+        expected_weight = item["expected_net_weight"]
+        if expected < 0 or actual < 0:
+            raise ValueError("盤點數量不可小於零。")
+        if expected_weight < 0:
+            raise ValueError("盤點基準重量不可小於零。")
+        note = (item.get("note") or "").strip() or (
+            f"條碼盤點差異（帳面：{expected}；實盤：{actual}）"
+        )
+        note_by_key[item["idempotency_key"]] = note
+        canonical_items.append({
+            "product_id": str(item["product_id"]),
+            "location_id": str(item["location_id"]),
+            "expected_quantity": format(expected, "f"),
+            "actual_quantity": format(actual, "f"),
+            "expected_net_weight": format(expected_weight, "f"),
+            "expected_weight_unit_code": item["expected_weight_unit_code"],
+            "idempotency_key": str(item["idempotency_key"]),
+            "note": note,
+        })
+    canonical_items.sort(key=lambda row: row["idempotency_key"])
+    fingerprint_input = {
+        "company_id": str(company_id),
+        "site_id": str(site_id),
+        "items": canonical_items,
+    }
+    request_fingerprint = sha256(
+        json.dumps(fingerprint_input, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+    # Serialize batches for one company before checking either batch or line keys.
     company = session.scalar(
         select(Company).where(Company.id == company_id).with_for_update()
     )
@@ -179,6 +212,55 @@ def apply_stocktake_adjustment_batch(
     if site is None:
         raise ValueError("據點不存在或不屬於指定公司。")
 
+    def movements_for_batch(batch: StocktakeBatch) -> list[InventoryMovement]:
+        batch_lines = session.scalars(
+            select(StocktakeBatchLine).where(
+                StocktakeBatchLine.batch_id == batch.id,
+                StocktakeBatchLine.company_id == company_id,
+            ).order_by(StocktakeBatchLine.created_at, StocktakeBatchLine.id)
+        ).all()
+        movement_ids = [line.movement_id for line in batch_lines if line.movement_id is not None]
+        if not movement_ids:
+            return []
+        rows = session.scalars(
+            select(InventoryMovement).where(
+                InventoryMovement.company_id == company_id,
+                InventoryMovement.id.in_(movement_ids),
+            )
+        ).all()
+        by_id = {row.id: row for row in rows}
+        return [by_id[line.movement_id] for line in batch_lines if line.movement_id in by_id]
+
+    existing_batch = session.scalar(
+        select(StocktakeBatch).where(
+            StocktakeBatch.company_id == company_id,
+            StocktakeBatch.idempotency_key == batch_idempotency_key,
+        ).with_for_update()
+    )
+    if existing_batch is not None:
+        if existing_batch.site_id != site_id or existing_batch.request_fingerprint != request_fingerprint:
+            raise InventoryIdempotencyConflict(
+                "此盤點批次識別碼已綁定不同內容，請先核對原始盤點紀錄。"
+            )
+        return movements_for_batch(existing_batch), True, existing_batch.no_change_count
+
+    # Recover an exact retry from an older browser that did not send a batch key.
+    existing_lines = session.scalars(
+        select(StocktakeBatchLine).where(
+            StocktakeBatchLine.company_id == company_id,
+            StocktakeBatchLine.idempotency_key.in_(idempotency_keys),
+        )
+    ).all()
+    if existing_lines:
+        batch_ids = {line.batch_id for line in existing_lines}
+        if len(existing_lines) == len(items) and len(batch_ids) == 1:
+            prior_batch = session.get(StocktakeBatch, next(iter(batch_ids)))
+            if prior_batch is not None and prior_batch.request_fingerprint == request_fingerprint:
+                return movements_for_batch(prior_batch), True, prior_batch.no_change_count
+        raise InventoryIdempotencyConflict(
+            "部分盤點明細識別碼已屬於其他盤點批次；為避免重複入帳，請先查詢既有盤點紀錄。"
+        )
+
     location_ids = {item["location_id"] for item in items}
     locations = session.scalars(
         select(StorageLocation).where(
@@ -189,6 +271,7 @@ def apply_stocktake_adjustment_batch(
     ).all()
     if len(locations) != len(location_ids):
         raise ValueError("盤點儲存位置不存在、未啟用或不屬於指定據點。")
+    locations_by_id = {location.id: location for location in locations}
 
     products = session.scalars(
         select(Product)
@@ -216,22 +299,14 @@ def apply_stocktake_adjustment_batch(
     expected_keys = set()
     no_change_count = 0
     for item in items:
-        product_id = item["product_id"]
-        product = products_by_id[product_id]
+        product = products_by_id[item["product_id"]]
         location_id = item["location_id"]
         expected_quantity = item["expected_quantity"]
         actual_quantity = item["actual_quantity"]
         expected_net_weight = item["expected_net_weight"]
         expected_weight_unit_code = item["expected_weight_unit_code"]
         key = item["idempotency_key"]
-        note = (item.get("note") or "").strip() or (
-            f"條碼盤點差異（帳面：{expected_quantity}；實盤：{actual_quantity}）"
-        )
-
-        if expected_quantity < 0 or actual_quantity < 0:
-            raise ValueError("盤點數量不可小於零。")
-        if expected_net_weight < 0:
-            raise ValueError("盤點基準重量不可小於零。")
+        note = note_by_key[key]
         if actual_quantity != expected_quantity:
             expected_keys.add(key)
             direction = "IN" if actual_quantity > expected_quantity else "OUT"
@@ -243,7 +318,7 @@ def apply_stocktake_adjustment_batch(
                 matches = (
                     existing.movement_type == "ADJUSTMENT"
                     and existing.site_id == site_id
-                    and existing.product_id == product_id
+                    and existing.product_id == product.id
                     and existing.from_location_id == expected_from
                     and existing.to_location_id == expected_to
                     and existing.quantity == quantity
@@ -253,7 +328,7 @@ def apply_stocktake_adjustment_batch(
                 )
                 if not matches:
                     raise InventoryIdempotencyConflict(
-                        "盤點識別碼已用於不同商品或不同數量，請重新讀取盤點草稿。"
+                        "盤點識別碼已用於不同商品或不同數量，請先核對原庫存流水。"
                     )
             changed_items.append({
                 "item": item,
@@ -269,66 +344,109 @@ def apply_stocktake_adjustment_batch(
                     "盤點識別碼先前已用於有差異的調整，不能改成無差異項目。"
                 )
 
-    # A previously committed batch is replayed only when every non-zero line
-    # already has its exact movement. Partial prior commits are never continued.
+    # A legacy write can be adopted only when every changed line has its exact ledger row.
+    replayed = False
     if existing_by_key:
         if set(existing_by_key) != expected_keys:
             raise InventoryIdempotencyConflict(
                 "盤點調整紀錄與本次清單不一致；為避免部分重複入帳，請先查詢庫存異動紀錄。"
             )
-        return [existing_by_key[key] for key in idempotency_keys if key in existing_by_key], True, no_change_count
+        replayed = True
+        movements_by_key = dict(existing_by_key)
+    else:
+        # Check every snapshot before writing the first movement.
+        conflicts = []
+        for item in items:
+            product = products_by_id[item["product_id"]]
+            current_quantity = get_stock_balance(
+                session,
+                product_id=product.id,
+                location_id=item["location_id"],
+            )
+            expected_quantity = item["expected_quantity"]
+            expected_weight = item["expected_net_weight"]
+            if current_quantity != expected_quantity:
+                conflicts.append(
+                    f"{product.product_code}（帳面數量已由 {expected_quantity} 變更為 {current_quantity}）"
+                )
+            if product.net_weight != expected_weight:
+                conflicts.append(
+                    f"{product.product_code}（商品淨重已由 {expected_weight} 變更為 {product.net_weight}）"
+                )
+            expected_unit = item["expected_weight_unit_code"]
+            if product.weight_unit_code != expected_unit:
+                conflicts.append(
+                    f"{product.product_code}（商品重量單位已由 {_weight_unit_label(expected_unit)} 變更為 {_weight_unit_label(product.weight_unit_code)}）"
+                )
+            if not product.is_active:
+                conflicts.append(f"{product.product_code}（商品已停用）")
+        if conflicts:
+            raise StocktakeSnapshotConflict(
+                "盤點期間商品資料已被其他交易變更，整批未入帳：" + "；".join(conflicts[:10])
+            )
 
-    # Check all snapshots before writing the first movement.
-    conflicts = []
-    for item in items:
-        product = products_by_id[item["product_id"]]
-        current_quantity = get_stock_balance(
-            session,
-            product_id=product.id,
-            location_id=item["location_id"],
-        )
-        expected_quantity = item["expected_quantity"]
-        expected_weight = item["expected_net_weight"]
-        if current_quantity != expected_quantity:
-            conflicts.append(
-                f"{product.product_code}（帳面數量已由 {expected_quantity} 變更為 {current_quantity}）"
+        movements_by_key = {}
+        for entry in changed_items:
+            item = entry["item"]
+            movement = create_inventory_movement(
+                session,
+                company_id=company_id,
+                site_id=site_id,
+                product_id=item["product_id"],
+                movement_type="ADJUSTMENT",
+                quantity=entry["quantity"],
+                from_location_id=item["location_id"] if entry["direction"] == "OUT" else None,
+                to_location_id=item["location_id"] if entry["direction"] == "IN" else None,
+                weight=entry["product"].net_weight,
+                weight_unit_code=entry["product"].weight_unit_code,
+                note=entry["note"],
+                idempotency_key=item["idempotency_key"],
             )
-        if product.net_weight != expected_weight:
-            conflicts.append(
-                f"{product.product_code}（商品淨重已由 {expected_weight} 變更為 {product.net_weight}）"
-            )
-        expected_unit = item["expected_weight_unit_code"]
-        if product.weight_unit_code != expected_unit:
-            conflicts.append(
-                f"{product.product_code}（商品重量單位已由 {_weight_unit_label(expected_unit)} 變更為 {_weight_unit_label(product.weight_unit_code)}）"
-            )
-        if not product.is_active:
-            conflicts.append(f"{product.product_code}（商品已停用）")
-    if conflicts:
-        raise StocktakeSnapshotConflict(
-            "盤點期間商品資料已被其他交易變更，整批未入帳：" + "；".join(conflicts[:10])
-        )
+            movements_by_key[item["idempotency_key"]] = movement
 
-    movements = []
-    for entry in changed_items:
-        item = entry["item"]
-        movement = create_inventory_movement(
-            session,
+    now = datetime.now(timezone.utc)
+    batch = StocktakeBatch(
+        company_id=company_id,
+        site_id=site_id,
+        idempotency_key=batch_idempotency_key,
+        request_fingerprint=request_fingerprint,
+        applied_count=len(items),
+        adjustment_count=len(changed_items),
+        no_change_count=no_change_count,
+        completed_at=now,
+    )
+    session.add(batch)
+    session.flush()
+
+    session.add_all([
+        StocktakeBatchLine(
+            batch_id=batch.id,
             company_id=company_id,
-            site_id=site_id,
             product_id=item["product_id"],
-            movement_type="ADJUSTMENT",
-            quantity=entry["quantity"],
-            from_location_id=item["location_id"] if entry["direction"] == "OUT" else None,
-            to_location_id=item["location_id"] if entry["direction"] == "IN" else None,
-            weight=entry["product"].net_weight,
-            weight_unit_code=entry["product"].weight_unit_code,
-            note=entry["note"],
+            location_id=item["location_id"],
+            product_code_snapshot=products_by_id[item["product_id"]].product_code,
+            product_name_snapshot=products_by_id[item["product_id"]].name,
+            location_code_snapshot=locations_by_id[item["location_id"]].code,
+            location_name_snapshot=locations_by_id[item["location_id"]].name,
+            expected_quantity=item["expected_quantity"],
+            actual_quantity=item["actual_quantity"],
+            variance_quantity=item["actual_quantity"] - item["expected_quantity"],
+            expected_net_weight=item["expected_net_weight"],
+            expected_weight_unit_code=item["expected_weight_unit_code"],
             idempotency_key=item["idempotency_key"],
+            movement_id=movements_by_key.get(item["idempotency_key"]).id
+                if item["idempotency_key"] in movements_by_key else None,
+            note=note_by_key[item["idempotency_key"]],
         )
-        movements.append(movement)
+        for item in items
+    ])
+    session.flush()
 
-    return movements, False, no_change_count
+    return (
+        [movements_by_key[key] for key in idempotency_keys if key in movements_by_key],
+        replayed,
+        no_change_count,
+    )
 
 def create_inventory_movement(
     session: Session,
