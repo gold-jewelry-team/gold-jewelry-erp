@@ -2683,6 +2683,36 @@ function persistStocktakeDraft(){
  stocktakeBatchKey=draft.batch_idempotency_key;
  try{localStorage.setItem(stocktakeStorageKey(),JSON.stringify(draft));}catch(error){message("stocktakeStatus","瀏覽器無法儲存盤點暫存，請勿關閉此頁面。",true);}
 }
+function renderStocktakeBatchLines(batch){
+ return (batch.lines||[]).map(line=>{
+  const variance=Number(line.variance_quantity||0);
+  const delta=variance>0?"增加 "+variance+" 件":variance<0?"減少 "+Math.abs(variance)+" 件":"無差異";
+  return '<div class="stock-history-source-line"><strong>'+escapeHtml(line.product_code_snapshot)+' · '+escapeHtml(line.product_name_snapshot)+'</strong>'
+   +'<span>位置：'+escapeHtml(line.location_name_snapshot)+'（'+escapeHtml(line.location_code_snapshot)+'）</span>'
+   +'<span>帳面：'+escapeHtml(line.expected_quantity)+' 件 · 實盤：'+escapeHtml(line.actual_quantity)+' 件 · 差異：'+escapeHtml(delta)+'</span>'
+   +'<span>重量快照：'+escapeHtml(line.expected_net_weight)+' '+escapeHtml(goldUnitLabel(line.expected_weight_unit_code||"QIAN"))+'</span>'
+   +(line.note?'<span>備註：'+escapeHtml(line.note)+'</span>':'')
+   +(line.movement_id?'<span>庫存異動流水：'+escapeHtml(line.movement_id)+'</span>':'<span>無數量差異，未產生庫存流水</span>')
+   +'</div>';
+ }).join("");
+}
+async function loadStocktakeBatchDetails(button){
+ const article=button.closest(".stock-history-entry");
+ const view=article?.querySelector("[data-stocktake-batch-lines]");
+ if(!article||!view||!companyId)return;
+ if(!view.hidden){view.hidden=true;button.textContent="查看商品明細";return;}
+ view.hidden=false;button.textContent="收合商品明細";
+ if(view.dataset.loaded==="true")return;
+ button.disabled=true;
+ view.innerHTML='<div class="empty">正在讀取批次商品明細…</div>';
+ try{
+  const batch=await api("/companies/"+companyId+"/inventory/stocktake-batches/"+encodeURIComponent(button.dataset.stocktakeBatchDetail));
+  view.innerHTML=renderStocktakeBatchLines(batch);
+  view.dataset.loaded="true";
+ }catch(error){
+  view.innerHTML='<div class="empty">讀取盤點明細失敗：'+escapeHtml(error.message||"請稍後再試。")+'</div>';
+ }finally{button.disabled=false;}
+}
 async function loadStocktakeBatchHistory(){
  const panel=$("stocktakeBatchHistory"),button=$("loadStocktakeBatchHistory");
  if(!panel||!companyId||!selectedSiteId)return;
@@ -2693,21 +2723,17 @@ async function loadStocktakeBatchHistory(){
   const batches=await api("/companies/"+companyId+"/inventory/stocktake-batches?"+query.toString());
   if(!batches.length){panel.innerHTML='<div class="empty">目前尚無已保存的盤點批次。</div>';return;}
   panel.innerHTML=batches.map(batch=>{
-   const lines=(batch.lines||[]).map(line=>{
-    const variance=Number(line.variance_quantity||0);
-    const delta=variance>0?"增加 "+variance+" 件":variance<0?"減少 "+Math.abs(variance)+" 件":"無差異";
-    return '<div class="stock-history-source-line"><strong>'+escapeHtml(line.product_code_snapshot)+' · '+escapeHtml(line.product_name_snapshot)+'</strong>'
-     +'<span>位置：'+escapeHtml(line.location_name_snapshot)+' · 帳面：'+escapeHtml(line.expected_quantity)+' 件 · 實盤：'+escapeHtml(line.actual_quantity)+' 件</span>'
-     +'<span>差異：'+escapeHtml(delta)+' · 重量快照：'+escapeHtml(line.expected_net_weight)+' '+escapeHtml(goldUnitLabel(line.expected_weight_unit_code||"QIAN"))+'</span>'
-     +(line.note?'<span>備註：'+escapeHtml(line.note)+'</span>':'')+'</div>';
-   }).join("");
-   return '<details class="stock-history-source-card"><summary><strong>'+escapeHtml(new Date(batch.completed_at||batch.created_at).toLocaleString("zh-TW"))+'</strong> · '+escapeHtml(batch.applied_count)+' 件 · 差異 '+escapeHtml(batch.adjustment_count)+' 筆 · 無差異 '+escapeHtml(batch.no_change_count)+' 件</summary>'
-    +'<div class="stock-history-source-summary"><span>批次 ID：'+escapeHtml(batch.id)+'</span></div>'+lines+'</details>';
+   const date=new Date(batch.completed_at||batch.created_at).toLocaleString("zh-TW");
+   return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(date)+'</strong><strong class="stock-history-quantity">'+escapeHtml(batch.applied_count)+' 件</strong></div>'
+    +'<div class="stock-history-meta"><span>差異：'+escapeHtml(batch.adjustment_count)+' 筆</span><span>無差異：'+escapeHtml(batch.no_change_count)+' 件</span><span>批次 ID：'+escapeHtml(batch.id)+'</span></div>'
+    +'<div class="actions"><button class="secondary" type="button" data-stocktake-batch-detail="'+escapeHtml(batch.id)+'">查看商品明細</button></div>'
+    +'<div data-stocktake-batch-lines hidden></div></article>';
   }).join("");
  }catch(error){
   panel.innerHTML='<div class="empty">讀取盤點紀錄失敗：'+escapeHtml(error.message||"請稍後再試。")+'</div>';
  }finally{if(button)button.disabled=false;}
 }
+
 function stocktakeBunnyFeedbackState({locationSelected,hasLines,pendingCount,verifiedCount,varianceCount,appliedCount}){
  if(!locationSelected||!hasLines||(appliedCount>0&&pendingCount===0))return null;
  const unverifiedCount=Math.max(0,pendingCount-verifiedCount);
@@ -3353,14 +3379,14 @@ function renderStockHistorySourceDocument(source,record){
 }
 function renderInventoryStocktakeSource(record,movementId){
  const dateText=value=>value?(String(value).length===10?String(value):new Date(value).toLocaleString("zh-TW")):"—";
- const line=(record.lines||[]).find(item=>String(item.movement_id)===String(movementId));
- if(!line)return '<div class="empty">盤點批次存在，但找不到與此異動流水完全相符的明細。</div>';
+ const batch=record&&record.batch, line=record&&record.line;
+ if(!batch||!line||String(line.movement_id)!==String(movementId))return '<div class="empty">找不到與此庫存流水完全相符的盤點批次明細。</div>';
  const variance=Number(line.variance_quantity||0);
  const varianceLabel=variance>0?"增加 "+variance+" 件":variance<0?"減少 "+Math.abs(variance)+" 件":"無差異";
- const summary='<span>盤點時間：'+escapeHtml(dateText(record.completed_at||record.created_at))+'</span>'
-  +'<span>批次商品數：'+escapeHtml(record.applied_count)+' 件</span>'
-  +'<span>差異筆數：'+escapeHtml(record.adjustment_count)+' 筆</span>'
-  +'<span>無差異筆數：'+escapeHtml(record.no_change_count)+' 筆</span>';
+ const summary='<span>盤點時間：'+escapeHtml(dateText(batch.completed_at||batch.created_at))+'</span>'
+  +'<span>批次商品數：'+escapeHtml(batch.applied_count)+' 件</span>'
+  +'<span>差異筆數：'+escapeHtml(batch.adjustment_count)+' 筆</span>'
+  +'<span>無差異筆數：'+escapeHtml(batch.no_change_count)+' 筆</span>';
  const details='<div class="stock-history-source-line"><strong>本筆盤點明細</strong>'
   +'<span>商品：'+escapeHtml(line.product_code_snapshot)+' · '+escapeHtml(line.product_name_snapshot)+'</span>'
   +'<span>盤點位置：'+escapeHtml(line.location_name_snapshot)+'（'+escapeHtml(line.location_code_snapshot)+'）</span>'
@@ -3369,7 +3395,7 @@ function renderInventoryStocktakeSource(record,movementId){
   +'<span>盤點差異：'+escapeHtml(varianceLabel)+'</span>'
   +'<span>重量快照：'+escapeHtml(line.expected_net_weight)+' '+escapeHtml(goldUnitLabel(line.expected_weight_unit_code||"QIAN"))+'</span>'
   +(line.note?'<span>原始備註：'+escapeHtml(line.note)+'</span>':'')
-  +'<span>盤點批次 ID：'+escapeHtml(record.id)+'</span></div>';
+  +'<span>盤點批次 ID：'+escapeHtml(batch.id)+'</span></div>';
  return '<div class="stock-history-source-card"><strong>條碼盤點批次紀錄</strong>'
   +'<div class="stock-history-source-summary">'+summary+'</div>'+details
   +'<p class="stock-history-source-note">唯讀追溯：資料取自盤點確認時保存的批次與商品快照，不會重新計算或修改庫存。</p></div>';
@@ -6545,6 +6571,7 @@ $("goldPriceForm").addEventListener("submit",async event=>{
 });
 $("refreshStock").addEventListener("click",()=>loadInventoryStock().catch(e=>message("globalStatus",e.message,true)));
 $("loadStocktakeBatchHistory").addEventListener("click",loadStocktakeBatchHistory);
+$("stocktakeBatchHistory").addEventListener("click",event=>{const button=event.target.closest("[data-stocktake-batch-detail]");if(button)loadStocktakeBatchDetails(button);});
 $("stocktakeLocation").addEventListener("change",async()=>{
  const next=$("stocktakeLocation").value;
  if(stocktakeLines.length&&!window.confirm("切換盤點位置會清空目前盤點清單，確定繼續？")){$("stocktakeLocation").value=stocktakeLocationId;return;}
