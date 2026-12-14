@@ -5,7 +5,7 @@ from decimal import Decimal
 from uuid import UUID, NAMESPACE_URL, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -166,11 +166,23 @@ def list_inventory_movements(
     movement_type: str | None = Query(default=None, pattern="^(RECEIPT|SALE|TRANSFER|ADJUSTMENT|RETURN|REPAIR_SEND|REPAIR_RETURN)$"),
     since: datetime | None = None,
     until: datetime | None = None,
+    before_occurred_at: datetime | None = None,
+    before_created_at: datetime | None = None,
+    before_id: UUID | None = None,
     limit: int = Query(default=100, ge=1, le=500),
     db: Session = Depends(get_db),
 ):
     if db.get(Company, company_id) is None:
         raise HTTPException(status_code=404, detail="找不到指定公司。")
+    cursor_values = (before_occurred_at, before_created_at, before_id)
+    if any(value is not None for value in cursor_values) and not all(
+        value is not None for value in cursor_values
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="載入更早的庫存異動時，游標欄位必須完整提供。",
+        )
+
     statement = select(InventoryMovement).where(InventoryMovement.company_id == company_id)
     if site_id:
         statement = statement.where(InventoryMovement.site_id == site_id)
@@ -187,8 +199,23 @@ def list_inventory_movements(
         statement = statement.where(InventoryMovement.occurred_at >= since)
     if until:
         statement = statement.where(InventoryMovement.occurred_at <= until)
+    if all(value is not None for value in cursor_values):
+        statement = statement.where(or_(
+            InventoryMovement.occurred_at < before_occurred_at,
+            and_(
+                InventoryMovement.occurred_at == before_occurred_at,
+                InventoryMovement.created_at < before_created_at,
+            ),
+            and_(
+                InventoryMovement.occurred_at == before_occurred_at,
+                InventoryMovement.created_at == before_created_at,
+                InventoryMovement.id < before_id,
+            ),
+        ))
     rows = list(db.scalars(statement.order_by(
-        InventoryMovement.occurred_at.desc(), InventoryMovement.created_at.desc()
+        InventoryMovement.occurred_at.desc(),
+        InventoryMovement.created_at.desc(),
+        InventoryMovement.id.desc(),
     ).limit(limit)).all())
     return [
         InventoryMovementRead.model_validate(row).model_copy(update={
