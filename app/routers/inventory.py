@@ -241,6 +241,11 @@ def get_inventory_movement_source(
     ))
     if movement is None:
         raise HTTPException(status_code=404, detail="找不到指定庫存異動。")
+    if movement.movement_type in {"REPAIR_SEND", "REPAIR_RETURN"}:
+        raise HTTPException(
+            status_code=404,
+            detail="系統目前尚未建立可核對的維修單據資料，無法安全連結來源。",
+        )
     if movement.reference_id is None:
         raise HTTPException(status_code=404, detail="此筆庫存異動沒有可追溯的來源單據。")
 
