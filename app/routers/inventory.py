@@ -437,6 +437,9 @@ def post_stocktake_adjustment_batch(
 def list_stocktake_batches(
     company_id: UUID,
     site_id: UUID | None = None,
+    completed_from: datetime | None = None,
+    completed_before: datetime | None = None,
+    has_difference: bool | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -446,6 +449,14 @@ def list_stocktake_batches(
     statement = select(StocktakeBatch).where(StocktakeBatch.company_id == company_id)
     if site_id is not None:
         statement = statement.where(StocktakeBatch.site_id == site_id)
+    if completed_from is not None:
+        statement = statement.where(StocktakeBatch.completed_at >= completed_from)
+    if completed_before is not None:
+        statement = statement.where(StocktakeBatch.completed_at < completed_before)
+    if has_difference is True:
+        statement = statement.where(StocktakeBatch.adjustment_count > 0)
+    elif has_difference is False:
+        statement = statement.where(StocktakeBatch.adjustment_count == 0)
     batches = db.scalars(
         statement.order_by(StocktakeBatch.created_at.desc(), StocktakeBatch.id.desc())
         .offset(offset).limit(limit)

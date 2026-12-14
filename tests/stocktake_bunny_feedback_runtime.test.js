@@ -187,3 +187,19 @@ test("stocktake batch history exposes CSV export without changing its read-only 
   assert.match(html, /function downloadStocktakeBatchCsv\(batch\)/);
   assert.match(html, /stocktakeBatchHistory"\)\.addEventListener\("click"/);
 });
+
+
+
+test("stocktake history offers local-date range and difference filters with paging", () => {
+  assert.ok(html.includes('id="stocktakeHistoryFrom" type="date"'));
+  assert.ok(html.includes('id="stocktakeHistoryTo" type="date"'));
+  assert.ok(html.includes('id="stocktakeHistoryDifference"'));
+  assert.ok(html.includes('id="resetStocktakeBatchHistoryFilters"'));
+  assert.ok(html.includes('id="loadMoreStocktakeBatchHistory"'));
+  assert.match(html, /completed_from/);
+  assert.match(html, /completed_before/);
+  assert.match(html, /has_difference/);
+  assert.match(html, /limit:String\(STOCKTAKE_BATCH_HISTORY_FETCH_SIZE\)/);
+  assert.match(html, /batches\.length/);
+  assert.match(html, /開始日期不可晚於結束日期/);
+});
