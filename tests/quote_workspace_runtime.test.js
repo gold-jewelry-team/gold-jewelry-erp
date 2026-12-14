@@ -476,7 +476,7 @@ test("只有維修區及調撥中庫存時，不提供一般銷售出貨選項",
     ],
     isEstimate: false,
   }];
-  vm.runInContext(extract("function renderQuoteLines(){", "\\nfunction quoteSetStatus("), context);
+  vm.runInContext(extract("function renderQuoteLines(){", "\nfunction quoteSetStatus("), context);
   context.renderQuoteLines();
   const markup = get("quoteLines").innerHTML;
   assert.match(markup, /維修區：1 件/);
