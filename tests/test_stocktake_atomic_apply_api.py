@@ -113,6 +113,30 @@ def test_stocktake_batch_applies_all_differences_and_exact_retry_is_safe():
         assert first.json()["adjustment_count"] == 2
         assert first.json()["no_change_count"] == 0
         assert first.json()["replayed"] is False
+        assert first.json()["stocktake_batch_id"]
+        assert len(first.json()["batch"]["lines"]) == 2
+
+        batch_id = first.json()["stocktake_batch_id"]
+        batch_detail = client.get(f"{base}/stocktake-batches/{batch_id}")
+        assert batch_detail.status_code == 200, batch_detail.text
+        assert batch_detail.json()["applied_count"] == 2
+        assert batch_detail.json()["adjustment_count"] == 2
+        first_line = next(
+            line for line in batch_detail.json()["lines"]
+            if line["product_id"] == str(first_id)
+        )
+        assert first_line["expected_quantity"] == "2.000"
+        assert first_line["actual_quantity"] == "1.000"
+        assert first_line["variance_quantity"] == "-1.000"
+        assert first_line["product_code_snapshot"] == "STK-G-001"
+        source = client.get(
+            f"{base}/movements/{first_line['movement_id']}/stocktake-source"
+        )
+        assert source.status_code == 200, source.text
+        assert source.json()["id"] == batch_id
+        listed = client.get(f"{base}/stocktake-batches", params={"site_id": str(site_id)})
+        assert listed.status_code == 200, listed.text
+        assert [row["id"] for row in listed.json()] == [batch_id]
 
         # A committed stocktake retry remains tied to its original unit snapshot,
         # even if the product master is edited after the first successful commit.
@@ -165,6 +189,55 @@ def test_stocktake_batch_applies_all_differences_and_exact_retry_is_safe():
         )
         assert stocktake_count == 2
         verify.close()
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_stocktake_batch_records_no_change_lines_and_rejects_cross_company_reads():
+    engine, TestSession, (company_id, site_id, location_id, first_id, second_id) = _stocktake_context()
+    try:
+        client = TestClient(app)
+        base = f"/companies/{company_id}/inventory"
+        _opening_stock(client, company_id, site_id, location_id, first_id, "2", "1.1000")
+        keys = (uuid4(), uuid4())
+        payload = {
+            "site_id": str(site_id),
+            "items": [
+                _item(first_id, location_id, "2", "2", "1.1000", keys[0]),
+                _item(second_id, location_id, "0", "1", "0.8000", keys[1]),
+            ],
+        }
+        response = client.post(f"{base}/stocktake-adjustments", json=payload)
+        assert response.status_code == 201, response.text
+        result = response.json()
+        assert result["applied_count"] == 2
+        assert result["adjustment_count"] == 1
+        assert result["no_change_count"] == 1
+
+        lines = result["batch"]["lines"]
+        assert len(lines) == 2
+        no_change = next(line for line in lines if line["product_id"] == str(first_id))
+        changed = next(line for line in lines if line["product_id"] == str(second_id))
+        assert no_change["variance_quantity"] == "0.000"
+        assert no_change["movement_id"] is None
+        assert changed["variance_quantity"] == "1.000"
+        assert changed["movement_id"] is not None
+
+        foreign_batch = client.get(
+            f"/companies/{uuid4()}/inventory/stocktake-batches/{result['stocktake_batch_id']}"
+        )
+        assert foreign_batch.status_code == 404
+        foreign_source = client.get(
+            f"/companies/{uuid4()}/inventory/movements/{changed['movement_id']}/stocktake-source"
+        )
+        assert foreign_source.status_code == 404
+
+        retry = client.post(f"{base}/stocktake-adjustments", json=payload)
+        assert retry.status_code == 200, retry.text
+        assert retry.json()["stocktake_batch_id"] == result["stocktake_batch_id"]
+        assert retry.json()["batch"]["lines"] == result["batch"]["lines"]
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(engine)
