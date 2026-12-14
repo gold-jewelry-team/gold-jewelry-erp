@@ -184,7 +184,7 @@ def test_inventory_movement_operation_source_resolves_manual_transfer_and_adjust
         site_id=site.id, code="SHOW", name="展示櫃", location_type="STORE_FLOOR"
     )
     target_location = StorageLocation(
-        site_id=site.id, code="SAFE", name="保管櫃", location_type="STORAGE"
+        site_id=site.id, code="SAFE", name="保管櫃", location_type="SAFE"
     )
     product = Product(
         company_id=company.id, product_code="OP-SOURCE-001", name="手動操作追溯商品",
