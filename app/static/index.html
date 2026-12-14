@@ -910,6 +910,8 @@ button.secondary:disabled{opacity:.42}
  display:grid;grid-template-columns:minmax(112px,auto) minmax(0,1fr);gap:8px;margin:4px 0 10px;
 }
 #inventoryMovementPanel .movement-history-actions button{min-height:44px}
+#inventoryMovementPanel .movement-history-actions [data-movement-export]{grid-column:1/-1;width:100%}
+#inventoryMovementPanel .movement-history-export-status{display:block;min-height:18px;margin:0 0 8px;color:#6f796f;font-size:11px;line-height:1.5}
 #inventoryMovementPanel .movement-history-summary{
  margin:6px 0 10px;padding:10px 12px;border:1px solid #e4e9df;border-radius:10px;
  background:#f5f7f1;color:#46584b;font-size:12px;line-height:1.55;
@@ -1713,7 +1715,8 @@ button.secondary:disabled{opacity:.42}
 <div class="field movement-history-filter movement-filter-date"><label for="movementSince">開始日期</label><input id="movementSince" type="date"></div>
 <div class="field movement-history-filter movement-filter-date"><label for="movementUntil">結束日期</label><input id="movementUntil" type="date"></div>
 </div>
-<div class="actions movement-history-actions"><button class="secondary" id="clearMovementFilters" type="button">清除篩選</button><button id="refreshMovements" type="button">查詢異動紀錄</button></div>
+<div class="actions movement-history-actions"><button class="secondary" id="clearMovementFilters" type="button">清除篩選</button><button id="refreshMovements" type="button">查詢異動紀錄</button><button class="secondary" id="exportInventoryMovements" type="button" data-movement-export="true">匯出符合條件 CSV</button></div>
+<p id="movementExportStatus" class="muted movement-history-export-status" role="status" aria-live="polite"></p>
 <div id="movementResultsSummary" class="stock-results-summary movement-history-summary" aria-live="polite">請先選擇公司與據點</div>
 <div id="movementList" class="movement-history-list" aria-live="polite"><div class="empty">請先選擇公司與據點</div></div>
 <hr>
@@ -3927,6 +3930,142 @@ async function loadInventoryOperationRequests(){
   return '<article class="item"><strong>'+escapeHtml(operationLabels[row.operation_type]||"其他庫存操作")+' · '+escapeHtml(product?product.product_code+" · "+product.name:(p.product_id||"商品資料未載入"))+'</strong><span class="pill">'+escapeHtml(statusDisplayLabel(row.status,statusLabels))+'</span><span class="muted">'+escapeHtml(movementPath)+' · 數量：'+escapeHtml(p.quantity||"—")+'</span><span class="muted">操作時間：'+escapeHtml(row.created_at?new Date(row.created_at).toLocaleString("zh-TW"):"—")+' · 請求 ID：'+escapeHtml(row.id)+'</span><span class="muted">冪等識別碼：'+escapeHtml(row.idempotency_key)+'</span>'+(row.failure_message?'<span class="muted">上次失敗原因：'+escapeHtml(row.failure_message)+'</span>':'')+(canRetry?'<div class="actions"><button type="button" class="secondary" data-operation-retry="'+escapeHtml(row.id)+'">核對後恢復原操作</button></div>':'')+'</article>';
  }).join(""):'<div class="empty">目前沒有庫存操作紀錄</div>';
 }
+const INVENTORY_MOVEMENT_EXPORT_PAGE_SIZE=500;
+const INVENTORY_MOVEMENT_EXPORT_MAX_ROWS=10000;
+async function fetchAllInventoryMovementRows(fetchPage,baseParams,maxRows=INVENTORY_MOVEMENT_EXPORT_MAX_ROWS,pageSize=INVENTORY_MOVEMENT_EXPORT_PAGE_SIZE,onProgress=null){
+ if(typeof fetchPage!=="function")throw new Error("匯出讀取函式無效。");
+ if(!(baseParams instanceof URLSearchParams))throw new Error("匯出篩選條件無效。");
+ const allRows=[];
+ const seenCursors=new Set();
+ let cursor=null;
+ while(true){
+  const params=new URLSearchParams(baseParams.toString());
+  params.set("limit",String(pageSize));
+  if(cursor){
+   params.set("before_occurred_at",cursor.occurred_at);
+   params.set("before_created_at",cursor.created_at);
+   params.set("before_id",cursor.id);
+  }
+  const page=await fetchPage(params);
+  if(!Array.isArray(page))throw new Error("伺服器回傳的庫存異動格式不正確。");
+  if(page.length>pageSize)throw new Error("伺服器回傳筆數超過預期，已停止匯出。");
+  if(allRows.length+page.length>maxRows)throw new Error("符合條件的異動紀錄超過 "+maxRows.toLocaleString("zh-TW")+" 筆。請縮小日期、商品或位置範圍後再匯出；本次未下載不完整檔案。");
+  allRows.push(...page);
+  if(typeof onProgress==="function")onProgress(allRows.length);
+  if(page.length<pageSize)return allRows;
+  const last=page[page.length-1];
+  if(!last||!last.occurred_at||!last.created_at||!last.id)throw new Error("異動紀錄缺少完整分頁游標，已停止匯出。");
+  const key=[last.occurred_at,last.created_at,last.id].join("|");
+  if(seenCursors.has(key))throw new Error("異動紀錄分頁游標重複，已停止匯出以避免重複資料。");
+  seenCursors.add(key);
+  cursor={occurred_at:last.occurred_at,created_at:last.created_at,id:last.id};
+ }
+}
+function movementHistoryCsvCell(value,isText=false){
+ let text=value===null||value===undefined?"":String(value);
+ if(isText&&/^[\s\u0000-\u001f]*[=+\-@]/.test(text))text="'"+text;
+ return '"'+text.replace(/"/g,'""')+'"';
+}
+function inventoryMovementHistoryCsv(rows,products=inventoryProducts,locations=inventoryLocations){
+ if(!Array.isArray(rows))throw new Error("庫存異動紀錄格式不正確，無法匯出。");
+ const productById=new Map(products.map(product=>[product.id,product]));
+ const locationById=new Map(locations.map(location=>[location.id,location]));
+ const locationLabel=id=>{
+  if(!id)return "—";
+  const location=locationById.get(id);
+  return location?location.name+"（"+location.code+"）":"位置資料不存在";
+ };
+ const headers=[
+  "異動時間","流水建立時間","公司ID","據點ID","商品ID","商品編號","商品名稱",
+  "異動類型","異動類型代碼","異動數量","來源位置ID","來源位置",
+  "目的位置ID","目的位置","異動重量","重量單位","來源類型","來源ID","備註","庫存異動流水ID"
+ ];
+ const textColumns=new Set([0,1,2,3,4,5,6,7,8,10,11,12,13,15,16,17,18,19]);
+ const csvRows=rows.map(row=>{
+  const product=productById.get(row.product_id);
+  return [
+   row.occurred_at,row.created_at,row.company_id,row.site_id,row.product_id,
+   product?.product_code||"商品編號未載入",product?.name||"商品資料不存在",
+   movementTypeLabels[row.movement_type]||"其他庫存異動",row.movement_type,row.quantity,
+   row.from_location_id,locationLabel(row.from_location_id),
+   row.to_location_id,locationLabel(row.to_location_id),row.weight,row.weight_unit_code,
+   row.reference_type,row.reference_id,row.note,row.id
+  ];
+ });
+ return "\uFEFF"+[
+  headers.map(value=>movementHistoryCsvCell(value,true)).join(","),
+  ...csvRows.map(row=>row.map((value,index)=>movementHistoryCsvCell(value,textColumns.has(index))).join(","))
+ ].join("\r\n")+"\r\n";
+}
+function inventoryMovementHistoryCsvFilename(siteId,since,until){
+ const datePart=value=>{
+  const match=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match?match[1]+match[2]+match[3]:"全部";
+ };
+ const siteToken=String(siteId||"site").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,8)||"site";
+ return "庫存異動紀錄_"+datePart(since)+"_"+datePart(until)+"_"+siteToken+".csv";
+}
+function downloadInventoryMovementHistoryCsv(rows,siteId,since,until){
+ const content=inventoryMovementHistoryCsv(rows);
+ const filename=inventoryMovementHistoryCsvFilename(siteId,since,until);
+ const blob=new Blob([content],{type:"text/csv;charset=utf-8;"});
+ const url=URL.createObjectURL(blob);
+ const link=document.createElement("a");
+ link.href=url;link.download=filename;link.style.display="none";
+ document.body.appendChild(link);link.click();link.remove();
+ window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+ return filename;
+}
+async function exportInventoryMovements(button){
+ const status=$("movementExportStatus");
+ const requestCompanyId=companyId;
+ const requestSiteId=selectedSiteId;
+ if(!requestCompanyId||!requestSiteId){
+  if(status)status.textContent="請先選擇公司與據點，再匯出庫存異動紀錄。";
+  return;
+ }
+ const sinceValue=$("movementSince").value;
+ const untilValue=$("movementUntil").value;
+ const since=movementDateBoundaryIso(sinceValue,false);
+ const until=movementDateBoundaryIso(untilValue,true);
+ if((sinceValue&&!since)||(untilValue&&!until)){
+  if(status)status.textContent="日期格式無效，請重新選擇日期。";
+  return;
+ }
+ if(since&&until&&Date.parse(since)>Date.parse(until)){
+  if(status)status.textContent="開始日期不可晚於結束日期，請調整後再匯出。";
+  return;
+ }
+ const originalText=button.textContent;
+ button.disabled=true;
+ button.textContent="準備匯出…";
+ if(status)status.textContent="正在依目前篩選條件讀取完整異動紀錄…";
+ try{
+  const params=new URLSearchParams({site_id:requestSiteId,limit:String(INVENTORY_MOVEMENT_EXPORT_PAGE_SIZE)});
+  if($("movementTypeFilter").value)params.set("movement_type",$("movementTypeFilter").value);
+  if($("movementProductFilter").value)params.set("product_id",$("movementProductFilter").value);
+  if($("movementLocationFilter").value)params.set("location_id",$("movementLocationFilter").value);
+  if(since)params.set("since",since);
+  if(until)params.set("until",until);
+  const rows=await fetchAllInventoryMovementRows(
+   pageParams=>api("/companies/"+encodeURIComponent(requestCompanyId)+"/inventory/movements?"+pageParams.toString()),
+   params,
+   INVENTORY_MOVEMENT_EXPORT_MAX_ROWS,
+   INVENTORY_MOVEMENT_EXPORT_PAGE_SIZE,
+   count=>{if(status)status.textContent="已讀取 "+count.toLocaleString("zh-TW")+" 筆，正在繼續讀取…";}
+  );
+  if(requestCompanyId!==companyId||requestSiteId!==selectedSiteId)throw new Error("匯出期間已切換公司或據點，為避免檔案與目前畫面混淆，本次未下載；請重新操作。");
+  const filename=downloadInventoryMovementHistoryCsv(rows,requestSiteId,sinceValue,untilValue);
+  if(status)status.textContent="已下載 "+filename+"（"+rows.length.toLocaleString("zh-TW")+" 筆；依目前篩選條件完整讀取）。";
+ }catch(error){
+  if(status)status.textContent="匯出失敗："+(error.message||"請稍後再試。");
+ }finally{
+  button.disabled=false;
+  button.textContent=originalText||"匯出符合條件 CSV";
+ }
+}
+
+
 function taipeiDateTimeLocalValue(){
  return new Date(Date.now()+8*60*60*1000).toISOString().slice(0,16);
 }
@@ -7128,6 +7267,7 @@ $("replenishmentList").addEventListener("click",event=>{
 });
 
 $("refreshMovements").addEventListener("click",()=>loadInventoryMovements().catch(e=>message("globalStatus",e.message,true)));
+$("exportInventoryMovements").addEventListener("click",()=>exportInventoryMovements($("exportInventoryMovements")));
 $("clearMovementFilters").addEventListener("click",()=>{
  $("movementTypeFilter").value="";
  $("movementProductFilter").value="";
