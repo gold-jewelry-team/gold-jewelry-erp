@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -193,7 +194,7 @@ def test_sale_completion_rechecks_location_type_after_draft_creation(sale_locati
     assert "維修區或調撥中位置不可作為一般銷售出貨位置" in rejected.json()["detail"]
 
     with context["session_factory"]() as db:
-        sale = db.get(Sale, sale_id)
+        sale = db.get(Sale, UUID(sale_id))
         assert sale.status == "DRAFT"
         assert db.query(InventoryMovement).filter_by(reference_type="SALE_LINE").count() == 0
         assert get_stock_balance(
