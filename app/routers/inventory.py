@@ -12,12 +12,15 @@ from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.models.company import Company
 from app.models.inventory import InventoryMovement
+from app.models.purchase import Purchase, PurchaseLine
+from app.models.sale import Sale, SaleLine
+from app.models.sale_return import SaleReturn, SaleReturnLine
 from app.models.inventory_operation_request import InventoryOperationRequest
 from app.models.product import Product
 from app.models.site import Site
 from app.models.storage_location import StorageLocation
 from app.routers.schemas.inventory import (
-    InventoryAdjustmentCreate, InventoryMovementRead, InventoryOperationRequestRead, InventoryTransferCreate, StockBalanceRead,
+    InventoryAdjustmentCreate, InventoryMovementRead, InventoryMovementSourceRead, InventoryOperationRequestRead, InventoryTransferCreate, StockBalanceRead,
     StocktakeAdjustmentBatchCreate, StocktakeAdjustmentBatchRead,
 )
 from app.services.inventory import (
@@ -193,6 +196,90 @@ def list_inventory_movements(
         })
         for row in rows
     ]
+
+
+@router.get("/movements/{movement_id}/source", response_model=InventoryMovementSourceRead)
+def get_inventory_movement_source(
+    company_id: UUID,
+    movement_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Resolve a ledger row to its owning document without guessing from IDs."""
+    movement = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == movement_id,
+        InventoryMovement.company_id == company_id,
+    ))
+    if movement is None:
+        raise HTTPException(status_code=404, detail="找不到指定庫存異動。")
+    if movement.reference_id is None:
+        raise HTTPException(status_code=404, detail="此筆庫存異動沒有可追溯的來源單據。")
+
+    reference_type = movement.reference_type or ""
+    if reference_type == "PURCHASE_LINE" or reference_type.startswith("PR-"):
+        result = db.execute(
+            select(Purchase, PurchaseLine)
+            .join(PurchaseLine, PurchaseLine.purchase_id == Purchase.id)
+            .where(
+                Purchase.company_id == company_id,
+                PurchaseLine.id == movement.reference_id,
+            )
+        ).first()
+        if result is None:
+            raise HTTPException(status_code=404, detail="找不到此採購入庫所屬的採購單。")
+        purchase, line = result
+        return InventoryMovementSourceRead(
+            movement_id=movement.id,
+            document_type="PURCHASE",
+            document_id=purchase.id,
+            document_no=purchase.purchase_no,
+            line_id=line.id,
+        )
+
+    if reference_type == "SALE_LINE":
+        result = db.execute(
+            select(Sale, SaleLine)
+            .join(SaleLine, SaleLine.sale_id == Sale.id)
+            .where(
+                Sale.company_id == company_id,
+                SaleLine.id == movement.reference_id,
+            )
+        ).first()
+        if result is None:
+            raise HTTPException(status_code=404, detail="找不到此銷售異動所屬的銷售單。")
+        sale, line = result
+        return InventoryMovementSourceRead(
+            movement_id=movement.id,
+            document_type="SALE",
+            document_id=sale.id,
+            document_no=sale.sale_no,
+            line_id=line.id,
+        )
+
+    if reference_type == "SALE_RETURN_LINE":
+        result = db.execute(
+            select(SaleReturn, SaleReturnLine, Sale)
+            .join(SaleReturnLine, SaleReturnLine.return_id == SaleReturn.id)
+            .join(Sale, Sale.id == SaleReturn.sale_id)
+            .where(
+                SaleReturn.company_id == company_id,
+                Sale.company_id == company_id,
+                SaleReturnLine.id == movement.reference_id,
+            )
+        ).first()
+        if result is None:
+            raise HTTPException(status_code=404, detail="找不到此退貨異動所屬的退貨單。")
+        returned, line, sale = result
+        return InventoryMovementSourceRead(
+            movement_id=movement.id,
+            document_type="SALE_RETURN",
+            document_id=returned.id,
+            document_no=returned.return_no,
+            line_id=line.id,
+            parent_document_id=sale.id,
+            parent_document_no=sale.sale_no,
+        )
+
+    raise HTTPException(status_code=404, detail="此類庫存異動目前沒有可直接開啟的來源單據。")
 
 
 @router.post(

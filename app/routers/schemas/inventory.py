@@ -50,6 +50,17 @@ class InventoryMovementRead(BaseModel):
     created_at: datetime
 
 
+class InventoryMovementSourceRead(BaseModel):
+    """Verified parent document for a single inventory movement reference."""
+    movement_id: UUID
+    document_type: str
+    document_id: UUID
+    document_no: str
+    line_id: UUID
+    parent_document_id: UUID | None = None
+    parent_document_no: str | None = None
+
+
 class StockBalanceRead(BaseModel):
     company_id: UUID
     site_id: UUID
