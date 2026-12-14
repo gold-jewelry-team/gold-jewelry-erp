@@ -110,3 +110,80 @@ test("stocktake filter controls are accessible and do not replace the full posti
   assert.match(html, /const pending=stocktakeLines\.filter\(line=>!line\.applied\);/);
   assert.match(html, /items:pending\.map\(line=>\(/);
 });
+
+
+test("stocktake batch CSV exports immutable snapshots with Excel-safe text", () => {
+  const start = html.indexOf("function stocktakeCsvCell(value,isText=false){");
+  const end = html.indexOf("\nfunction downloadStocktakeBatchCsv(batch)", start);
+  assert.ok(start >= 0 && end > start, "stocktake CSV helpers must exist");
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(html.slice(start, end) +
+    ";globalThis.stocktakeCsvCell=stocktakeCsvCell;" +
+    ";globalThis.stocktakeBatchCsv=stocktakeBatchCsv;" +
+    ";globalThis.stocktakeBatchCsvFilename=stocktakeBatchCsvFilename;", context);
+
+  const batch = {
+    id: "12345678-aaaa-bbbb-cccc-123456789abc",
+    company_id: "company-1",
+    site_id: "site-1",
+    created_at: "2026-12-14T06:30:00Z",
+    completed_at: "2026-12-14T06:31:00Z",
+    applied_count: 2,
+    adjustment_count: 1,
+    no_change_count: 1,
+    lines: [{
+      product_id: "product-1",
+      product_code_snapshot: "G001",
+      product_name_snapshot: '=HYPERLINK("https://bad.example","商品")',
+      location_id: "location-1",
+      location_code_snapshot: "SHOWCASE",
+      location_name_snapshot: "展示櫃",
+      expected_quantity: "2.000",
+      actual_quantity: "1.500",
+      variance_quantity: "-0.500",
+      expected_net_weight: "1.2500",
+      expected_weight_unit_code: "QIAN",
+      note: ' 客戶備註, "保留原文"\n第二行',
+      movement_id: "movement-1",
+      created_at: "2026-12-14T06:31:00Z"
+    }]
+  };
+
+  const csv = context.stocktakeBatchCsv(batch);
+  assert.ok(csv.startsWith("\uFEFF"), "CSV must include a UTF-8 BOM for Excel");
+  assert.match(csv, /商品編號（盤點快照）/);
+  assert.match(csv, /商品名稱（盤點快照）/);
+  assert.match(csv, /庫存流水ID/);
+  assert.ok(csv.includes(',"\\'=HYPERLINK(""https://bad.example"",""商品"")",'));
+  assert.ok(csv.includes(',"-0.500",'));
+  assert.ok(csv.includes('" 客戶備註, ""保留原文""\n第二行"'));
+  assert.ok(csv.endsWith("\r\n"));
+  assert.equal(
+    context.stocktakeBatchCsvFilename(batch),
+    "條碼盤點紀錄_20261214_12345678.csv"
+  );
+});
+
+test("stocktake CSV quoting handles formulas, quotes, newlines and empty optional values", () => {
+  const start = html.indexOf("function stocktakeCsvCell(value,isText=false){");
+  const end = html.indexOf("\nfunction downloadStocktakeBatchCsv(batch)", start);
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(html.slice(start, end) +
+    ";globalThis.stocktakeCsvCell=stocktakeCsvCell;", context);
+
+  assert.equal(context.stocktakeCsvCell(null, true), '""');
+  assert.equal(context.stocktakeCsvCell('=SUM(A1:A2)', true), '"\\'=SUM(A1:A2)"');
+  assert.equal(context.stocktakeCsvCell('-0.500', false), '"-0.500"');
+  assert.equal(context.stocktakeCsvCell('a,"b"\nc', true), '"a,""b""\nc"');
+});
+
+test("stocktake batch history exposes CSV export without changing its read-only detail flow", () => {
+  assert.ok(html.includes('data-stocktake-batch-export="'));
+  assert.ok(html.includes('aria-label="下載此盤點批次 CSV"'));
+  assert.match(html, /stocktake-batch-export[\s\S]*?下載 CSV/);
+  assert.match(html, /api\("\/companies\/"\+companyId\+"\/inventory\/stocktake-batches\/"\+encodeURIComponent\(button\.dataset\.stocktakeBatchExport\)\)/);
+  assert.match(html, /function downloadStocktakeBatchCsv\(batch\)/);
+  assert.match(html, /stocktakeBatchHistory"\)\.addEventListener\("click"/);
+});
