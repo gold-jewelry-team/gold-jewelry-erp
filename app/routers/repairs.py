@@ -283,6 +283,84 @@ def _create_line(
     return line
 
 
+@router.get("/options")
+def repair_workspace_options(
+    company_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Return only active master data needed to create repair records."""
+    company = db.get(Company, company_id)
+    if company is None or not company.is_active:
+        raise HTTPException(status_code=404, detail="找不到啟用中的公司。")
+    sites = list(db.scalars(
+        select(Site).where(
+            Site.company_id == company_id,
+            Site.is_active.is_(True),
+        ).order_by(Site.code)
+    ).all())
+    site_ids = [site.id for site in sites]
+    locations = list(db.scalars(
+        select(StorageLocation).where(
+            StorageLocation.site_id.in_(site_ids) if site_ids else False,
+            StorageLocation.is_active.is_(True),
+        ).order_by(StorageLocation.site_id, StorageLocation.code)
+    ).all()) if site_ids else []
+    products = list(db.scalars(
+        select(Product).where(
+            Product.company_id == company_id,
+            Product.is_active.is_(True),
+        ).order_by(Product.product_code).limit(1000)
+    ).all())
+    movements = list(db.scalars(
+        select(InventoryMovement).where(
+            InventoryMovement.company_id == company_id,
+        )
+    ).all())
+    balances: dict[tuple[UUID, UUID], Decimal] = {}
+    site_by_key: dict[tuple[UUID, UUID], UUID] = {}
+    for movement in movements:
+        if movement.to_location_id is not None:
+            key = (movement.product_id, movement.to_location_id)
+            balances[key] = balances.get(key, Decimal("0")) + movement.quantity
+            site_by_key[key] = movement.site_id
+        if movement.from_location_id is not None:
+            key = (movement.product_id, movement.from_location_id)
+            balances[key] = balances.get(key, Decimal("0")) - movement.quantity
+            site_by_key[key] = movement.site_id
+    active_location_ids = {location.id for location in locations}
+    product_by_id = {product.id: product for product in products}
+    stock = []
+    for (product_id, location_id), quantity in balances.items():
+        product = product_by_id.get(product_id)
+        if quantity <= 0 or location_id not in active_location_ids or product is None:
+            continue
+        stock.append({
+            "product_id": product_id,
+            "site_id": site_by_key[(product_id, location_id)],
+            "location_id": location_id,
+            "quantity": quantity,
+        })
+    return {
+        "sites": [{
+            "id": site.id, "code": site.code, "name": site.name,
+        } for site in sites],
+        "locations": [{
+            "id": location.id, "site_id": location.site_id,
+            "code": location.code, "name": location.name,
+            "location_type": location.location_type,
+        } for location in locations],
+        "products": [{
+            "id": product.id, "product_code": product.product_code,
+            "barcode": product.barcode, "name": product.name,
+            "material_code": product.material_code,
+            "gross_weight": product.gross_weight,
+            "net_weight": product.net_weight,
+            "weight_unit_code": product.weight_unit_code,
+        } for product in products],
+        "stock": stock,
+    }
+
+
 @router.get("", response_model=list[RepairOrderRead])
 def list_repair_orders(
     company_id: UUID,
