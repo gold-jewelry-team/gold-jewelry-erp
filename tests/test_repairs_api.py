@@ -1,0 +1,314 @@
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import models  # noqa: F401
+from app.db.base import Base
+from app.main import app
+from app.models.company import Company
+from app.models.inventory import InventoryMovement
+from app.models.product import Product
+from app.models.repair import RepairOrder, RepairOrderEvent, RepairOrderLine
+from app.models.site import Site
+from app.models.storage_location import StorageLocation
+from app.routers import inventory, repairs
+
+
+def setup_repair_database(*, with_stock=True):
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    db = TestSession()
+    company = Company(code=f"RPR-{uuid4().hex[:8].upper()}", name="維修管理測試銀樓")
+    db.add(company)
+    db.flush()
+    site = Site(company_id=company.id, code="MAIN", name="總店")
+    db.add(site)
+    db.flush()
+    show = StorageLocation(
+        site_id=site.id, code="SHOW", name="展示櫃", location_type="STORE_FLOOR"
+    )
+    safe = StorageLocation(
+        site_id=site.id, code="SAFE", name="保險櫃", location_type="SAFE"
+    )
+    product = Product(
+        company_id=company.id, product_code="RPR-G-001", name="測試黃金戒指",
+        material_code="9999", gross_weight=Decimal("1.2000"),
+        net_weight=Decimal("1.1000"), weight_unit_code="QIAN",
+    )
+    db.add_all([show, safe, product])
+    db.flush()
+    receipt = None
+    if with_stock:
+        receipt = InventoryMovement(
+            company_id=company.id, site_id=site.id, product_id=product.id,
+            movement_type="RECEIPT", to_location_id=show.id,
+            quantity=Decimal("1"), weight=product.net_weight,
+            weight_unit_code=product.weight_unit_code,
+            reference_type="TEST_RECEIPT", reference_id=uuid4(),
+        )
+        db.add(receipt)
+    db.commit()
+    ids = {
+        "company": company.id,
+        "site": site.id,
+        "show": show.id,
+        "safe": safe.id,
+        "product": product.id,
+        "receipt": receipt.id if receipt else None,
+    }
+    db.close()
+    return engine, TestSession, ids
+
+
+def client_for_repair_db(TestSession):
+    def override_db():
+        session = TestSession()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides.clear()
+    app.dependency_overrides[repairs.get_db] = override_db
+    app.dependency_overrides[inventory.get_db] = override_db
+    return TestClient(app)
+
+
+def test_customer_owned_repair_never_changes_inventory_and_can_complete():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    try:
+        created = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "王小姐",
+            "customer_phone": "0912000000",
+            "lines": [{
+                "ownership_type": "CUSTOMER",
+                "product_name": "客戶自有黃金戒指",
+                "material_code": "9999",
+                "net_weight": "0.8500",
+                "weight_unit_code": "QIAN",
+                "damage_description": "戒台爪位鬆動",
+                "requested_work": "檢查並補強戒台",
+                "quoted_fee": "500",
+                "agreed_fee": "500",
+            }],
+        })
+        assert created.status_code == 201, created.text
+        order = created.json()
+        line = order["lines"][0]
+        assert order["status"] == "PENDING_SEND"
+        assert line["ownership_type"] == "CUSTOMER"
+        assert line["product_id"] is None
+        assert line["send_movement_id"] is None
+        assert line["return_movement_id"] is None
+
+        sent = client.post(f"{base}/{order['id']}/send", json={"line_ids": [line["id"]]})
+        assert sent.status_code == 200, sent.text
+        assert sent.json()["lines"][0]["status"] == "IN_REPAIR"
+
+        returned = client.post(f"{base}/{order['id']}/return", json={
+            "lines": [{"line_id": line["id"], "return_location_id": None}],
+        })
+        assert returned.status_code == 200, returned.text
+        assert returned.json()["lines"][0]["status"] == "READY_FOR_PICKUP"
+
+        completed = client.post(f"{base}/{order['id']}/complete", json={
+            "line_ids": [line["id"]],
+        })
+        assert completed.status_code == 200, completed.text
+        assert completed.json()["lines"][0]["status"] == "COMPLETED"
+
+        with TestSession() as db:
+            movements = list(db.scalars(select(InventoryMovement).where(
+                InventoryMovement.company_id == ids["company"]
+            )).all())
+            assert len(movements) == 1
+            assert movements[0].movement_type == "RECEIPT"
+            events = list(db.scalars(select(RepairOrderEvent).where(
+                RepairOrderEvent.repair_order_id == UUID(order["id"])
+            )).all())
+            assert {event.event_type for event in events} >= {
+                "CREATED", "SEND", "RETURN", "COMPLETE"
+            }
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
+
+
+def test_company_inventory_repair_send_return_are_linked_exactly_and_idempotent():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    inventory_base = f"/companies/{ids['company']}/inventory"
+    try:
+        created = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "陳先生",
+            "customer_phone": "0922000000",
+            "lines": [{
+                "ownership_type": "COMPANY",
+                "product_id": str(ids["product"]),
+                "source_location_id": str(ids["show"]),
+                "return_location_id": str(ids["safe"]),
+                "requested_work": "更換戒台焊點",
+                "quoted_fee": "800",
+                "agreed_fee": "800",
+            }],
+        })
+        assert created.status_code == 201, created.text
+        order = created.json()
+        line = order["lines"][0]
+        assert line["product_name_snapshot"] == "測試黃金戒指"
+        assert line["product_code_snapshot"] == "RPR-G-001"
+
+        sent = client.post(f"{base}/{order['id']}/send", json={"line_ids": [line["id"]]})
+        assert sent.status_code == 200, sent.text
+        send_line = sent.json()["lines"][0]
+        send_movement_id = send_line["send_movement_id"]
+        assert send_movement_id
+        assert send_line["status"] == "IN_REPAIR"
+
+        # An exact retry must return the already-created movement, not append another.
+        sent_retry = client.post(f"{base}/{order['id']}/send", json={"line_ids": [line["id"]]})
+        assert sent_retry.status_code == 200, sent_retry.text
+        assert sent_retry.json()["lines"][0]["send_movement_id"] == send_movement_id
+
+        send_source = client.get(
+            f"{inventory_base}/movements/{send_movement_id}/source"
+        )
+        assert send_source.status_code == 200, send_source.text
+        assert send_source.json()["document_type"] == "REPAIR"
+        assert send_source.json()["document_id"] == order["id"]
+        assert send_source.json()["document_no"] == order["repair_no"]
+        assert send_source.json()["line_id"] == line["id"]
+
+        stock_after_send = client.get(f"{inventory_base}/stock")
+        assert stock_after_send.status_code == 200, stock_after_send.text
+        assert all(row["location_id"] != str(ids["show"]) for row in stock_after_send.json())
+
+        return_payload = {
+            "lines": [{
+                "line_id": line["id"],
+                "return_location_id": str(ids["safe"]),
+            }],
+        }
+        returned = client.post(f"{base}/{order['id']}/return", json=return_payload)
+        assert returned.status_code == 200, returned.text
+        returned_line = returned.json()["lines"][0]
+        return_movement_id = returned_line["return_movement_id"]
+        assert returned_line["status"] == "READY_FOR_PICKUP"
+        assert returned_line["return_location_id"] == str(ids["safe"])
+
+        returned_retry = client.post(f"{base}/{order['id']}/return", json=return_payload)
+        assert returned_retry.status_code == 200, returned_retry.text
+        assert returned_retry.json()["lines"][0]["return_movement_id"] == return_movement_id
+
+        return_source = client.get(
+            f"{inventory_base}/movements/{return_movement_id}/source"
+        )
+        assert return_source.status_code == 200, return_source.text
+        assert return_source.json()["document_type"] == "REPAIR"
+        assert return_source.json()["line_id"] == line["id"]
+
+        stock_after_return = client.get(f"{inventory_base}/stock")
+        assert stock_after_return.status_code == 200, stock_after_return.text
+        balances = {row["location_id"]: row["quantity"] for row in stock_after_return.json()}
+        assert balances[str(ids["safe"])] == "1.000"
+
+        complete = client.post(f"{base}/{order['id']}/complete", json={
+            "line_ids": [line["id"]],
+        })
+        assert complete.status_code == 200, complete.text
+        complete_retry = client.post(f"{base}/{order['id']}/complete", json={
+            "line_ids": [line["id"]],
+        })
+        assert complete_retry.status_code == 200, complete_retry.text
+        assert complete_retry.json()["lines"][0]["status"] == "COMPLETED"
+
+        with TestSession() as db:
+            repair_movements = list(db.scalars(select(InventoryMovement).where(
+                InventoryMovement.company_id == ids["company"],
+                InventoryMovement.reference_type == "REPAIR_ORDER_LINE",
+                InventoryMovement.reference_id == UUID(line["id"]),
+            )).all())
+            assert [row.movement_type for row in repair_movements].count("REPAIR_SEND") == 1
+            assert [row.movement_type for row in repair_movements].count("REPAIR_RETURN") == 1
+            assert db.scalar(select(RepairOrder).where(
+                RepairOrder.id == UUID(order["id"])
+            )) is not None
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
+
+
+def test_repair_create_rejects_cross_company_product_and_customer_stock_fields():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    try:
+        cross_company = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "測試客戶",
+            "lines": [{
+                "ownership_type": "COMPANY",
+                "product_id": str(uuid4()),
+                "source_location_id": str(ids["show"]),
+                "requested_work": "測試",
+            }],
+        })
+        assert cross_company.status_code == 422
+
+        customer_with_product = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "測試客戶",
+            "lines": [{
+                "ownership_type": "CUSTOMER",
+                "product_id": str(ids["product"]),
+                "product_name": "不得連結店內商品",
+                "requested_work": "測試",
+            }],
+        })
+        assert customer_with_product.status_code == 422
+
+        with TestSession() as db:
+            assert db.scalar(select(RepairOrder).where(
+                RepairOrder.company_id == ids["company"]
+            )) is None
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
+
+
+def test_repair_workspace_options_only_returns_active_company_master_data():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    try:
+        response = client.get(f"/companies/{ids['company']}/repairs/options")
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert [site["id"] for site in data["sites"]] == [str(ids["site"])]
+        assert any(product["id"] == str(ids["product"]) for product in data["products"])
+        assert any(
+            row["product_id"] == str(ids["product"])
+            and row["location_id"] == str(ids["show"])
+            and row["quantity"] == "1.000"
+            for row in data["stock"]
+        )
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
