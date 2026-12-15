@@ -451,16 +451,42 @@ def test_repair_cannot_return_before_send_or_cancel_after_send():
         )
         assert send_after_cancel.status_code == 409
 
+        sent_order_response = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "送修後不可取消測試顧客",
+            "lines": [{
+                "ownership_type": "CUSTOMER",
+                "product_name": "顧客自有黃金耳環",
+                "requested_work": "檢查耳針",
+            }],
+        })
+        assert sent_order_response.status_code == 201, sent_order_response.text
+        sent_order = sent_order_response.json()
+        sent_line_id = sent_order["lines"][0]["id"]
+        sent = client.post(
+            f"{base}/{sent_order['id']}/send",
+            json={"line_ids": [sent_line_id]},
+        )
+        assert sent.status_code == 200, sent.text
+        assert sent.json()["lines"][0]["status"] == "IN_REPAIR"
+
+        cancel_after_send = client.post(f"{base}/{sent_order['id']}/cancel")
+        assert cancel_after_send.status_code == 409
+
         with TestSession() as db:
             movements = list(db.scalars(select(InventoryMovement).where(
                 InventoryMovement.company_id == ids["company"]
             )).all())
             assert len(movements) == 1
             assert movements[0].movement_type == "RECEIPT"
-            events = list(db.scalars(select(RepairOrderEvent).where(
+            cancelled_events = list(db.scalars(select(RepairOrderEvent).where(
                 RepairOrderEvent.repair_order_id == UUID(order["id"])
             )).all())
-            assert {event.event_type for event in events} == {"CREATED", "CANCEL"}
+            assert {event.event_type for event in cancelled_events} == {"CREATED", "CANCEL"}
+            sent_events = list(db.scalars(select(RepairOrderEvent).where(
+                RepairOrderEvent.repair_order_id == UUID(sent_order["id"])
+            )).all())
+            assert {event.event_type for event in sent_events} == {"CREATED", "SEND"}
     finally:
         app.dependency_overrides.clear()
         client.close()
