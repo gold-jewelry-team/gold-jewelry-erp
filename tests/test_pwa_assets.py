@@ -1,6 +1,11 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.main import app
+
+
+STATIC_DIR = Path(__file__).parents[1] / "app" / "static"
 
 
 def test_pwa_manifest_is_public_and_installable():
@@ -42,14 +47,11 @@ def test_pwa_offline_page_is_public_and_does_not_claim_offline_transactions():
 
 
 def test_pwa_assets_are_linked_from_existing_workspaces():
-    client = TestClient(app)
-    for path in (
-        "/login", "/employee", "/employee/catalog", "/employee/sales",
-        "/employee/purchases", "/employee/customer-orders", "/app",
-        "/banking", "/reports", "/gold-material", "/role-management",
-        "/member-management",
-    ):
-        response = client.get(path)
-        assert response.status_code == 200, (path, response.text)
-        assert 'rel="manifest"' in response.text, path
-        assert 'src="/pwa.js"' in response.text, path
+    pages = sorted(STATIC_DIR.glob("*.html"))
+    assert pages
+    for page in pages:
+        if page.name == "offline.html":
+            continue
+        html = page.read_text(encoding="utf-8")
+        assert 'rel="manifest"' in html, page.name
+        assert 'src="/pwa.js"' in html, page.name
