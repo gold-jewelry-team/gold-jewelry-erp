@@ -261,6 +261,8 @@ test("repair movement source view renders the exact repair order and line as rea
   const context = {
     escapeHtml: value => String(value ?? ""),
     goldUnitLabel: value => value === "QIAN" ? "錢" : String(value ?? ""),
+    dateText: value => value ? String(value) : "—",
+    amountText: value => value == null ? "—" : Number(value).toLocaleString("zh-TW"),
     paymentMethodDisplayLabel: value => String(value ?? ""),
     suppliersById: new Map(),
     inventoryProducts: [],
