@@ -7,6 +7,8 @@ const CORE_ASSETS = [
   "/manifest.webmanifest",
   "/pwa.js",
   "/pwa-icon.svg",
+  "/pwa-icon-192.png",
+  "/pwa-icon-512.png",
   "/theme.css"
 ];
 
@@ -50,6 +52,8 @@ self.addEventListener("fetch", (event) => {
     "/manifest.webmanifest",
     "/pwa.js",
     "/pwa-icon.svg",
+    "/pwa-icon-192.png",
+    "/pwa-icon-512.png",
     "/theme.css"
   ]);
   if (!cacheablePaths.has(url.pathname)) return;
