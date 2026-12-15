@@ -259,21 +259,6 @@ def install_api_routes(page, grants, initial_order=None):
     return state
 
 
-def start_mobile_page(browser, static_server, *, company_id=COMPANY_ID):
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        service_workers="block",
-    )
-    page = context.new_page()
-    page_errors = []
-    page.on("pageerror", lambda error: page_errors.append(str(error)))
-    page.goto(
-        f"{static_server}/employee_repairs.html?company_id={company_id}",
-        wait_until="domcontentloaded",
-    )
-    expect(page.locator("#workPanel")).to_be_visible()
-    return context, page, page_errors
-
 
 def base_grants():
     return [
@@ -417,36 +402,6 @@ def test_company_owned_repair_workbench_uses_stock_source_and_selected_return_lo
         context.close()
         browser.close()
 
-
-def handle_company_api(route, state):
-    request = route.request
-    path = urlparse(request.url).path
-    method = request.method
-    state["calls"].append({"method": method, "path": path})
-    base = f"/companies/{COMPANY_ID}/repairs"
-    if path == f"{base}/options" and method == "GET":
-        json_response(route, repair_options())
-    elif path == base and method == "GET":
-        json_response(route, [state["order"]] if state["order"] else [])
-    elif path == base and method == "POST":
-        payload = request.post_data_json
-        state["create_payloads"].append(payload)
-        state["writes"].append({"method": method, "path": path, "payload": payload})
-        state["order"] = make_order(payload)
-        json_response(route, state["order"], status=201)
-    elif path == f"{base}/{REPAIR_ID}" and method == "GET":
-        json_response(route, state["order"])
-    elif path in {
-        f"{base}/{REPAIR_ID}/send",
-        f"{base}/{REPAIR_ID}/return",
-        f"{base}/{REPAIR_ID}/complete",
-    } and method == "POST":
-        payload = request.post_data_json
-        state["writes"].append({"method": method, "path": path, "payload": payload})
-        transition_order(state["order"], path.rsplit("/", 1)[-1])
-        json_response(route, state["order"])
-    else:
-        raise AssertionError(f"Unexpected API request: {method} {path}")
 
 
 def test_repair_read_only_member_cannot_see_or_submit_write_actions(static_server):
