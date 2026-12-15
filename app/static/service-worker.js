@@ -1,7 +1,7 @@
 /* Safe PWA cache: app shells are not cached; private API responses are never intercepted. */
 "use strict";
 
-const CACHE_NAME = "gold-jewelry-erp-static-v1";
+const CACHE_NAME = "gold-jewelry-erp-static-v2";
 const CORE_ASSETS = [
   "/offline",
   "/manifest.webmanifest",
@@ -47,7 +47,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  /* Cache only explicitly approved, non-personal static assets. */
+  /* Only explicitly approved, non-personal static assets may use Cache Storage. */
   const cacheablePaths = new Set([
     "/manifest.webmanifest",
     "/pwa.js",
@@ -60,18 +60,20 @@ self.addEventListener("fetch", (event) => {
 
   const cacheKey = new Request(url.origin + url.pathname, { method: "GET" });
   event.respondWith(
-    caches.open(CACHE_NAME).then((cache) => {
-      const cached = cache.match(cacheKey);
-      const network = fetch(request)
-        .then((response) => {
-          if (response && response.ok && response.type === "basic") {
-            cache.put(cacheKey, response.clone());
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached.then((response) => response || network);
+    caches.open(CACHE_NAME).then(async (cache) => {
+      try {
+        /* Bypass the browser HTTP cache so installed clients can receive new assets. */
+        const response = await fetch(request, { cache: "no-store" });
+        if (response && response.ok && response.type === "basic") {
+          await cache.put(cacheKey, response.clone());
+        }
+        return response;
+      } catch (error) {
+        /* Keep the last known public asset available when the device is offline. */
+        const cached = await cache.match(cacheKey);
+        if (cached) return cached;
+        throw error;
+      }
     })
   );
 });
-
