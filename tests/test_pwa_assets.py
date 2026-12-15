@@ -13,7 +13,7 @@ def test_pwa_manifest_is_public_and_installable():
     assert response.status_code == 200
     manifest = response.json()
     assert manifest["name"] == "黃金珠寶 ERP"
-    assert manifest["start_url"] == "/"
+    assert manifest["start_url"] == "/app"
     assert manifest["scope"] == "/"
     assert manifest["display"] == "standalone"
     assert {icon["sizes"] for icon in manifest["icons"]} >= {"192x192", "512x512", "any"}
