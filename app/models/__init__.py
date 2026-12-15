@@ -27,7 +27,7 @@ __all__ = [
     "BankReconciliationSnapshot", "BankReconciliationReviewEvent", "LaborCodeSetting", "LaborCodeMapping",
     "GoldMaterialMovement", "GoldMaterialSettlementAllocation",
     "SupplierCategoryOffering", "SupplierProductOffering", "CustomerOrder",
-    "SupplierPaymentReversal", "SupplierPaymentReversalAllocation",
+    "SupplierPaymentReversal", "SupplierPaymentReversalAllocation", "RepairOrder", "RepairOrderLine", "RepairOrderEvent",
 ]
 
 from app.models.sale_return import SaleReturn, SaleReturnLine
@@ -47,5 +47,6 @@ from app.models.bank_statement import BankStatementImport, BankStatementLine
 from app.models.bank_reconciliation import BankReconciliationSnapshot
 from app.models.labor_code import LaborCodeSetting, LaborCodeMapping
 from app.models.customer_order import CustomerOrder
+from app.models.repair import RepairOrder, RepairOrderLine, RepairOrderEvent
 
 from app.models.bank_reconciliation_review import BankReconciliationReviewEvent
