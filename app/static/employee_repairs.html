@@ -500,7 +500,7 @@
           const label=document.createElement("label");label.textContent="返店入庫位置";
           const select=document.createElement("select");
           fillSelect(select,locationsForSite(state.activeOrder.site_id),{
-            placeholder="選擇返店位置",
+            placeholder:"選擇返店位置",
             labelFn:l=>optionLabel(l.code,l.name)
           });
           if(line.return_location_id)select.value=line.return_location_id;
