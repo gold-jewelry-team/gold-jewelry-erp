@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#6f8f78">
+  <meta name="robots" content="noindex,nofollow">
+  <title>黃金珠寶 ERP｜維修管理</title>
+  <link rel="stylesheet" href="/theme.css?v=repair-workspace-20261215">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
+  <link rel="apple-touch-icon" href="/pwa-icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <style>
+    :root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#3e443d;background:#f6f6ef}
+    *{box-sizing:border-box}
+    body{margin:0;padding:0 0 env(safe-area-inset-bottom)}
+    header{padding:16px 16px 18px;background:linear-gradient(115deg,#f2f3e9,#e5eee5 54%,#f4eddd);border-bottom:1px solid #dfe6dc}
+    .header-inner,main{width:min(100%,1040px);margin:0 auto}
+    .back{display:inline-flex;align-items:center;min-height:42px;color:#52785e;text-decoration:none;font-size:13px;font-weight:750}
+    h1{font-size:23px;margin:7px 0 4px}
+    header p{margin:0;color:#69776a;font-size:13px;line-height:1.6}
+    main{padding:14px;display:grid;gap:12px}
+    .panel{border:1px solid var(--erp-line,#e5e5d9);border-radius:16px;background:#fff;padding:14px;box-shadow:0 4px 15px #2a44610c}
+    .identity{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .identity strong{display:block;font-size:15px}
+    .muted{font-size:12px;color:#74796f;line-height:1.6;overflow-wrap:anywhere}
+    .notice{padding:12px 13px;border:1px solid #dce6d8;border-radius:12px;background:#f1f5ed;color:#526b56;font-size:13px;line-height:1.65}
+    .notice.error{border-color:#f0d1cb;background:#fff4f2;color:#9a3327}
+    .notice.warning{border-color:#f0dfb8;background:#fff9ec;color:#74501b}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    button,.button{min-height:44px;padding:9px 13px;border:1px solid #d5e2d4;border-radius:11px;background:#edf4ed;color:#527b62;font:inherit;font-size:14px;font-weight:750;cursor:pointer;text-decoration:none}
+    button.primary{background:linear-gradient(180deg,#86a990,#668c70);border-color:#668c70;color:#fff}
+    button.secondary{background:#f4f6f1;color:#52634f;border-color:#e0e6dc}
+    button.danger{background:#a64236;border-color:#a64236;color:#fff}
+    button[aria-pressed="true"]{background:#527b62;color:#fff;border-color:#527b62}
+    button:disabled{opacity:.55;cursor:wait}
+    input,select,textarea{width:100%;min-width:0;min-height:44px;padding:9px 11px;border:1px solid #cbd9e8;border-radius:10px;background:#fff;color:#3e443d;font:inherit;font-size:16px}
+    textarea{min-height:78px;resize:vertical}
+    label{display:grid;gap:6px;font-size:12px;font-weight:750;color:#52657a}
+    .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .form-grid .wide{grid-column:1/-1}
+    .tabs+.toolbar{margin-top:12px}
+    .filters{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(150px,.8fr) auto;gap:8px;margin-top:12px}
+    .repair-list{display:grid;gap:10px;margin-top:12px}
+    .repair-card{padding:13px;border:1px solid #e3e8df;border-radius:13px;background:#fff}
+    .repair-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+    .repair-head h3{margin:0 0 4px;font-size:16px;overflow-wrap:anywhere}
+    .repair-no{font-size:12px;font-weight:800;color:#527b62;overflow-wrap:anywhere}
+    .pill{display:inline-flex;align-items:center;min-height:25px;padding:4px 9px;border-radius:999px;background:#edf4ed;color:#527b62;font-size:11px;font-weight:800;white-space:nowrap}
+    .pill.warning{background:#fff3db;color:#846121}
+    .pill.info{background:#eaf0f6;color:#49647b}
+    .pill.muted{background:#f0f1ed;color:#687064}
+    .repair-meta{display:flex;gap:8px 14px;flex-wrap:wrap;margin:9px 0;color:#6b756e;font-size:12px}
+    .status-counts{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+    .status-counts span{padding:5px 8px;border-radius:8px;background:#f6f8f4;color:#596b58;font-size:11px}
+    .empty{padding:24px 10px;text-align:center;color:#6b756e;font-size:13px;line-height:1.7}
+    .line-list{display:grid;gap:10px}
+    .line-card{border:1px solid #e1e7df;border-radius:13px;padding:12px;background:#fff}
+    .line-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+    .line-head h3{margin:0;font-size:15px}
+    .line-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+    .detail{min-width:0;padding:8px;border-radius:9px;background:#f6f8f4}
+    .detail small{display:block;color:#748071;font-size:11px}
+    .detail strong{display:block;margin-top:3px;color:#3e443d;font-size:13px;overflow-wrap:anywhere}
+    .line-actions{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:10px}
+    .line-actions label{flex:1 1 180px}
+    .line-actions button{flex:0 0 auto}
+    .event-list{display:grid;gap:8px}
+    .event{padding:9px 11px;border-left:3px solid #d6b875;background:#fbfaf5;border-radius:0 9px 9px 0}
+    .event strong{font-size:12px}
+    .event small{display:block;margin-top:3px;color:#74796f;font-size:11px}
+    .draft-line{border:1px solid #e1e7df;border-radius:13px;padding:12px;background:#fcfdf9}
+    .draft-line-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+    .draft-line-head strong{font-size:14px}
+    .draft-line .form-grid{gap:9px}
+    .draft-line [data-company-only][hidden],.draft-line [data-customer-only][hidden]{display:none!important}
+    .section-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}
+    .section-title h2{margin:0;font-size:17px}
+    .section-title span{font-size:11px;color:#788075}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    dialog{width:min(94vw,760px);max-height:90dvh;padding:0;border:1px solid #d9dfd5;border-radius:17px;background:#fff;color:#3e443d;box-shadow:0 16px 50px #18251b45}
+    dialog::backdrop{background:#18251b75}
+    .dialog-body{padding:15px;display:grid;gap:12px}
+    .dialog-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+    .dialog-head h2{font-size:19px;margin:0}
+    .detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    [hidden]{display:none!important}
+    @media(max-width:640px){
+      main{padding:10px}
+      header{padding:12px 14px 15px}
+      .panel{padding:12px}
+      .form-grid{grid-template-columns:1fr}
+      .form-grid .wide{grid-column:auto}
+      .filters{grid-template-columns:1fr 1fr}
+      .filters input{grid-column:1/-1}
+      .filters button{grid-column:1/-1}
+      .line-details{grid-template-columns:1fr 1fr}
+      .dialog-body{padding:12px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a class="back" href="/employee">← 回員工工作區</a>
+      <h1>珠寶維修管理</h1>
+      <p id="companyName">正在確認公司與維修權限…</p>
+    </div>
+  </header>
+  <main>
+    <section class="panel">
+      <div class="identity">
+        <div><strong id="displayName">維修工作台</strong><div class="muted">從收件、送修、返店到交件，逐件追蹤。</div></div>
+        <button type="button" class="secondary" id="refreshButton">重新整理</button>
+      </div>
+      <div class="notice" id="notice" role="status" aria-live="polite" style="margin-top:12px">正在確認登入與公司授權…</div>
+    </section>
+
+    <section class="panel" id="workPanel" hidden>
+      <div class="tabs">
+        <button type="button" id="listTab" aria-pressed="true">維修紀錄</button>
+        <button type="button" id="newTab" aria-pressed="false">新增維修單</button>
+      </div>
+
+      <section id="listView">
+        <div class="filters">
+          <input id="searchInput" type="search" placeholder="維修單號、顧客、商品或維修內容" aria-label="搜尋維修紀錄">
+          <select id="statusFilter" aria-label="維修狀態">
+            <option value="">全部狀態</option>
+            <option value="PENDING_SEND">待送修</option>
+            <option value="IN_REPAIR">維修中</option>
+            <option value="READY_FOR_PICKUP">待取件</option>
+            <option value="COMPLETED">已完成</option>
+            <option value="CANCELLED">已取消</option>
+          </select>
+          <button type="button" id="searchButton">搜尋</button>
+        </div>
+        <div class="muted" id="listCount" style="margin-top:9px">正在載入維修紀錄…</div>
+        <div class="repair-list" id="repairList" aria-live="polite"></div>
+      </section>
+
+      <section id="newView" hidden>
+        <div class="section-title"><h2>建立維修單</h2><span>收件資訊與維修明細</span></div>
+        <form id="repairForm">
+          <div class="form-grid">
+            <label>收件據點
+              <select id="siteId" required></select>
+            </label>
+            <label>顧客姓名
+              <input id="customerName" maxlength="120" required autocomplete="name" placeholder="請輸入顧客姓名">
+            </label>
+            <label>聯絡電話
+              <input id="customerPhone" maxlength="40" inputmode="tel" autocomplete="tel" placeholder="選填">
+            </label>
+            <label>預計完成日
+              <input id="expectedAt" type="datetime-local">
+            </label>
+            <label>送修廠商／師傅
+              <input id="vendorName" maxlength="120" placeholder="選填">
+            </label>
+            <label>廠商聯絡方式
+              <input id="vendorContact" maxlength="80" placeholder="選填">
+            </label>
+            <label class="wide">維修單備註
+              <textarea id="orderNote" maxlength="1000" rows="2" placeholder="例如：顧客交件時的特別提醒"></textarea>
+            </label>
+          </div>
+
+          <div class="section-title" style="margin-top:18px"><h2>維修物件</h2><span>可加入多件</span></div>
+          <div class="line-list" id="draftLines"></div>
+          <div class="actions" style="margin-top:10px">
+            <button type="button" class="secondary" id="addLineButton">＋ 新增一件物件</button>
+            <button type="submit" class="primary" id="saveRepairButton">建立維修單</button>
+          </div>
+        </form>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="detailDialog">
+    <div class="dialog-body">
+      <div class="dialog-head">
+        <div><h2 id="dialogTitle">維修單明細</h2><div class="muted" id="dialogMeta"></div></div>
+        <button type="button" class="secondary" id="closeDialog">關閉</button>
+      </div>
+      <div id="dialogNotice" class="notice" hidden></div>
+      <div class="line-list" id="detailLines"></div>
+      <section>
+        <div class="section-title"><h2>處理歷程</h2><span>依時間排列</span></div>
+        <div class="event-list" id="eventList"></div>
+      </section>
+      <div class="actions" id="orderActions"></div>
+    </div>
+  </dialog>
+
+  <template id="draftLineTemplate">
+    <article class="draft-line">
+      <div class="draft-line-head"><strong data-line-title>維修物件 1</strong><button type="button" class="danger" data-remove-line>移除此件</button></div>
+      <div class="form-grid">
+        <label>物件所有權
+          <select data-owner>
+            <option value="CUSTOMER">客戶自有物件（不動店內庫存）</option>
+            <option value="COMPANY">店內庫存商品（送修／返還會異動庫存）</option>
+          </select>
+        </label>
+        <label data-company-only hidden>選擇店內商品
+          <select data-product></select>
+        </label>
+        <label data-company-only hidden>送修前庫存位置
+          <select data-source></select>
+        </label>
+        <label data-company-only hidden>返店後庫存位置
+          <select data-destination></select>
+        </label>
+        <label data-customer-only>物件名稱
+          <input data-product-name maxlength="200" placeholder="例如：黃金戒指" required>
+        </label>
+        <label data-customer-only>材質／辨識資料
+          <input data-material maxlength="30" placeholder="例如：9999 黃金">
+        </label>
+        <label data-customer-only>總重
+          <input data-gross type="number" min="0" max="99999999999999" step="0.0001" placeholder="選填">
+        </label>
+        <label data-customer-only>淨重
+          <input data-net type="number" min="0" max="99999999999999" step="0.0001" placeholder="選填">
+        </label>
+        <label data-customer-only>重量單位
+          <select data-weight-unit><option value="">未設定</option><option value="QIAN">錢</option><option value="GRAM">公克</option><option value="TAEL">台兩</option></select>
+        </label>
+        <label class="wide">外觀／損傷描述
+          <textarea data-damage rows="2" maxlength="1000" placeholder="例如：戒台爪位鬆動、鍊扣斷裂"></textarea>
+        </label>
+        <label class="wide">顧客維修需求
+          <textarea data-request rows="2" maxlength="1000" required placeholder="請填寫要處理的項目"></textarea>
+        </label>
+        <label class="wide">收到的配件
+          <input data-accessories maxlength="500" placeholder="例如：單只耳環、盒子、保證卡">
+        </label>
+        <label>維修估價（NT$）
+          <input data-quote type="number" min="0" step="0.01" value="0" required>
+        </label>
+        <label>顧客同意金額（NT$）
+          <input data-agreed type="number" min="0" step="0.01" placeholder="未確認可留空">
+        </label>
+        <label class="wide">明細備註
+          <textarea data-line-note rows="2" maxlength="1000" placeholder="選填"></textarea>
+        </label>
+      </div>
+    </article>
+  </template>
+
+  <script>
+    "use strict";
+    const $ = id => document.getElementById(id);
+    const companyId = new URLSearchParams(location.search).get("company_id") || "";
+    const statusLabels = {
+      PENDING_SEND:"待送修", IN_REPAIR:"維修中",
+      READY_FOR_PICKUP:"待取件", COMPLETED:"已完成", CANCELLED:"已取消", MIXED:"進度不一"
+    };
+    const eventLabels = {
+      CREATED:"建立維修紀錄", UPDATED:"更新維修資料", SEND:"送修",
+      RETURN:"維修返店", COMPLETE:"完成交件", CANCEL:"取消"
+    };
+    const state = { options:null, orders:[], activeOrder:null, lineSequence:0 };
+    function setNotice(message,kind){
+      $("notice").className="notice"+(kind?" "+kind:"");
+      $("notice").textContent=message;
+    }
+    function setDialogNotice(message,kind){
+      const box=$("dialogNotice");
+      box.hidden=!message;
+      box.className="notice"+(kind?" "+kind:"");
+      box.textContent=message||"";
+    }
+    async function api(path, options={}){
+      const response=await fetch(path,{
+        credentials:"same-origin",cache:"no-store",...options,
+        headers:{"Content-Type":"application/json",...(options.headers||{})}
+      });
+      const data=await response.json().catch(()=>({}));
+      if(response.status===401){location.replace("/login");throw new Error("登入已逾時，請重新登入。");}
+      if(!response.ok)throw new Error(data.detail||"操作失敗，請稍後再試。");
+      return data;
+    }
+    function path(suffix){return "/companies/"+encodeURIComponent(companyId)+"/repairs"+suffix;}
+    function optionLabel(value,label){return value+"｜"+label;}
+    function fillSelect(select,items,{placeholder="請選擇",valueKey="id",labelFn=x=>x.name}={}){
+      select.replaceChildren();
+      const first=document.createElement("option");first.value="";first.textContent=placeholder;select.append(first);
+      items.forEach(item=>{
+        const option=document.createElement("option");
+        option.value=item[valueKey];option.textContent=labelFn(item);
+        select.append(option);
+      });
+    }
+    function locationsForSite(siteId){
+      return (state.options?.locations||[]).filter(item=>item.site_id===siteId);
+    }
+    function stockFor(siteId,productId){
+      const rows=(state.options?.stock||[]).filter(item=>item.site_id===siteId&&item.product_id===productId&&Number(item.quantity)>0);
+      return rows;
+    }
+    function updateDraftLine(card){
+      const owner=card.querySelector("[data-owner]").value;
+      const company=owner==="COMPANY";
+      card.querySelectorAll("[data-company-only]").forEach(el=>el.hidden=!company);
+      card.querySelectorAll("[data-customer-only]").forEach(el=>el.hidden=company);
+      const siteId=$("siteId").value;
+      const productSelect=card.querySelector("[data-product]");
+      const sourceSelect=card.querySelector("[data-source]");
+      const destinationSelect=card.querySelector("[data-destination]");
+      if(company){
+        const products=state.options.products||[];
+        fillSelect(productSelect,products,{
+          placeholder="選擇商品",
+          labelFn:p=>optionLabel(p.product_code,p.name)
+        });
+        const locations=locationsForSite(siteId);
+        fillSelect(destinationSelect,locations,{
+          placeholder="返店時再選也可以",
+          labelFn:l=>optionLabel(l.code,l.name)
+        });
+        const productId=productSelect.value;
+        const stocked=stockFor(siteId,productId);
+        fillSelect(sourceSelect,locations.filter(location=>stocked.some(stock=>stock.location_id===location.id)),{
+          placeholder="選擇有庫存的位置",
+          labelFn:l=>{
+            const row=stocked.find(stock=>stock.location_id===l.id);
+            return optionLabel(l.code,l.name)+"（可用 "+row.quantity+"）";
+          }
+        });
+      }
+    }
+    function addDraftLine(){
+      state.lineSequence++;
+      const fragment=$("draftLineTemplate").content.cloneNode(true);
+      const card=fragment.querySelector(".draft-line");
+      card.dataset.lineIndex=String(state.lineSequence);
+      card.querySelector("[data-line-title]").textContent="維修物件 "+state.lineSequence;
+      card.querySelector("[data-owner]").addEventListener("change",()=>updateDraftLine(card));
+      card.querySelector("[data-product]").addEventListener("change",()=>{
+        const siteId=$("siteId").value;
+        const productId=card.querySelector("[data-product]").value;
+        const stocked=stockFor(siteId,productId);
+        const locations=locationsForSite(siteId);
+        fillSelect(card.querySelector("[data-source]"),locations.filter(location=>stocked.some(stock=>stock.location_id===location.id)),{
+          placeholder:"選擇有庫存的位置",
+          labelFn:l=>{
+            const row=stocked.find(stock=>stock.location_id===l.id);
+            return optionLabel(l.code,l.name)+"（可用 "+row.quantity+"）";
+          }
+        });
+      });
+      card.querySelector("[data-remove-line]").addEventListener("click",()=>{
+        card.remove();
+        renumberDraftLines();
+      });
+      $("draftLines").append(fragment);
+      updateDraftLine(card);
+      renumberDraftLines();
+    }
+    function renumberDraftLines(){
+      [...$("draftLines").querySelectorAll(".draft-line")].forEach((card,index)=>{
+        card.querySelector("[data-line-title]").textContent="維修物件 "+(index+1);
+      });
+    }
+    function buildLinePayload(card){
+      const owner=card.querySelector("[data-owner]").value;
+      const val=key=>card.querySelector("[data-"+key+"]")?.value?.trim()||"";
+      const quote=val("quote");
+      const agreed=val("agreed");
+      const payload={
+        ownership_type:owner,
+        damage_description:val("damage")||null,
+        requested_work:val("request"),
+        accessories_received:val("accessories")||null,
+        quoted_fee:quote||"0",
+        agreed_fee:agreed||null,
+        note:val("line-note")||null
+      };
+      if(owner==="CUSTOMER"){
+        payload.product_name=val("product-name");
+        payload.material_code=val("material")||null;
+        payload.gross_weight=val("gross")||null;
+        payload.net_weight=val("net")||null;
+        payload.weight_unit_code=val("weight-unit")||null;
+      }else{
+        payload.product_id=card.querySelector("[data-product]").value;
+        payload.source_location_id=card.querySelector("[data-source]").value;
+        payload.return_location_id=card.querySelector("[data-destination]").value||null;
+      }
+      return payload;
+    }
+    function switchTab(view){
+      const isList=view==="list";
+      $("listTab").setAttribute("aria-pressed",String(isList));
+      $("newTab").setAttribute("aria-pressed",String(!isList));
+      $("listView").hidden=!isList;
+      $("newView").hidden=isList;
+      if(isList)loadOrders();
+    }
+    function statusPill(status){
+      const pill=document.createElement("span");
+      pill.className="pill"+(
+        status==="IN_REPAIR"?" info":
+        status==="READY_FOR_PICKUP"?" warning":
+        status==="COMPLETED"||status==="CANCELLED"?" muted":""
+      );
+      pill.textContent=statusLabels[status]||status;
+      return pill;
+    }
+    function renderOrders(rows){
+      const list=$("repairList");list.replaceChildren();
+      if(!rows.length){
+        const empty=document.createElement("div");empty.className="empty";
+        empty.textContent="目前沒有符合條件的維修單。新增維修單後，就會在這裡追蹤送修與返店進度。";
+        list.append(empty);return;
+      }
+      rows.forEach(order=>{
+        const card=document.createElement("article");card.className="repair-card";
+        const head=document.createElement("div");head.className="repair-head";
+        const title=document.createElement("div");
+        const h3=document.createElement("h3");h3.textContent=order.customer_name||"未命名顧客";
+        const no=document.createElement("div");no.className="repair-no";no.textContent=order.repair_no;
+        title.append(h3,no);head.append(title,statusPill(order.status));card.append(head);
+        const meta=document.createElement("div");meta.className="repair-meta";
+        const lineCount=(order.lines||[]).length;
+        const received=new Date(order.received_at).toLocaleString("zh-TW",{hour12:false});
+        [received,lineCount+" 件物件",order.customer_phone||"未留電話"].forEach(value=>{
+          const span=document.createElement("span");span.textContent=value;meta.append(span);
+        });
+        card.append(meta);
+        const counts=document.createElement("div");counts.className="status-counts";
+        Object.entries(order.status_counts||{}).filter(([,count])=>count>0).forEach(([status,count])=>{
+          const chip=document.createElement("span");chip.textContent=(statusLabels[status]||status)+" "+count+" 件";counts.append(chip);
+        });
+        card.append(counts);
+        const button=document.createElement("button");button.type="button";button.className="secondary";button.style.marginTop="10px";button.textContent="查看維修單與處理進度";
+        button.addEventListener("click",()=>openDetail(order.id));
+        card.append(button);list.append(card);
+      });
+    }
+    async function loadOrders(){
+      $("repairList").replaceChildren();
+      $("repairList").append(Object.assign(document.createElement("div"),{className:"empty",textContent:"正在載入維修紀錄…"}));
+      try{
+        const params=new URLSearchParams({limit:"100"});
+        if($("statusFilter").value)params.set("status",$("statusFilter").value);
+        if($("searchInput").value.trim())params.set("q",$("searchInput").value.trim());
+        state.orders=await api(path("?"+params.toString()));
+        $("listCount").textContent="顯示 "+state.orders.length+" 筆維修單";
+        renderOrders(state.orders);
+      }catch(error){
+        $("repairList").replaceChildren(Object.assign(document.createElement("div"),{className:"empty",textContent:error.message}));
+        $("listCount").textContent="讀取失敗";
+      }
+    }
+    function fieldDetail(label,value){
+      const div=document.createElement("div");div.className="detail";
+      const small=document.createElement("small");small.textContent=label;
+      const strong=document.createElement("strong");strong.textContent=value||"—";
+      div.append(small,strong);return div;
+    }
+    function detailLine(line){
+      const card=document.createElement("article");card.className="line-card";
+      const head=document.createElement("div");head.className="line-head";
+      const title=document.createElement("h3");title.textContent=line.product_name_snapshot||"未命名物件";
+      head.append(title,statusPill(line.status));card.append(head);
+      const details=document.createElement("div");details.className="line-details";
+      details.append(
+        fieldDetail("所有權",line.ownership_type==="CUSTOMER"?"客戶自有（不動庫存）":"店內商品"),
+        fieldDetail("商品編號",line.product_code_snapshot),
+        fieldDetail("重量",line.net_weight_snapshot==null?"—":line.net_weight_snapshot+" "+(line.weight_unit_code_snapshot==="QIAN"?"錢":line.weight_unit_code_snapshot==="GRAM"?"公克":line.weight_unit_code_snapshot||"")),
+        fieldDetail("維修估價",Number(line.quoted_fee||0).toLocaleString("zh-TW")+" 元"),
+        fieldDetail("同意金額",line.agreed_fee==null?"尚未確認":Number(line.agreed_fee).toLocaleString("zh-TW")+" 元"),
+        fieldDetail("顧客需求",line.requested_work),
+        fieldDetail("外觀／損傷",line.damage_description),
+        fieldDetail("收到配件",line.accessories_received)
+      );
+      card.append(details);
+      if(line.status==="PENDING_SEND"){
+        const actions=document.createElement("div");actions.className="line-actions";
+        const button=document.createElement("button");button.type="button";button.className="primary";button.textContent="確認送修";
+        button.addEventListener("click",()=>runLineAction(line,"send"));
+        actions.append(button);card.append(actions);
+      }else if(line.status==="IN_REPAIR"){
+        const actions=document.createElement("div");actions.className="line-actions";
+        if(line.ownership_type==="COMPANY"){
+          const label=document.createElement("label");label.textContent="返店入庫位置";
+          const select=document.createElement("select");
+          fillSelect(select,locationsForSite(state.activeOrder.site_id),{
+            placeholder="選擇返店位置",
+            labelFn:l=>optionLabel(l.code,l.name)
+          });
+          if(line.return_location_id)select.value=line.return_location_id;
+          else if(line.source_location_id)select.value=line.source_location_id;
+          label.append(select);actions.append(label);card.dataset.returnLocationSelect="true";
+          card._returnLocationSelect=select;
+        }
+        const button=document.createElement("button");button.type="button";button.className="primary";button.textContent="確認維修返店";
+        button.addEventListener("click",()=>runLineAction(line,"return",card._returnLocationSelect?.value||null));
+        actions.append(button);card.append(actions);
+      }else if(line.status==="READY_FOR_PICKUP"){
+        const actions=document.createElement("div");actions.className="line-actions";
+        const button=document.createElement("button");button.type="button";button.className="primary";button.textContent="完成交件";
+        button.addEventListener("click",()=>runLineAction(line,"complete"));
+        actions.append(button);card.append(actions);
+      }
+      return card;
+    }
+    function renderDetail(order){
+      state.activeOrder=order;
+      $("dialogTitle").textContent=order.repair_no;
+      $("dialogMeta").textContent=order.customer_name+"｜"+(order.customer_phone||"未留電話")+"｜"+new Date(order.received_at).toLocaleString("zh-TW",{hour12:false});
+      const lines=$("detailLines");lines.replaceChildren();
+      (order.lines||[]).forEach(line=>lines.append(detailLine(line)));
+      const events=$("eventList");events.replaceChildren();
+      (order.events||[]).forEach(event=>{
+        const item=document.createElement("div");item.className="event";
+        const strong=document.createElement("strong");strong.textContent=eventLabels[event.event_type]||event.event_type;
+        const small=document.createElement("small");
+        const when=new Date(event.occurred_at).toLocaleString("zh-TW",{hour12:false});
+        const transition=event.from_status&&event.to_status?"｜"+(statusLabels[event.from_status]||event.from_status)+" → "+(statusLabels[event.to_status]||event.to_status):"";
+        small.textContent=when+transition+(event.note?"｜"+event.note:"");
+        item.append(strong,small);events.append(item);
+      });
+      if(!order.events?.length)events.append(Object.assign(document.createElement("div"),{className:"muted",textContent:"尚無其他處理歷程。"}));
+      const toolbar=$("orderActions");toolbar.replaceChildren();
+      if(order.lines.every(line=>line.status==="PENDING_SEND")){
+        const cancel=document.createElement("button");cancel.type="button";cancel.className="danger";cancel.textContent="取消整張維修單";
+        cancel.addEventListener("click",()=>cancelOrder(order.id));toolbar.append(cancel);
+      }
+    }
+    async function openDetail(id){
+      try{
+        const order=await api(path("/"+encodeURIComponent(id)));
+        renderDetail(order);$("detailDialog").showModal();
+      }catch(error){setNotice(error.message,"error");}
+    }
+    async function refreshDetail(){
+      if(!state.activeOrder)return;
+      const order=await api(path("/"+encodeURIComponent(state.activeOrder.id)));
+      renderDetail(order);
+      await loadOrders();
+    }
+    async function runLineAction(line,action,returnLocationId=null){
+      try{
+        setDialogNotice("正在更新維修進度…");
+        let suffix="/"+encodeURIComponent(state.activeOrder.id)+"/"+action;
+        let payload;
+        if(action==="send"||action==="complete")payload={line_ids:[line.id]};
+        else payload={lines:[{line_id:line.id,return_location_id:returnLocationId||null}]};
+        await api(path(suffix),{method:"POST",body:JSON.stringify(payload)});
+        setDialogNotice("維修進度已更新。");
+        await refreshDetail();
+      }catch(error){setDialogNotice(error.message,"error");}
+    }
+    async function cancelOrder(id){
+      if(!confirm("確定取消這張維修單？只允許尚未送修的明細取消。"))return;
+      try{
+        await api(path("/"+encodeURIComponent(id)+"/cancel"),{method:"POST"});
+        setDialogNotice("維修單已取消。");await refreshDetail();
+      }catch(error){setDialogNotice(error.message,"error");}
+    }
+    function resetForm(){
+      $("repairForm").reset();
+      $("draftLines").replaceChildren();
+      state.lineSequence=0;
+      addDraftLine();
+    }
+    async function submitRepair(event){
+      event.preventDefault();
+      const cards=[...$("draftLines").querySelectorAll(".draft-line")];
+      if(!cards.length){setNotice("請至少新增一件維修物件。","warning");return;}
+      if(!$("siteId").value){setNotice("請先選擇收件據點。","warning");return;}
+      const lines=[];
+      try{
+        for(const card of cards){
+          const line=buildLinePayload(card);
+          if(!line.requested_work)throw new Error("每件維修物件都要填寫顧客維修需求。");
+          if(line.ownership_type==="CUSTOMER"&&!line.product_name)throw new Error("請填寫客戶自有物件名稱。");
+          if(line.ownership_type==="COMPANY"&&(!line.product_id||!line.source_location_id))throw new Error("店內商品請選擇商品及有庫存的送修位置。");
+          lines.push(line);
+        }
+      }catch(error){setNotice(error.message,"warning");return;}
+      const payload={
+        site_id:$("siteId").value,
+        customer_name:$("customerName").value.trim(),
+        customer_phone:$("customerPhone").value.trim()||null,
+        expected_completion_at:$("expectedAt").value||null,
+        repair_vendor_name:$("vendorName").value.trim()||null,
+        repair_vendor_contact:$("vendorContact").value.trim()||null,
+        note:$("orderNote").value.trim()||null,
+        lines
+      };
+      const button=$("saveRepairButton");button.disabled=true;button.textContent="正在建立…";
+      try{
+        const created=await api(path(""),{method:"POST",body:JSON.stringify(payload)});
+        setNotice("維修單 "+created.repair_no+" 已建立。尚未送修的物件不會異動庫存。");
+        resetForm();
+        switchTab("list");
+        await loadOrders();
+        renderDetail(created);$("detailDialog").showModal();
+      }catch(error){setNotice(error.message,"error");}
+      finally{button.disabled=false;button.textContent="建立維修單";}
+    }
+    async function loadWorkspace(){
+      if(!companyId){setNotice("缺少公司識別資訊，請從員工工作區重新進入。","warning");return;}
+      try{
+        const workspace=await api("/auth/google/workspace");
+        const membership=(workspace.memberships||[]).find(item=>item.company_id===companyId);
+        if(!membership||membership.status!=="ACTIVE"){throw new Error("目前帳號沒有這間公司的有效成員資格。");}
+        const repairGrant=(membership.permissions||[]).find(item=>item.code==="repairs.view");
+        if(!repairGrant||!repairGrant.is_allowed||repairGrant.data_scope!=="ALL"){
+          throw new Error("尚未授予全公司維修紀錄查看權限，請聯絡管理者。");
+        }
+        $("displayName").textContent=workspace.user?.display_name||"維修工作台";
+        $("companyName").textContent=membership.company_name||"目前公司";
+        state.options=await api(path("/options"));
+        fillSelect($("siteId"),state.options.sites||[],{
+          placeholder="選擇收件據點",
+          labelFn:site=>optionLabel(site.code,site.name)
+        });
+        if(state.options.sites?.length===1)$("siteId").value=state.options.sites[0].id;
+        resetForm();
+        $("workPanel").hidden=false;
+        setNotice("已確認公司與維修查看權限。客戶自有物件不會異動店內庫存；店內商品送修、返店才會產生庫存流水。");
+        await loadOrders();
+      }catch(error){setNotice(error.message||"目前無法載入維修工作台。","error");}
+    }
+    $("listTab").addEventListener("click",()=>switchTab("list"));
+    $("newTab").addEventListener("click",()=>switchTab("new"));
+    $("addLineButton").addEventListener("click",addDraftLine);
+    $("siteId").addEventListener("change",()=>[...$("draftLines").querySelectorAll(".draft-line")].forEach(updateDraftLine));
+    $("repairForm").addEventListener("submit",submitRepair);
+    $("searchButton").addEventListener("click",loadOrders);
+    $("searchInput").addEventListener("keydown",event=>{if(event.key==="Enter")loadOrders();});
+    $("statusFilter").addEventListener("change",loadOrders);
+    $("refreshButton").addEventListener("click",async()=>{await loadOrders();setNotice("維修紀錄已重新整理。");});
+    $("closeDialog").addEventListener("click",()=>$("detailDialog").close());
+    $("detailDialog").addEventListener("click",event=>{if(event.target===$("detailDialog"))$("detailDialog").close();});
+    loadWorkspace();
+  </script>
+  <script src="/pwa.js" defer></script>
+</body>
+</html>
