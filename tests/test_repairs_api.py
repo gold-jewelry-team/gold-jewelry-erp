@@ -503,3 +503,147 @@ def test_repair_cannot_return_before_send_or_cancel_after_send():
         app.dependency_overrides.clear()
         client.close()
         engine.dispose()
+
+
+def _create_customer_repair_for_lifecycle(client, *, company_id, site_id, customer_name, requested_work="補強戒台"):
+    response = client.post(f"/companies/{company_id}/repairs", json={
+        "site_id": str(site_id),
+        "customer_name": customer_name,
+        "customer_phone": "0912000000",
+        "lines": [{
+            "ownership_type": "CUSTOMER",
+            "product_name": "客戶自有黃金戒指",
+            "material_code": "9999",
+            "net_weight": "0.8500",
+            "weight_unit_code": "QIAN",
+            "damage_description": "戒台爪位鬆動",
+            "requested_work": requested_work,
+            "quoted_fee": "600",
+            "agreed_fee": "500",
+        }],
+    })
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_repair_order_and_line_updates_are_audited_and_locked_after_send():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    try:
+        order = _create_customer_repair_for_lifecycle(
+            client, company_id=ids["company"], site_id=ids["site"],
+            customer_name="王小姐",
+        )
+        line = order["lines"][0]
+
+        updated_order = client.patch(f"{base}/{order['id']}", json={
+            "customer_name": "王小姐（已更新）",
+            "customer_phone": "0933000000",
+            "note": "已與顧客確認收件內容",
+        })
+        assert updated_order.status_code == 200, updated_order.text
+        assert updated_order.json()["customer_name"] == "王小姐（已更新）"
+        assert updated_order.json()["customer_phone"] == "0933000000"
+
+        updated_line = client.patch(
+            f"{base}/{order['id']}/lines/{line['id']}",
+            json={
+                "requested_work": "補強戒台並檢查爪位",
+                "damage_description": "戒台爪位鬆動，已再次確認",
+                "quoted_fee": "800",
+                "agreed_fee": "750",
+            },
+        )
+        assert updated_line.status_code == 200, updated_line.text
+        assert updated_line.json()["requested_work"] == "補強戒台並檢查爪位"
+        assert Decimal(str(updated_line.json()["quoted_fee"])) == Decimal("800.00")
+        assert Decimal(str(updated_line.json()["agreed_fee"])) == Decimal("750.00")
+
+        sent = client.post(f"{base}/{order['id']}/send", json={
+            "line_ids": [line["id"]],
+        })
+        assert sent.status_code == 200, sent.text
+        assert sent.json()["lines"][0]["status"] == "IN_REPAIR"
+
+        locked_order = client.patch(f"{base}/{order['id']}", json={
+            "customer_name": "不應覆寫的名稱",
+        })
+        assert locked_order.status_code == 409
+
+        locked_line = client.patch(
+            f"{base}/{order['id']}/lines/{line['id']}",
+            json={"requested_work": "不應覆寫的維修內容"},
+        )
+        assert locked_line.status_code == 409
+
+        detail = client.get(f"{base}/{order['id']}")
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["customer_name"] == "王小姐（已更新）"
+        assert detail.json()["lines"][0]["requested_work"] == "補強戒台並檢查爪位"
+        assert sum(event["event_type"] == "UPDATED" for event in detail.json()["events"]) >= 2
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
+
+
+def test_repair_list_filters_and_company_scope_do_not_leak_orders():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    try:
+        own_order = _create_customer_repair_for_lifecycle(
+            client, company_id=ids["company"], site_id=ids["site"],
+            customer_name="周小姐", requested_work="調整戒圍",
+        )
+
+        matching = client.get(base, params={
+            "site_id": str(ids["site"]),
+            "status": "PENDING_SEND",
+            "q": "周小姐",
+            "limit": 5,
+        })
+        assert matching.status_code == 200, matching.text
+        assert [item["id"] for item in matching.json()] == [own_order["id"]]
+
+        no_match = client.get(base, params={"q": "不存在的顧客"})
+        assert no_match.status_code == 200, no_match.text
+        assert no_match.json() == []
+
+        wrong_status = client.get(base, params={"status": "IN_REPAIR"})
+        assert wrong_status.status_code == 200, wrong_status.text
+        assert wrong_status.json() == []
+
+        with TestSession() as db:
+            other_company = Company(
+                code=f"OTHER-{uuid4().hex[:8].upper()}",
+                name="其他公司測試銀樓",
+            )
+            db.add(other_company)
+            db.flush()
+            other_site = Site(
+                company_id=other_company.id,
+                code="OTHER",
+                name="其他公司據點",
+            )
+            db.add(other_site)
+            db.commit()
+            other_company_id = other_company.id
+            other_site_id = other_site.id
+
+        other_order = _create_customer_repair_for_lifecycle(
+            client, company_id=other_company_id, site_id=other_site_id,
+            customer_name="李小姐", requested_work="更換耳針",
+        )
+        other_list = client.get(f"/companies/{other_company_id}/repairs")
+        assert other_list.status_code == 200, other_list.text
+        assert [item["id"] for item in other_list.json()] == [other_order["id"]]
+
+        own_list = client.get(base)
+        assert own_list.status_code == 200, own_list.text
+        assert [item["id"] for item in own_list.json()] == [own_order["id"]]
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
