@@ -579,10 +579,14 @@ def update_repair_order_line(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="請至少提供一個要修改的欄位。")
-    if "requested_work" in changes and changes["requested_work"] is not None:
+    if "requested_work" in changes:
+        if changes["requested_work"] is None:
+            raise HTTPException(status_code=422, detail="維修需求不可為空。")
         changes["requested_work"] = changes["requested_work"].strip()
         if not changes["requested_work"]:
             raise HTTPException(status_code=422, detail="維修需求不可只有空白。")
+    if "quoted_fee" in changes and changes["quoted_fee"] is None:
+        raise HTTPException(status_code=422, detail="維修估價不可為空；如需暫不估價，請填寫 0。")
     if "return_location_id" in changes:
         if line.ownership_type == "CUSTOMER" and changes["return_location_id"] is not None:
             raise HTTPException(status_code=422, detail="客戶自有物件不可指定店內返還儲位。")
