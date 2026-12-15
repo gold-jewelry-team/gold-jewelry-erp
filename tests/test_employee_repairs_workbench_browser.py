@@ -359,17 +359,10 @@ def test_customer_owned_repair_workbench_completes_without_inventory_fields(stat
 def test_company_owned_repair_workbench_uses_stock_source_and_selected_return_location(static_server):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        context, page, page_errors = start_mobile_page(
-            browser,
-            static_server,
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         )
-        state = install_api_routes(page, base_grants())
-        # Install the mock before page load; the shared helper above is used after construction.
-        page.route("**/auth/google/workspace", lambda route: json_response(route, workspace_with(base_grants())))
-        page.route("**/companies/**", lambda route: handle_company_api(route, state))
-        # The test intentionally opens a fresh page below to keep route registration deterministic.
-        context.close()
-        context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
         page = context.new_page()
         page_errors = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
