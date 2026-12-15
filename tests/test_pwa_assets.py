@@ -48,7 +48,7 @@ def test_pwa_raster_icons_are_public_and_have_required_dimensions():
         response = client.get(path)
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("image/png")
-        assert response.content[:8] == b"\\x89PNG\\r\\n\\x1a\\n"
+        assert response.content[:8] == b"\x89PNG\r\n\x1a\n"
         width, height = int.from_bytes(response.content[16:20], "big"), int.from_bytes(response.content[20:24], "big")
         assert (width, height) == (expected_size, expected_size)
 
