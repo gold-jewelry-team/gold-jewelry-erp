@@ -70,7 +70,7 @@ class RepairOrderLine(Base):
         ),
         CheckConstraint(
             "(ownership_type = 'CUSTOMER' AND product_id IS NULL "
-            "AND source_location_id IS NULL AND send_movement_id IS NULL AND return_movement_id IS NULL) "
+            "AND source_location_id IS NULL AND return_location_id IS NULL AND send_movement_id IS NULL AND return_movement_id IS NULL) "
             "OR (ownership_type = 'COMPANY' AND product_id IS NOT NULL AND source_location_id IS NOT NULL)",
             name="ck_repair_order_lines_ownership_links",
         ),
@@ -89,12 +89,14 @@ class RepairOrderLine(Base):
         ),
         Index("ix_repair_order_lines_company_status", "company_id", "status", "created_at"),
         Index("ix_repair_order_lines_order_created", "repair_order_id", "created_at"),
+        UniqueConstraint("send_movement_id", name="uq_repair_order_lines_send_movement"),
+        UniqueConstraint("return_movement_id", name="uq_repair_order_lines_return_movement"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     repair_order_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     company_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="RESTRICT"), nullable=False
+        Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     ownership_type: Mapped[str] = mapped_column(String(12), nullable=False)
     product_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
@@ -121,10 +123,10 @@ class RepairOrderLine(Base):
         Uuid(as_uuid=True), ForeignKey("storage_locations.id", ondelete="RESTRICT"), nullable=True
     )
     send_movement_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("inventory_movements.id", ondelete="RESTRICT"), nullable=True, unique=True
+        Uuid(as_uuid=True), ForeignKey("inventory_movements.id", ondelete="RESTRICT"), nullable=True
     )
     return_movement_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("inventory_movements.id", ondelete="RESTRICT"), nullable=True, unique=True
+        Uuid(as_uuid=True), ForeignKey("inventory_movements.id", ondelete="RESTRICT"), nullable=True
     )
     status: Mapped[str] = mapped_column(
         String(24), nullable=False, default="PENDING_SEND", server_default="PENDING_SEND"
