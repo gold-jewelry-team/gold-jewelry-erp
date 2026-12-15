@@ -191,9 +191,12 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
             required.add("inventory.create")
 
     if root == "repairs":
+        if verb == "GET" and endpoint == "options":
+            # The repair form needs active sites, products, locations and stock choices.
+            required.update({"company_settings.view", "products.view", "inventory.view"})
         if verb == "POST" and len(tail) == 1:
             # A repair intake may reference an in-company product and stock location.
-            required.update({"products.view", "inventory.view"})
+            required.update({"company_settings.view", "products.view", "inventory.view"})
         if verb == "POST" and endpoint in {"send", "return"}:
             # These operations may append a real repair send/return inventory movement.
             required.add("inventory.create")
