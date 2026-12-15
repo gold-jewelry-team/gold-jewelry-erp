@@ -215,7 +215,7 @@ test("repair movement history explains unavailable document tracing without offe
 
 test("inventory movement history links only exact repair order line references", () => {
   const start = html.indexOf("function inventoryMovementSourceAction(row){");
-  const end = html.indexOf("\\nfunction renderInventoryMovementEntries", start);
+  const end = html.indexOf("\nfunction renderInventoryMovementEntries", start);
   assert.ok(start >= 0 && end > start, "inventory source helper must have a stable boundary");
   const context = { escapeHtml: value => String(value ?? "") };
   vm.createContext(context);
@@ -256,7 +256,7 @@ test("inventory movement history links only exact repair order line references",
 
 test("repair movement source view renders the exact repair order and line as read-only", () => {
   const start = html.indexOf("function renderStockHistorySourceDocument(source,record){");
-  const end = html.indexOf("\\nfunction renderInventoryStocktakeSource", start);
+  const end = html.indexOf("\nfunction renderInventoryStocktakeSource", start);
   assert.ok(start >= 0 && end > start, "source renderer must have a stable boundary");
   const context = {
     escapeHtml: value => String(value ?? ""),
@@ -308,7 +308,7 @@ test("repair movement source view renders the exact repair order and line as rea
 });
 
 test("inventory history opens the verified repair endpoint and never guesses old repair references", () => {
-  assert.match(html, /source\\.document_type===\\"REPAIR\\"/);
-  assert.match(html, /\\/companies\\/\\"\+companyId\+\\"\\/repairs\\/\\"\+encodeURIComponent\\(source\\.document_id\\)/);
-  assert.match(html, /row\\.reference_type===\\"REPAIR_ORDER_LINE\\"/);
+  assert.ok(html.includes('source.document_type==="REPAIR"'));
+  assert.ok(html.includes('"/companies/"+companyId+"/repairs/"+encodeURIComponent(source.document_id)'));
+  assert.ok(html.includes('row.reference_type==="REPAIR_ORDER_LINE"'));
 });
