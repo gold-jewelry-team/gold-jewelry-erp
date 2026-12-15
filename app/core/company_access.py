@@ -29,7 +29,7 @@ COMPANY_PATH_RE = re.compile(
 VOID_ENDPOINTS = {"void", "cancel", "deactivate", "reject", "reverse"}
 UPDATE_ENDPOINTS = {
     "submit", "receive", "complete", "review", "match", "ignore",
-    "approve", "suspend", "reactivate", "status", "retry", "restore", "pay", "send", "return",
+    "approve", "suspend", "reactivate", "status", "retry", "restore", "pay",
 }
 
 # OWN is deliberately limited to independent transaction lists. Shared master
@@ -143,6 +143,8 @@ def permission_for_request(path: str, method: str) -> str:
         elif root == "inventory" and "operation-requests" in tail and endpoint == "retry":
             # Recovery can create a new inventory ledger row; it is not an ordinary edit.
             action = "create"
+        elif root == "repairs" and endpoint in {"send", "return"}:
+            action = "update"
         elif endpoint in VOID_ENDPOINTS:
             action = "void"
         elif endpoint in UPDATE_ENDPOINTS:
