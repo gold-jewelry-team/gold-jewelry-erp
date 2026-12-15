@@ -70,3 +70,17 @@ def test_pwa_assets_are_linked_from_existing_workspaces():
         assert 'rel="manifest"' in html, page.name
         assert 'src="/pwa.js"' in html, page.name
         assert 'rel="apple-touch-icon"' in html, page.name
+
+def test_pwa_public_routes_are_registered_exactly_once():
+    route_paths = [route.path for route in app.routes]
+    for path in (
+        "/manifest.webmanifest",
+        "/service-worker.js",
+        "/pwa.js",
+        "/pwa-icon.svg",
+        "/pwa-icon-192.png",
+        "/pwa-icon-512.png",
+        "/offline",
+    ):
+        assert route_paths.count(path) == 1, path
+
