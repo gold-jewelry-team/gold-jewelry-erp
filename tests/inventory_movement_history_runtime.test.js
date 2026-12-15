@@ -312,3 +312,45 @@ test("inventory history opens the verified repair endpoint and never guesses old
   assert.ok(html.includes('"/companies/"+companyId+"/repairs/"+encodeURIComponent(source.document_id)'));
   assert.ok(html.includes('row.reference_type==="REPAIR_ORDER_LINE"'));
 });
+
+
+test("product detail history also distinguishes new repair links from legacy movements", () => {
+  const start = html.indexOf("function renderInventoryStockHistory(rows,locations){");
+  const end = html.indexOf("\nfunction renderStockHistorySourceDocument", start);
+  assert.ok(start >= 0 && end > start, "product history renderer must have a stable boundary");
+  const context = {
+    escapeHtml: value => String(value ?? ""),
+    goldUnitLabel: value => String(value ?? ""),
+    movementTypeLabels: { REPAIR_SEND: "送修", REPAIR_RETURN: "維修返還" },
+    formatStockQuantity: value => String(value ?? "")
+  };
+  vm.createContext(context);
+  vm.runInContext(
+    html.slice(start, end) + ";globalThis.renderInventoryStockHistory=renderInventoryStockHistory;",
+    context
+  );
+  const base = {
+    id: "movement-legacy",
+    product_id: "product-1",
+    movement_type: "REPAIR_SEND",
+    from_location_id: "location-1",
+    to_location_id: null,
+    quantity: "1.000",
+    weight: null,
+    reference_id: "legacy-reference",
+    reference_type: "REPAIR_ORDER",
+    occurred_at: "2026-12-15T01:00:00Z"
+  };
+  const legacy = context.renderInventoryStockHistory([base], []);
+  assert.match(legacy, /目前尚無可核對的維修單據/);
+  assert.doesNotMatch(legacy, /data-stock-history-source=/);
+
+  const linked = context.renderInventoryStockHistory([{
+    ...base,
+    id: "movement-linked",
+    reference_id: "repair-line-001",
+    reference_type: "REPAIR_ORDER_LINE"
+  }], []);
+  assert.match(linked, /data-stock-history-source="movement-linked"/);
+  assert.match(linked, /data-stock-history-repair="true"/);
+});
