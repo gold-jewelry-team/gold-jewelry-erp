@@ -576,7 +576,9 @@
       }catch(error){setDialogNotice(error.message,"error");}
     }
     function resetForm(){
+      const selectedSiteId=$("siteId").value;
       $("repairForm").reset();
+      $("siteId").value=selectedSiteId;
       $("draftLines").replaceChildren();
       state.lineSequence=0;
       addDraftLine();
