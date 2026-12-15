@@ -90,3 +90,17 @@ def test_pwa_public_routes_are_registered_exactly_once():
     ):
         assert route_paths.count(path) == 1, path
 
+
+def test_pwa_install_prompt_is_in_page_flow_and_does_not_overlap_floating_controls():
+    source = (STATIC_DIR / "pwa.js").read_text(encoding="utf-8")
+    assert 'banner.className = "pwa-install-banner"' in source
+    assert 'document.body.prepend(banner)' in source
+    assert 'banner.setAttribute("role", "region")' in source
+    assert ".pwa-install-banner{" in source
+    assert "@media(max-width:420px)" in source
+    assert ".pwa-install-button{width:100%}" in source
+    # The install CTA must not become another fixed corner control.
+    assert "position:fixed" not in source
+    assert "right:14px" not in source
+    assert "bottom:calc(" not in source
+    assert "z-index:9998" not in source
