@@ -53,6 +53,11 @@
     @media(min-width:600px){header{padding-left:max(18px,calc((100% - 724px)/2));padding-right:max(18px,calc((100% - 724px)/2))}main{padding-top:20px}}
   </style>
 <link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
   <header>
@@ -272,5 +277,6 @@
     });
     loadWorkspace();
   </script>
+  <script src="/pwa.js" defer></script>
 </body>
 </html>
