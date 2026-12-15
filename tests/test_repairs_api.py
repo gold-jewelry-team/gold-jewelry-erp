@@ -305,9 +305,9 @@ def test_repair_workspace_options_only_returns_active_company_master_data():
         assert any(
             row["product_id"] == str(ids["product"])
             and row["location_id"] == str(ids["show"])
-            and row["quantity"] == "1.000"
+            and Decimal(str(row["quantity"])) == Decimal("1.000")
             for row in data["stock"]
-        )
+        ), data["stock"]
     finally:
         app.dependency_overrides.clear()
         client.close()
