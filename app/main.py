@@ -287,50 +287,6 @@ def offline_page() -> FileResponse:
     )
 
 
-@app.get("/manifest.webmanifest", tags=["workspace"], include_in_schema=False)
-def pwa_manifest() -> FileResponse:
-    return FileResponse(
-        Path(__file__).parent / "static" / "manifest.webmanifest",
-        media_type="application/manifest+json",
-        headers={"Cache-Control": "no-cache"},
-    )
-
-
-@app.get("/service-worker.js", tags=["workspace"], include_in_schema=False)
-def pwa_service_worker() -> FileResponse:
-    return FileResponse(
-        Path(__file__).parent / "static" / "service-worker.js",
-        media_type="application/javascript",
-        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
-    )
-
-
-@app.get("/pwa.js", tags=["workspace"], include_in_schema=False)
-def pwa_client_script() -> FileResponse:
-    return FileResponse(
-        Path(__file__).parent / "static" / "pwa.js",
-        media_type="application/javascript",
-        headers={"Cache-Control": "public, max-age=3600"},
-    )
-
-
-@app.get("/pwa-icon.svg", tags=["workspace"], include_in_schema=False)
-def pwa_icon() -> FileResponse:
-    return FileResponse(
-        Path(__file__).parent / "static" / "pwa-icon.svg",
-        media_type="image/svg+xml",
-        headers={"Cache-Control": "public, max-age=86400"},
-    )
-
-
-@app.get("/offline", tags=["workspace"], include_in_schema=False)
-def offline_page() -> FileResponse:
-    return FileResponse(
-        Path(__file__).parent / "static" / "offline.html",
-        headers={"Cache-Control": "no-store"},
-    )
-
-
 @app.get("/", tags=["system"])
 def root() -> dict[str, str]:
     return {"name": settings.app_name, "status": "ok", "docs": "/docs"}

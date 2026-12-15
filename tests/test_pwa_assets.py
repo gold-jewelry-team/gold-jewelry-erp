@@ -13,7 +13,7 @@ def test_pwa_manifest_is_public_and_installable():
     assert response.status_code == 200
     manifest = response.json()
     assert manifest["name"] == "黃金珠寶 ERP"
-    assert manifest["start_url"] == "/"
+    assert manifest["start_url"] == "/app"
     assert manifest["scope"] == "/"
     assert manifest["display"] == "standalone"
     assert {icon["sizes"] for icon in manifest["icons"]} >= {"192x192", "512x512", "any"}
@@ -70,3 +70,23 @@ def test_pwa_assets_are_linked_from_existing_workspaces():
         assert 'rel="manifest"' in html, page.name
         assert 'src="/pwa.js"' in html, page.name
         assert 'rel="apple-touch-icon"' in html, page.name
+
+def test_pwa_public_routes_are_registered_exactly_once():
+    # Newer FastAPI versions may expose _IncludedRouter wrappers alongside
+    # concrete routes; only concrete route objects carry a path attribute.
+    route_paths = [
+        route_path
+        for route in app.routes
+        if (route_path := getattr(route, "path", None)) is not None
+    ]
+    for path in (
+        "/manifest.webmanifest",
+        "/service-worker.js",
+        "/pwa.js",
+        "/pwa-icon.svg",
+        "/pwa-icon-192.png",
+        "/pwa-icon-512.png",
+        "/offline",
+    ):
+        assert route_paths.count(path) == 1, path
+
