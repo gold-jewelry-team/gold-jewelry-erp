@@ -2,11 +2,12 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
-def test_alembic_history_is_a_single_linear_chain_through_inventory_movement_history_index():
+def test_alembic_history_is_a_single_linear_chain_through_repair_management():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0045_move_cursor_idx"]
+    assert script.get_heads() == ["0046_repair_management"]
 
     expected = [
+        "0046_repair_management",
         "0045_move_cursor_idx",
         "0044_stocktake_batches",
         "0043_bank_reconciliation_reviews",
