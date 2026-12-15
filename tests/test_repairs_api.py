@@ -312,3 +312,194 @@ def test_repair_workspace_options_only_returns_active_company_master_data():
         app.dependency_overrides.clear()
         client.close()
         engine.dispose()
+
+
+
+def test_company_repair_return_batch_rolls_back_when_any_destination_is_invalid():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    try:
+        with TestSession() as db:
+            second_product = Product(
+                company_id=ids["company"],
+                product_code="RPR-G-002",
+                name="測試黃金耳環",
+                material_code="9999",
+                gross_weight=Decimal("1.0000"),
+                net_weight=Decimal("0.9000"),
+                weight_unit_code="QIAN",
+            )
+            db.add(second_product)
+            db.flush()
+            second_product_id = second_product.id
+            db.add(InventoryMovement(
+                company_id=ids["company"],
+                site_id=ids["site"],
+                product_id=second_product_id,
+                movement_type="RECEIPT",
+                to_location_id=ids["show"],
+                quantity=Decimal("1"),
+                weight=Decimal("0.9000"),
+                weight_unit_code="QIAN",
+                reference_type="TEST_RECEIPT",
+                reference_id=uuid4(),
+            ))
+            db.commit()
+
+        created = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "批次回滾測試顧客",
+            "lines": [
+                {
+                    "ownership_type": "COMPANY",
+                    "product_id": str(ids["product"]),
+                    "source_location_id": str(ids["show"]),
+                    "return_location_id": str(ids["safe"]),
+                    "requested_work": "測試第一件維修",
+                },
+                {
+                    "ownership_type": "COMPANY",
+                    "product_id": str(second_product_id),
+                    "source_location_id": str(ids["show"]),
+                    "return_location_id": str(ids["safe"]),
+                    "requested_work": "測試第二件維修",
+                },
+            ],
+        })
+        assert created.status_code == 201, created.text
+        order = created.json()
+        lines = sorted(order["lines"], key=lambda row: row["id"])
+        line_ids = [line["id"] for line in lines]
+
+        sent = client.post(
+            f"{base}/{order['id']}/send",
+            json={"line_ids": line_ids},
+        )
+        assert sent.status_code == 200, sent.text
+        assert all(line["status"] == "IN_REPAIR" for line in sent.json()["lines"])
+
+        returned = client.post(
+            f"{base}/{order['id']}/return",
+            json={
+                "lines": [
+                    {
+                        "line_id": line_ids[0],
+                        "return_location_id": str(ids["safe"]),
+                    },
+                    {
+                        "line_id": line_ids[1],
+                        "return_location_id": str(uuid4()),
+                    },
+                ],
+            },
+        )
+        assert returned.status_code == 422, returned.text
+
+        with TestSession() as db:
+            saved_lines = list(db.scalars(
+                select(RepairOrderLine)
+                .where(RepairOrderLine.repair_order_id == UUID(order["id"]))
+                .order_by(RepairOrderLine.id)
+            ).all())
+            assert len(saved_lines) == 2
+            assert all(line.status == "IN_REPAIR" for line in saved_lines)
+            assert all(line.return_movement_id is None for line in saved_lines)
+
+            movements = list(db.scalars(select(InventoryMovement).where(
+                InventoryMovement.company_id == ids["company"],
+                InventoryMovement.reference_type == "REPAIR_ORDER_LINE",
+                InventoryMovement.reference_id.in_([UUID(value) for value in line_ids]),
+            )).all())
+            assert [row.movement_type for row in movements].count("REPAIR_SEND") == 2
+            assert [row.movement_type for row in movements].count("REPAIR_RETURN") == 0
+
+            return_events = db.scalar(select(RepairOrderEvent).where(
+                RepairOrderEvent.repair_order_id == UUID(order["id"]),
+                RepairOrderEvent.event_type == "RETURN",
+            ))
+            assert return_events is None
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
+
+
+def test_repair_cannot_return_before_send_or_cancel_after_send():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    try:
+        created = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "維修狀態驗證顧客",
+            "lines": [{
+                "ownership_type": "CUSTOMER",
+                "product_name": "顧客自有金戒指",
+                "requested_work": "檢查戒台",
+            }],
+        })
+        assert created.status_code == 201, created.text
+        order = created.json()
+        line_id = order["lines"][0]["id"]
+
+        early_return = client.post(
+            f"{base}/{order['id']}/return",
+            json={"lines": [{"line_id": line_id, "return_location_id": None}]},
+        )
+        assert early_return.status_code == 409
+
+        cancelled = client.post(f"{base}/{order['id']}/cancel")
+        assert cancelled.status_code == 200, cancelled.text
+        assert cancelled.json()["lines"][0]["status"] == "CANCELLED"
+
+        repeated_cancel = client.post(f"{base}/{order['id']}/cancel")
+        assert repeated_cancel.status_code == 200, repeated_cancel.text
+        assert repeated_cancel.json()["lines"][0]["status"] == "CANCELLED"
+
+        send_after_cancel = client.post(
+            f"{base}/{order['id']}/send",
+            json={"line_ids": [line_id]},
+        )
+        assert send_after_cancel.status_code == 409
+
+        sent_order_response = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "送修後不可取消測試顧客",
+            "lines": [{
+                "ownership_type": "CUSTOMER",
+                "product_name": "顧客自有黃金耳環",
+                "requested_work": "檢查耳針",
+            }],
+        })
+        assert sent_order_response.status_code == 201, sent_order_response.text
+        sent_order = sent_order_response.json()
+        sent_line_id = sent_order["lines"][0]["id"]
+        sent = client.post(
+            f"{base}/{sent_order['id']}/send",
+            json={"line_ids": [sent_line_id]},
+        )
+        assert sent.status_code == 200, sent.text
+        assert sent.json()["lines"][0]["status"] == "IN_REPAIR"
+
+        cancel_after_send = client.post(f"{base}/{sent_order['id']}/cancel")
+        assert cancel_after_send.status_code == 409
+
+        with TestSession() as db:
+            movements = list(db.scalars(select(InventoryMovement).where(
+                InventoryMovement.company_id == ids["company"]
+            )).all())
+            assert len(movements) == 1
+            assert movements[0].movement_type == "RECEIPT"
+            cancelled_events = list(db.scalars(select(RepairOrderEvent).where(
+                RepairOrderEvent.repair_order_id == UUID(order["id"])
+            )).all())
+            assert {event.event_type for event in cancelled_events} == {"CREATED", "CANCEL"}
+            sent_events = list(db.scalars(select(RepairOrderEvent).where(
+                RepairOrderEvent.repair_order_id == UUID(sent_order["id"])
+            )).all())
+            assert {event.event_type for event in sent_events} == {"CREATED", "SEND"}
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()

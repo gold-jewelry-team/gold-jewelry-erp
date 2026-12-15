@@ -53,6 +53,8 @@ jobs:
         run: pytest -q tests/test_access_control_ui_browser.py
       - name: Run employee supplier payable workbench browser tests
         run: pytest -q tests/test_employee_payables_workbench_browser.py
+      - name: Run employee jewelry repair workbench browser tests
+        run: pytest -q tests/test_employee_repairs_workbench_browser.py
       - name: Check inline browser JavaScript syntax
         run: |
           python - <<'PY'
