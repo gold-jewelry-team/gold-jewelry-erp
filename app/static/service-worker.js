@@ -1,7 +1,7 @@
 /* Safe PWA cache: app shells are not cached; private API responses are never intercepted. */
 "use strict";
 
-const CACHE_NAME = "gold-jewelry-erp-static-v1";
+const CACHE_NAME = "gold-jewelry-erp-static-v2";
 const CORE_ASSETS = [
   "/offline",
   "/manifest.webmanifest",

@@ -104,3 +104,11 @@ def test_pwa_install_prompt_is_in_page_flow_and_does_not_overlap_floating_contro
     assert "right:14px" not in source
     assert "bottom:calc(" not in source
     assert "z-index:9998" not in source
+
+def test_pwa_service_worker_bumps_cache_version_to_refresh_updated_install_assets():
+    source = (STATIC_DIR / "service-worker.js").read_text(encoding="utf-8")
+    assert 'const CACHE_NAME = "gold-jewelry-erp-static-v2";' in source
+    assert "gold-jewelry-erp-static-v1" not in source
+    assert 'cache.addAll(CORE_ASSETS)' in source
+    assert 'self.skipWaiting()' in source
+    assert 'names.filter((name) => name.startsWith("gold-jewelry-erp-") && name !== CACHE_NAME)' in source
