@@ -323,18 +323,18 @@
       if(company){
         const products=state.options.products||[];
         fillSelect(productSelect,products,{
-          placeholder="選擇商品",
+          placeholder:"選擇商品",
           labelFn:p=>optionLabel(p.product_code,p.name)
         });
         const locations=locationsForSite(siteId);
         fillSelect(destinationSelect,locations,{
-          placeholder="返店時再選也可以",
+          placeholder:"返店時再選也可以",
           labelFn:l=>optionLabel(l.code,l.name)
         });
         const productId=productSelect.value;
         const stocked=stockFor(siteId,productId);
         fillSelect(sourceSelect,locations.filter(location=>stocked.some(stock=>stock.location_id===location.id)),{
-          placeholder="選擇有庫存的位置",
+          placeholder:"選擇有庫存的位置",
           labelFn:l=>{
             const row=stocked.find(stock=>stock.location_id===l.id);
             return optionLabel(l.code,l.name)+"（可用 "+row.quantity+"）";
