@@ -3656,11 +3656,13 @@ function renderInventoryStockHistory(rows,locations){
  const operationSourceSupported=Boolean(row.reference_id&&["MANUAL_TRANSFER","MANUAL_ADJUSTMENT"].includes(row.reference_type));
  const stocktakeSourceSupported=Boolean(row.reference_id&&row.reference_type==="STOCKTAKE");
  const documentSourceSupported=Boolean(row.reference_id&&["PURCHASE_LINE","SALE_LINE","SALE_RETURN_LINE"].includes(row.reference_type));
+ const repairMovement=["REPAIR_SEND","REPAIR_RETURN"].includes(row.movement_type);
+ const repairUnavailable=repairMovement&&!repairSourceSupported;
  const sourceSupported=repairSourceSupported||operationSourceSupported||stocktakeSourceSupported||documentSourceSupported;
  const sourceLabel=operationSourceSupported?'操作紀錄':stocktakeSourceSupported?'盤點紀錄':repairSourceSupported?'維修單據':'來源單據';
  const sourceAction=sourceSupported
   ?'<div class="stock-history-source-actions"><button class="secondary" type="button" data-stock-history-source="'+escapeHtml(row.id)+'" data-stock-history-operation="'+String(operationSourceSupported)+'" data-stock-history-stocktake="'+String(stocktakeSourceSupported)+'" data-stock-history-repair="'+String(repairSourceSupported)+'" aria-expanded="false">查看'+sourceLabel+'</button></div><div class="stock-history-source-view" data-stock-history-source-view hidden></div>'
-  :'';
+  :repairUnavailable?'<p class="stock-history-source-note">目前尚無可核對的維修單據</p>':'';
 
   return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(movementTypeLabels[row.movement_type]||"其他庫存異動")+'</strong><span class="stock-history-entry-time">'+escapeHtml(occurredAt)+'</span><strong class="stock-history-quantity">'+escapeHtml(formatStockQuantity(row.quantity))+' 件</strong></div><div class="stock-history-route">來源：'+escapeHtml(from)+' → 目的：'+escapeHtml(to)+'</div><div class="stock-history-meta">'+weight+reference+'<span>異動流水 ID：'+escapeHtml(row.id||"—")+'</span>'+note+'</div>'+sourceAction+'</article>';
  }).join("");
