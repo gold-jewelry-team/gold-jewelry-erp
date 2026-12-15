@@ -1,0 +1,709 @@
+from collections import Counter
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+
+from app.core.actor_context import current_actor
+from app.db.session import SessionLocal
+from app.models.company import Company
+from app.models.inventory import InventoryMovement
+from app.models.product import Product
+from app.models.repair import RepairOrder, RepairOrderEvent, RepairOrderLine
+from app.models.site import Site
+from app.models.storage_location import StorageLocation
+from app.routers.schemas.repairs import (
+    RepairBatchComplete,
+    RepairBatchReturn,
+    RepairBatchSend,
+    RepairOrderCreate,
+    RepairOrderLineCreate,
+    RepairOrderLineUpdate,
+    RepairOrderRead,
+    RepairOrderUpdate,
+)
+from app.services.inventory import create_inventory_movement, get_stock_balance
+
+
+router = APIRouter(prefix="/companies/{company_id}/repairs", tags=["repairs"])
+STATUS_VALUES = {
+    "PENDING_SEND", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED", "CANCELLED"
+}
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def _normalize_datetime(value: datetime | None, *, default_now: bool = False) -> datetime | None:
+    if value is None:
+        return datetime.now(timezone.utc) if default_now else None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=ZoneInfo("Asia/Taipei"))
+    return value.astimezone(timezone.utc)
+
+
+def _order_query(company_id: UUID, repair_id: UUID):
+    return (
+        select(RepairOrder)
+        .options(
+            selectinload(RepairOrder.lines),
+            selectinload(RepairOrder.events),
+        )
+        .where(RepairOrder.company_id == company_id, RepairOrder.id == repair_id)
+    )
+
+
+def _load_order(db: Session, company_id: UUID, repair_id: UUID) -> RepairOrder | None:
+    return db.scalar(_order_query(company_id, repair_id))
+
+
+def _order_payload(order: RepairOrder, *, include_events: bool = False) -> dict:
+    lines = list(order.lines or [])
+    counts = Counter(line.status for line in lines)
+    status = next(iter(counts)) if len(counts) == 1 else "MIXED"
+    return {
+        "id": order.id,
+        "company_id": order.company_id,
+        "site_id": order.site_id,
+        "repair_no": order.repair_no,
+        "customer_name": order.customer_name,
+        "customer_phone": order.customer_phone,
+        "received_at": order.received_at,
+        "expected_completion_at": order.expected_completion_at,
+        "repair_vendor_name": order.repair_vendor_name,
+        "repair_vendor_contact": order.repair_vendor_contact,
+        "note": order.note,
+        "created_at": order.created_at,
+        "updated_at": order.updated_at,
+        "status": status,
+        "status_counts": {key: counts.get(key, 0) for key in sorted(STATUS_VALUES)},
+        "lines": lines,
+        "events": list(order.events or []) if include_events else [],
+    }
+
+
+def _append_event(
+    db: Session,
+    *,
+    order: RepairOrder,
+    line: RepairOrderLine | None,
+    event_type: str,
+    from_status: str | None,
+    to_status: str | None,
+    note: str | None = None,
+) -> None:
+    actor = current_actor.get()
+    db.add(RepairOrderEvent(
+        company_id=order.company_id,
+        repair_order_id=order.id,
+        repair_order_line_id=line.id if line is not None else None,
+        event_type=event_type,
+        from_status=from_status,
+        to_status=to_status,
+        note=(note or "").strip() or None,
+        actor_user_id=actor.user_id if actor and actor.actor_type == "GOOGLE" else None,
+        actor_admin_username=actor.admin_username if actor and actor.actor_type == "ADMIN" else None,
+    ))
+
+
+def _require_order(db: Session, company_id: UUID, repair_id: UUID, *, lock: bool = False) -> RepairOrder:
+    statement = select(RepairOrder).where(
+        RepairOrder.company_id == company_id,
+        RepairOrder.id == repair_id,
+    )
+    if lock:
+        statement = statement.with_for_update()
+    order = db.scalar(statement)
+    if order is None:
+        raise HTTPException(status_code=404, detail="找不到指定維修單。")
+    return order
+
+
+def _validate_location(
+    db: Session,
+    *,
+    location_id: UUID | None,
+    site_id: UUID,
+    field_label: str,
+) -> StorageLocation:
+    if location_id is None:
+        raise HTTPException(status_code=422, detail=f"請指定{field_label}。")
+    location = db.scalar(select(StorageLocation).where(
+        StorageLocation.id == location_id,
+        StorageLocation.site_id == site_id,
+        StorageLocation.is_active.is_(True),
+    ))
+    if location is None:
+        raise HTTPException(status_code=422, detail=f"{field_label}不存在、未啟用或不屬於此據點。")
+    return location
+
+
+def _load_selected_lines(
+    db: Session,
+    *,
+    company_id: UUID,
+    order: RepairOrder,
+    line_ids: list[UUID],
+) -> list[RepairOrderLine]:
+    lines = list(db.scalars(
+        select(RepairOrderLine)
+        .where(
+            RepairOrderLine.company_id == company_id,
+            RepairOrderLine.repair_order_id == order.id,
+            RepairOrderLine.id.in_(line_ids),
+        )
+        .order_by(RepairOrderLine.id)
+        .with_for_update()
+    ).all())
+    if len(lines) != len(line_ids):
+        raise HTTPException(status_code=404, detail="部分維修明細不存在或不屬於此維修單。")
+    return lines
+
+
+def _verify_repair_movement(
+    db: Session,
+    *,
+    line: RepairOrderLine,
+    movement_id: UUID | None,
+    movement_type: str,
+) -> None:
+    if line.ownership_type == "CUSTOMER":
+        if movement_id is not None:
+            raise HTTPException(status_code=409, detail="客戶自有物件不應產生店內庫存流水，請先核對維修紀錄。")
+        return
+    movement = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == movement_id,
+        InventoryMovement.company_id == line.company_id,
+        InventoryMovement.movement_type == movement_type,
+        InventoryMovement.reference_type == "REPAIR_ORDER_LINE",
+        InventoryMovement.reference_id == line.id,
+    )) if movement_id is not None else None
+    if movement is None:
+        raise HTTPException(status_code=409, detail="維修狀態與庫存流水關聯不一致，請先核對資料。")
+
+
+def _create_line(
+    db: Session,
+    *,
+    company_id: UUID,
+    site_id: UUID,
+    order: RepairOrder,
+    item: RepairOrderLineCreate,
+    default_vendor_name: str | None,
+    default_vendor_contact: str | None,
+) -> RepairOrderLine:
+    if item.ownership_type == "CUSTOMER":
+        product_name = (item.product_name or "").strip()
+        line = RepairOrderLine(
+            repair_order_id=order.id,
+            company_id=company_id,
+            ownership_type="CUSTOMER",
+            product_id=None,
+            product_code_snapshot=(item.product_code or "").strip() or None,
+            product_name_snapshot=product_name,
+            material_code_snapshot=item.material_code,
+            gross_weight_snapshot=item.gross_weight,
+            net_weight_snapshot=item.net_weight,
+            weight_unit_code_snapshot=item.weight_unit_code,
+            item_description=item.item_description,
+            damage_description=item.damage_description,
+            requested_work=item.requested_work.strip(),
+            accessories_received=item.accessories_received,
+            repair_vendor_name=item.repair_vendor_name or default_vendor_name,
+            repair_vendor_contact=item.repair_vendor_contact or default_vendor_contact,
+            quoted_fee=item.quoted_fee,
+            agreed_fee=item.agreed_fee,
+            source_location_id=None,
+            return_location_id=None,
+            note=item.note,
+        )
+    else:
+        product = db.scalar(select(Product).where(
+            Product.id == item.product_id,
+            Product.company_id == company_id,
+        ))
+        if product is None:
+            raise HTTPException(status_code=422, detail="選取的店內商品不存在或不屬於目前公司。")
+        _validate_location(
+            db, location_id=item.source_location_id, site_id=site_id,
+            field_label="送修前庫存位置",
+        )
+        available = get_stock_balance(
+            db, product_id=product.id, location_id=item.source_location_id
+        )
+        if available < Decimal("1"):
+            raise HTTPException(
+                status_code=409,
+                detail=f"商品「{product.product_code}」在指定位置沒有足夠庫存，無法建立店內商品維修明細。",
+            )
+        if item.return_location_id is not None:
+            _validate_location(
+                db, location_id=item.return_location_id, site_id=site_id,
+                field_label="維修返店位置",
+            )
+        line = RepairOrderLine(
+            repair_order_id=order.id,
+            company_id=company_id,
+            ownership_type="COMPANY",
+            product_id=product.id,
+            product_code_snapshot=product.product_code,
+            product_name_snapshot=product.name,
+            material_code_snapshot=product.material_code,
+            gross_weight_snapshot=product.gross_weight,
+            net_weight_snapshot=product.net_weight,
+            weight_unit_code_snapshot=product.weight_unit_code,
+            item_description=item.item_description,
+            damage_description=item.damage_description,
+            requested_work=item.requested_work.strip(),
+            accessories_received=item.accessories_received,
+            repair_vendor_name=item.repair_vendor_name or default_vendor_name,
+            repair_vendor_contact=item.repair_vendor_contact or default_vendor_contact,
+            quoted_fee=item.quoted_fee,
+            agreed_fee=item.agreed_fee,
+            source_location_id=item.source_location_id,
+            return_location_id=item.return_location_id,
+            note=item.note,
+        )
+    db.add(line)
+    db.flush()
+    _append_event(
+        db, order=order, line=line, event_type="CREATED",
+        from_status=None, to_status="PENDING_SEND",
+    )
+    return line
+
+
+@router.get("", response_model=list[RepairOrderRead])
+def list_repair_orders(
+    company_id: UUID,
+    site_id: UUID | None = None,
+    status: str | None = Query(
+        default=None,
+        pattern="^(PENDING_SEND|IN_REPAIR|READY_FOR_PICKUP|COMPLETED|CANCELLED)$",
+    ),
+    q: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    if db.get(Company, company_id) is None:
+        raise HTTPException(status_code=404, detail="找不到指定公司。")
+    statement = select(RepairOrder).options(
+        selectinload(RepairOrder.lines)
+    ).where(RepairOrder.company_id == company_id)
+    if site_id is not None:
+        statement = statement.where(RepairOrder.site_id == site_id)
+    if status:
+        statement = statement.where(RepairOrder.id.in_(
+            select(RepairOrderLine.repair_order_id).where(
+                RepairOrderLine.company_id == company_id,
+                RepairOrderLine.status == status,
+            )
+        ))
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        statement = statement.where(or_(
+            RepairOrder.repair_no.ilike(pattern),
+            RepairOrder.customer_name.ilike(pattern),
+            RepairOrder.customer_phone.ilike(pattern),
+            RepairOrder.id.in_(
+                select(RepairOrderLine.repair_order_id).where(
+                    RepairOrderLine.company_id == company_id,
+                    or_(
+                        RepairOrderLine.product_code_snapshot.ilike(pattern),
+                        RepairOrderLine.product_name_snapshot.ilike(pattern),
+                        RepairOrderLine.requested_work.ilike(pattern),
+                    ),
+                )
+            ),
+        ))
+    if since is not None:
+        statement = statement.where(RepairOrder.received_at >= _normalize_datetime(since))
+    if until is not None:
+        statement = statement.where(RepairOrder.received_at <= _normalize_datetime(until))
+    if since is not None and until is not None and since > until:
+        raise HTTPException(status_code=422, detail="日期起訖不可顛倒。")
+    orders = list(db.scalars(
+        statement.order_by(RepairOrder.received_at.desc(), RepairOrder.id.desc()).limit(limit)
+    ).unique().all())
+    return [_order_payload(order) for order in orders]
+
+
+@router.post("", response_model=RepairOrderRead, status_code=201)
+def create_repair_order(
+    company_id: UUID,
+    payload: RepairOrderCreate,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    site = db.scalar(select(Site).where(
+        Site.id == payload.site_id,
+        Site.company_id == company_id,
+        Site.is_active.is_(True),
+    ))
+    if site is None:
+        raise HTTPException(status_code=422, detail="指定據點不存在、未啟用或不屬於目前公司。")
+    company_product_ids = [
+        line.product_id for line in payload.lines
+        if line.ownership_type == "COMPANY" and line.product_id is not None
+    ]
+    if len(set(company_product_ids)) != len(company_product_ids):
+        raise HTTPException(status_code=422, detail="同一維修單不可重複加入同一件店內商品。")
+
+    now = datetime.now(timezone.utc)
+    order_id = uuid4()
+    local_day = now.astimezone(ZoneInfo("Asia/Taipei")).strftime("%y%m%d")
+    repair_no = f"RP-{local_day}-{order_id.hex[:6].upper()}"
+    order = RepairOrder(
+        id=order_id,
+        company_id=company_id,
+        site_id=payload.site_id,
+        repair_no=repair_no,
+        customer_name=payload.customer_name.strip(),
+        customer_phone=payload.customer_phone,
+        received_at=_normalize_datetime(payload.received_at, default_now=True),
+        expected_completion_at=_normalize_datetime(payload.expected_completion_at),
+        repair_vendor_name=payload.repair_vendor_name,
+        repair_vendor_contact=payload.repair_vendor_contact,
+        note=payload.note,
+    )
+    try:
+        db.add(order)
+        db.flush()
+        for item in payload.lines:
+            _create_line(
+                db,
+                company_id=company_id,
+                site_id=payload.site_id,
+                order=order,
+                item=item,
+                default_vendor_name=payload.repair_vendor_name,
+                default_vendor_contact=payload.repair_vendor_contact,
+            )
+        _append_event(
+            db, order=order, line=None, event_type="CREATED",
+            from_status=None, to_status="PENDING_SEND",
+            note=f"建立維修單 {repair_no}",
+        )
+        db.commit()
+        response.status_code = 201
+        return _order_payload(_load_order(db, company_id, order_id), include_events=True)
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="維修單資料關聯衝突，請重新整理後再試。") from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/{repair_id}", response_model=RepairOrderRead)
+def get_repair_order(
+    company_id: UUID,
+    repair_id: UUID,
+    db: Session = Depends(get_db),
+):
+    order = _load_order(db, company_id, repair_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="找不到指定維修單。")
+    return _order_payload(order, include_events=True)
+
+
+@router.patch("/{repair_id}", response_model=RepairOrderRead)
+def update_repair_order(
+    company_id: UUID,
+    repair_id: UUID,
+    payload: RepairOrderUpdate,
+    db: Session = Depends(get_db),
+):
+    order = _require_order(db, company_id, repair_id, lock=True)
+    lines = list(db.scalars(select(RepairOrderLine).where(
+        RepairOrderLine.repair_order_id == order.id,
+        RepairOrderLine.company_id == company_id,
+    ).with_for_update()).all())
+    if not lines or any(line.status != "PENDING_SEND" for line in lines):
+        raise HTTPException(status_code=409, detail="只有尚未送修的維修單可以修改基本資料。")
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="請至少提供一個要修改的欄位。")
+    if "customer_name" in changes:
+        value = (changes["customer_name"] or "").strip()
+        if not value:
+            raise HTTPException(status_code=422, detail="客戶姓名不可為空白。")
+        order.customer_name = value
+    if "customer_phone" in changes:
+        order.customer_phone = changes["customer_phone"]
+    if "expected_completion_at" in changes:
+        order.expected_completion_at = _normalize_datetime(changes["expected_completion_at"])
+    if "repair_vendor_name" in changes:
+        order.repair_vendor_name = (changes["repair_vendor_name"] or "").strip() or None
+    if "repair_vendor_contact" in changes:
+        order.repair_vendor_contact = changes["repair_vendor_contact"]
+    if "note" in changes:
+        order.note = changes["note"]
+    _append_event(
+        db, order=order, line=None, event_type="UPDATED",
+        from_status=None, to_status=None, note="修改維修單基本資料",
+    )
+    try:
+        db.commit()
+        return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="維修單更新衝突，請重新整理後再試。") from exc
+
+
+@router.patch("/{repair_id}/lines/{line_id}", response_model=RepairOrderLineRead)
+def update_repair_order_line(
+    company_id: UUID,
+    repair_id: UUID,
+    line_id: UUID,
+    payload: RepairOrderLineUpdate,
+    db: Session = Depends(get_db),
+):
+    order = _require_order(db, company_id, repair_id, lock=True)
+    line = db.scalar(select(RepairOrderLine).where(
+        RepairOrderLine.company_id == company_id,
+        RepairOrderLine.repair_order_id == order.id,
+        RepairOrderLine.id == line_id,
+    ).with_for_update())
+    if line is None:
+        raise HTTPException(status_code=404, detail="找不到指定維修明細。")
+    if line.status != "PENDING_SEND":
+        raise HTTPException(status_code=409, detail="維修明細送修後不可直接修改內容。")
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="請至少提供一個要修改的欄位。")
+    if "requested_work" in changes and changes["requested_work"] is not None:
+        changes["requested_work"] = changes["requested_work"].strip()
+        if not changes["requested_work"]:
+            raise HTTPException(status_code=422, detail="維修需求不可只有空白。")
+    if "return_location_id" in changes:
+        if line.ownership_type == "CUSTOMER" and changes["return_location_id"] is not None:
+            raise HTTPException(status_code=422, detail="客戶自有物件不可指定店內返還儲位。")
+        if changes["return_location_id"] is not None:
+            _validate_location(
+                db, location_id=changes["return_location_id"], site_id=order.site_id,
+                field_label="維修返店位置",
+            )
+    effective_quote = changes.get("quoted_fee", line.quoted_fee)
+    effective_agreed = changes.get("agreed_fee", line.agreed_fee)
+    if effective_agreed is not None and effective_agreed > effective_quote:
+        raise HTTPException(status_code=422, detail="同意金額不可高於估價。")
+    for field, value in changes.items():
+        setattr(line, field, value)
+    _append_event(
+        db, order=order, line=line, event_type="UPDATED",
+        from_status=line.status, to_status=line.status, note="修改維修明細",
+    )
+    try:
+        db.commit()
+        return line
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="維修明細更新衝突，請重新整理後再試。") from exc
+
+
+@router.post("/{repair_id}/send", response_model=RepairOrderRead)
+def send_repair_lines(
+    company_id: UUID,
+    repair_id: UUID,
+    payload: RepairBatchSend,
+    db: Session = Depends(get_db),
+):
+    order = _require_order(db, company_id, repair_id, lock=True)
+    lines = _load_selected_lines(
+        db, company_id=company_id, order=order, line_ids=payload.line_ids
+    )
+    if all(line.status == "IN_REPAIR" for line in lines):
+        for line in lines:
+            _verify_repair_movement(
+                db, line=line, movement_id=line.send_movement_id,
+                movement_type="REPAIR_SEND",
+            )
+        return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+    if any(line.status != "PENDING_SEND" for line in lines):
+        raise HTTPException(status_code=409, detail="所選維修明細狀態已變更，無法整批送修。請重新整理後再操作。")
+    try:
+        for line in lines:
+            previous_status = line.status
+            if line.ownership_type == "COMPANY":
+                movement = create_inventory_movement(
+                    db,
+                    company_id=company_id,
+                    site_id=order.site_id,
+                    product_id=line.product_id,
+                    movement_type="REPAIR_SEND",
+                    quantity=Decimal("1"),
+                    from_location_id=line.source_location_id,
+                    weight=line.net_weight_snapshot,
+                    weight_unit_code=line.weight_unit_code_snapshot,
+                    reference_type="REPAIR_ORDER_LINE",
+                    reference_id=line.id,
+                    note=(payload.note or f"維修送修 {order.repair_no}")[:500],
+                )
+                line.send_movement_id = movement.id
+            line.status = "IN_REPAIR"
+            line.sent_at = datetime.now(timezone.utc)
+            _append_event(
+                db, order=order, line=line, event_type="SEND",
+                from_status=previous_status, to_status=line.status, note=payload.note,
+            )
+        db.commit()
+        return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+    except HTTPException:
+        db.rollback()
+        raise
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="送修交易發生重複或資料關聯衝突，未寫入任何本批庫存異動。") from exc
+
+
+@router.post("/{repair_id}/return", response_model=RepairOrderRead)
+def return_repair_lines(
+    company_id: UUID,
+    repair_id: UUID,
+    payload: RepairBatchReturn,
+    db: Session = Depends(get_db),
+):
+    order = _require_order(db, company_id, repair_id, lock=True)
+    line_ids = [item.line_id for item in payload.lines]
+    lines = _load_selected_lines(
+        db, company_id=company_id, order=order, line_ids=line_ids
+    )
+    return_items = {item.line_id: item for item in payload.lines}
+    if all(line.status == "READY_FOR_PICKUP" for line in lines):
+        for line in lines:
+            _verify_repair_movement(
+                db, line=line, movement_id=line.return_movement_id,
+                movement_type="REPAIR_RETURN",
+            )
+            requested_location = return_items[line.id].return_location_id
+            if (
+                line.ownership_type == "COMPANY"
+                and requested_location is not None
+                and requested_location != line.return_location_id
+            ):
+                raise HTTPException(status_code=409, detail="此維修明細已返店，不能以不同位置重複入庫。")
+        return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+    if any(line.status != "IN_REPAIR" for line in lines):
+        raise HTTPException(status_code=409, detail="所選維修明細並非全部處於維修中，無法整批返店。")
+    try:
+        for line in lines:
+            previous_status = line.status
+            if line.ownership_type == "COMPANY":
+                requested_location = return_items[line.id].return_location_id
+                destination_id = (
+                    requested_location or line.return_location_id or line.source_location_id
+                )
+                _validate_location(
+                    db, location_id=destination_id, site_id=order.site_id,
+                    field_label="維修返店位置",
+                )
+                movement = create_inventory_movement(
+                    db,
+                    company_id=company_id,
+                    site_id=order.site_id,
+                    product_id=line.product_id,
+                    movement_type="REPAIR_RETURN",
+                    quantity=Decimal("1"),
+                    to_location_id=destination_id,
+                    weight=line.net_weight_snapshot,
+                    weight_unit_code=line.weight_unit_code_snapshot,
+                    reference_type="REPAIR_ORDER_LINE",
+                    reference_id=line.id,
+                    note=(payload.note or f"維修返店 {order.repair_no}")[:500],
+                )
+                line.return_movement_id = movement.id
+                line.return_location_id = destination_id
+            elif return_items[line.id].return_location_id is not None:
+                raise HTTPException(status_code=422, detail="客戶自有物件不可指定店內返還儲位。")
+            line.status = "READY_FOR_PICKUP"
+            line.returned_at = datetime.now(timezone.utc)
+            _append_event(
+                db, order=order, line=line, event_type="RETURN",
+                from_status=previous_status, to_status=line.status, note=payload.note,
+            )
+        db.commit()
+        return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+    except HTTPException:
+        db.rollback()
+        raise
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="返店交易發生重複或資料關聯衝突，未寫入任何本批庫存異動。") from exc
+
+
+@router.post("/{repair_id}/complete", response_model=RepairOrderRead)
+def complete_repair_lines(
+    company_id: UUID,
+    repair_id: UUID,
+    payload: RepairBatchComplete,
+    db: Session = Depends(get_db),
+):
+    order = _require_order(db, company_id, repair_id, lock=True)
+    lines = _load_selected_lines(
+        db, company_id=company_id, order=order, line_ids=payload.line_ids
+    )
+    if all(line.status == "COMPLETED" for line in lines):
+        return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+    if any(line.status != "READY_FOR_PICKUP" for line in lines):
+        raise HTTPException(status_code=409, detail="只有全部待取件的維修明細才能整批完成交件。")
+    for line in lines:
+        previous_status = line.status
+        line.status = "COMPLETED"
+        line.completed_at = datetime.now(timezone.utc)
+        _append_event(
+            db, order=order, line=line, event_type="COMPLETE",
+            from_status=previous_status, to_status=line.status, note=payload.note,
+        )
+    db.commit()
+    return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+
+
+@router.post("/{repair_id}/cancel", response_model=RepairOrderRead)
+def cancel_repair_order(
+    company_id: UUID,
+    repair_id: UUID,
+    db: Session = Depends(get_db),
+):
+    order = _require_order(db, company_id, repair_id, lock=True)
+    lines = list(db.scalars(select(RepairOrderLine).where(
+        RepairOrderLine.company_id == company_id,
+        RepairOrderLine.repair_order_id == order.id,
+    ).order_by(RepairOrderLine.id).with_for_update()).all())
+    if not lines:
+        raise HTTPException(status_code=409, detail="維修單沒有明細，無法取消。")
+    if all(line.status == "CANCELLED" for line in lines):
+        return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+    if any(line.status != "PENDING_SEND" for line in lines):
+        raise HTTPException(status_code=409, detail="只有尚未送修的維修單可以取消；已送修明細必須先返店再結案。")
+    for line in lines:
+        previous_status = line.status
+        line.status = "CANCELLED"
+        line.cancelled_at = datetime.now(timezone.utc)
+        _append_event(
+            db, order=order, line=line, event_type="CANCEL",
+            from_status=previous_status, to_status=line.status,
+        )
+    db.commit()
+    return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
