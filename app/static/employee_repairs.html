@@ -316,6 +316,8 @@
       const company=owner==="COMPANY";
       card.querySelectorAll("[data-company-only]").forEach(el=>el.hidden=!company);
       card.querySelectorAll("[data-customer-only]").forEach(el=>el.hidden=company);
+      const customerProductName=card.querySelector("[data-product-name]");
+      if(customerProductName)customerProductName.required=!company;
       const siteId=$("siteId").value;
       const productSelect=card.querySelector("[data-product]");
       const sourceSelect=card.querySelector("[data-source]");
