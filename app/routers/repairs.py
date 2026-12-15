@@ -181,12 +181,25 @@ def _verify_repair_movement(
         if movement_id is not None:
             raise HTTPException(status_code=409, detail="客戶自有物件不應產生店內庫存流水，請先核對維修紀錄。")
         return
+
+    order = db.get(RepairOrder, line.repair_order_id)
+    if order is None or order.company_id != line.company_id:
+        raise HTTPException(status_code=409, detail="維修單與明細的公司關聯不一致，請先核對資料。")
     movement = db.scalar(select(InventoryMovement).where(
         InventoryMovement.id == movement_id,
         InventoryMovement.company_id == line.company_id,
+        InventoryMovement.site_id == order.site_id,
+        InventoryMovement.product_id == line.product_id,
         InventoryMovement.movement_type == movement_type,
         InventoryMovement.reference_type == "REPAIR_ORDER_LINE",
         InventoryMovement.reference_id == line.id,
+        InventoryMovement.quantity == Decimal("1"),
+        InventoryMovement.from_location_id == (
+            line.source_location_id if movement_type == "REPAIR_SEND" else None
+        ),
+        InventoryMovement.to_location_id == (
+            line.return_location_id if movement_type == "REPAIR_RETURN" else None
+        ),
     )) if movement_id is not None else None
     if movement is None:
         raise HTTPException(status_code=409, detail="維修狀態與庫存流水關聯不一致，請先核對資料。")
