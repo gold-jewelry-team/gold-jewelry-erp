@@ -17,6 +17,7 @@ from app.models.sale import Sale, SaleLine
 from app.models.sale_return import SaleReturn, SaleReturnLine
 from app.models.inventory_operation_request import InventoryOperationRequest
 from app.models.stocktake_batch import StocktakeBatch, StocktakeBatchLine
+from app.models.repair import RepairOrder, RepairOrderLine
 from app.models.product import Product
 from app.models.site import Site
 from app.models.storage_location import StorageLocation
@@ -241,7 +242,7 @@ def get_inventory_movement_source(
     ))
     if movement is None:
         raise HTTPException(status_code=404, detail="找不到指定庫存異動。")
-    if movement.movement_type in {"REPAIR_SEND", "REPAIR_RETURN"}:
+    if movement.movement_type in {"REPAIR_SEND", "REPAIR_RETURN"} and movement.reference_type != "REPAIR_ORDER_LINE":
         raise HTTPException(
             status_code=404,
             detail="系統目前尚未建立可核對的維修單據資料，無法安全連結來源。",
@@ -250,6 +251,37 @@ def get_inventory_movement_source(
         raise HTTPException(status_code=404, detail="此筆庫存異動沒有可追溯的來源單據。")
 
     reference_type = movement.reference_type or ""
+    if reference_type == "REPAIR_ORDER_LINE":
+        expected_movement_id_field = (
+            RepairOrderLine.send_movement_id
+            if movement.movement_type == "REPAIR_SEND"
+            else RepairOrderLine.return_movement_id
+            if movement.movement_type == "REPAIR_RETURN"
+            else None
+        )
+        if expected_movement_id_field is None:
+            raise HTTPException(status_code=404, detail="維修來源類型與庫存異動類型不一致。")
+        result = db.execute(
+            select(RepairOrder, RepairOrderLine)
+            .join(RepairOrderLine, RepairOrderLine.repair_order_id == RepairOrder.id)
+            .where(
+                RepairOrder.company_id == company_id,
+                RepairOrderLine.company_id == company_id,
+                RepairOrder.site_id == movement.site_id,
+                RepairOrderLine.id == movement.reference_id,
+                expected_movement_id_field == movement.id,
+            )
+        ).first()
+        if result is None:
+            raise HTTPException(status_code=404, detail="找不到與此庫存流水完全相符的維修單與明細。")
+        repair_order, repair_line = result
+        return InventoryMovementSourceRead(
+            movement_id=movement.id,
+            document_type="REPAIR",
+            document_id=repair_order.id,
+            document_no=repair_order.repair_no,
+            line_id=repair_line.id,
+        )
     if reference_type == "PURCHASE_LINE" or reference_type.startswith("PR-"):
         result = db.execute(
             select(Purchase, PurchaseLine)
