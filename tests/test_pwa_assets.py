@@ -42,6 +42,17 @@ def test_pwa_only_caches_public_static_assets_and_never_intercepts_business_api(
     assert '"/companies/"' not in source
 
 
+def test_pwa_raster_icons_are_public_and_have_required_dimensions():
+    client = TestClient(app)
+    for path, expected_size in (("/pwa-icon-192.png", 192), ("/pwa-icon-512.png", 512)):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("image/png")
+        assert response.content[:8] == b"\\x89PNG\\r\\n\\x1a\\n"
+        width, height = int.from_bytes(response.content[16:20], "big"), int.from_bytes(response.content[20:24], "big")
+        assert (width, height) == (expected_size, expected_size)
+
+
 def test_pwa_offline_page_is_public_and_does_not_claim_offline_transactions():
     response = TestClient(app).get("/offline")
     assert response.status_code == 200
@@ -58,3 +69,4 @@ def test_pwa_assets_are_linked_from_existing_workspaces():
         html = page.read_text(encoding="utf-8")
         assert 'rel="manifest"' in html, page.name
         assert 'src="/pwa.js"' in html, page.name
+        assert 'rel="apple-touch-icon"' in html, page.name
