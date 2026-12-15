@@ -147,6 +147,10 @@ async def security_middleware(request: Request, call_next):
     token = request.cookies.get(settings.session_cookie_name, "")
     username = verify_session_token(token) if token else None
     if username:
+        # The bare site URL is a browser entry point, not the API status endpoint.
+        # Send an authenticated administrator to the actual ERP workspace.
+        if path == "/":
+            return RedirectResponse(url="/app", status_code=303)
         request.state.admin_username = username
         actor_token = current_actor.set(
             ActorContext(actor_type="ADMIN", admin_username=username)

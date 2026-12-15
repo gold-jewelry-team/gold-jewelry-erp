@@ -66,6 +66,12 @@ def test_admin_login_protects_app_and_api(monkeypatch) -> None:
     workspace = test_client.get("/app")
     assert workspace.status_code == 200
 
+    # Opening the public site URL with a valid administrator cookie must show
+    # the ERP workspace, not the JSON health/status payload from the root API.
+    site_home = test_client.get("/", follow_redirects=False)
+    assert site_home.status_code == 303
+    assert site_home.headers["location"] == "/app"
+
     logout = test_client.post("/auth/logout")
     assert logout.status_code == 200
     assert test_client.get("/auth/me").status_code == 401
