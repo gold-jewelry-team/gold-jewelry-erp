@@ -62,6 +62,11 @@
     @media(min-width:600px){header{padding-left:16px;padding-right:16px}main{padding-top:18px}.panel{padding:16px}.filters{grid-template-columns:minmax(0,1.5fr) minmax(160px,.8fr)}.list{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}}
   </style>
 
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
   <header>
@@ -318,5 +323,6 @@
     $("orderStatus").addEventListener("change",loadOrders);
     loadWorkspace();
   </script>
+  <script src="/pwa.js" defer></script>
 </body>
 </html>
