@@ -96,7 +96,7 @@ async def security_middleware(request: Request, call_next):
     if path in health_paths:
         return await call_next(request)
 
-    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/offline", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/checkout", "/role-management"}:
+    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/checkout", "/role-management"}:
         # /employee serves only a static onboarding shell; its API independently
         # validates the HttpOnly Google session and returns only the current user's data.
         return await call_next(request)
@@ -255,6 +255,24 @@ def pwa_icon() -> FileResponse:
     return FileResponse(
         Path(__file__).parent / "static" / "pwa-icon.svg",
         media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/pwa-icon-192.png", tags=["workspace"], include_in_schema=False)
+def pwa_icon_192() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "pwa-icon-192.png",
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/pwa-icon-512.png", tags=["workspace"], include_in_schema=False)
+def pwa_icon_512() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "pwa-icon-512.png",
+        media_type="image/png",
         headers={"Cache-Control": "public, max-age=86400"},
     )
 
