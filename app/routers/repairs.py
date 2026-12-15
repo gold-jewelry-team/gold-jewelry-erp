@@ -23,6 +23,7 @@ from app.routers.schemas.repairs import (
     RepairBatchSend,
     RepairOrderCreate,
     RepairOrderLineCreate,
+    RepairOrderLineRead,
     RepairOrderLineUpdate,
     RepairOrderRead,
     RepairOrderUpdate,
