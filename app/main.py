@@ -96,7 +96,7 @@ async def security_middleware(request: Request, call_next):
     if path in health_paths:
         return await call_next(request)
 
-    if path in {"/login", "/theme.css", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/checkout", "/role-management"}:
+    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/checkout", "/role-management"}:
         # /employee serves only a static onboarding shell; its API independently
         # validates the HttpOnly Google session and returns only the current user's data.
         return await call_next(request)
@@ -220,6 +220,68 @@ def shared_theme_stylesheet() -> FileResponse:
         Path(__file__).parent / "static" / "theme.css",
         media_type="text/css",
         headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.get("/manifest.webmanifest", tags=["workspace"], include_in_schema=False)
+def pwa_manifest() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "manifest.webmanifest",
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@app.get("/service-worker.js", tags=["workspace"], include_in_schema=False)
+def pwa_service_worker() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "service-worker.js",
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
+@app.get("/pwa.js", tags=["workspace"], include_in_schema=False)
+def pwa_client_script() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "pwa.js",
+        media_type="application/javascript",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.get("/pwa-icon.svg", tags=["workspace"], include_in_schema=False)
+def pwa_icon() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "pwa-icon.svg",
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/pwa-icon-192.png", tags=["workspace"], include_in_schema=False)
+def pwa_icon_192() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "pwa-icon-192.png",
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/pwa-icon-512.png", tags=["workspace"], include_in_schema=False)
+def pwa_icon_512() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "pwa-icon-512.png",
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/offline", tags=["workspace"], include_in_schema=False)
+def offline_page() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "offline.html",
+        headers={"Cache-Control": "no-store"},
     )
 
 

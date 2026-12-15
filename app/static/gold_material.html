@@ -38,6 +38,12 @@ th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #edf0ec;vertical-
 @media(max-width:700px){main{padding:10px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.panel{padding:12px}.header-row{align-items:flex-start;flex-direction:column}.back{align-self:flex-start}.summary-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.summary{padding:8px 6px}.summary span{font-size:10px;line-height:1.35}.summary strong{font-size:13px;line-height:1.2;overflow-wrap:anywhere}.allocation-row{grid-template-columns:1fr 1fr}.allocation-row button{grid-column:1/-1}.table-wrap{display:none}.movement-cards{display:grid;gap:8px}.movement-card-metrics{gap:5px}.movement-card-metric{padding:7px 6px}.movement-card-metric strong{font-size:11px}.extra-fields>summary{align-items:flex-start;flex-wrap:wrap}.extra-fields>summary span{width:100%;text-align:left}}
 </style>
 <link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="/pwa-icon-192.png">
 </head>
 <body>
 <header>
@@ -381,5 +387,6 @@ $("movementForm").addEventListener("submit",async e=>{
 $("movementNo").value=newMovementNo();toggleDeliveryFields();valuePreview();
 loadCompanies().catch(e=>status("scopeStatus",e.message,"error"));
 </script>
+  <script src="/pwa.js" defer></script>
 </body>
 </html>
