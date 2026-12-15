@@ -321,14 +321,26 @@ def test_company_repair_return_batch_rolls_back_when_any_destination_is_invalid(
     base = f"/companies/{ids['company']}/repairs"
     try:
         with TestSession() as db:
+            second_product = Product(
+                company_id=ids["company"],
+                product_code="RPR-G-002",
+                name="測試黃金耳環",
+                material_code="9999",
+                gross_weight=Decimal("1.0000"),
+                net_weight=Decimal("0.9000"),
+                weight_unit_code="QIAN",
+            )
+            db.add(second_product)
+            db.flush()
+            second_product_id = second_product.id
             db.add(InventoryMovement(
                 company_id=ids["company"],
                 site_id=ids["site"],
-                product_id=ids["product"],
+                product_id=second_product_id,
                 movement_type="RECEIPT",
                 to_location_id=ids["show"],
                 quantity=Decimal("1"),
-                weight=Decimal("1.1000"),
+                weight=Decimal("0.9000"),
                 weight_unit_code="QIAN",
                 reference_type="TEST_RECEIPT",
                 reference_id=uuid4(),
@@ -348,7 +360,7 @@ def test_company_repair_return_batch_rolls_back_when_any_destination_is_invalid(
                 },
                 {
                     "ownership_type": "COMPANY",
-                    "product_id": str(ids["product"]),
+                    "product_id": str(second_product_id),
                     "source_location_id": str(ids["show"]),
                     "return_location_id": str(ids["safe"]),
                     "requested_work": "測試第二件維修",
