@@ -27,6 +27,7 @@ from app.routers.purchases import router as purchases_router
 from app.routers.inventory import router as inventory_router
 from app.routers.sales import router as sales_router
 from app.routers.customer_orders import router as customer_orders_router
+from app.routers.repairs import router as repairs_router
 from app.routers.sales_returns import router as sales_returns_router
 from app.routers.daily_closing import router as daily_closing_router
 from app.routers.post_close_payments import router as post_close_payments_router
@@ -62,6 +63,7 @@ app.include_router(purchases_router)
 app.include_router(inventory_router)
 app.include_router(sales_router)
 app.include_router(customer_orders_router)
+app.include_router(repairs_router)
 app.include_router(sales_returns_router)
 app.include_router(daily_closing_router)
 app.include_router(post_close_payments_router)
@@ -96,7 +98,7 @@ async def security_middleware(request: Request, call_next):
     if path in health_paths:
         return await call_next(request)
 
-    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/checkout", "/role-management"}:
+    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/repairs", "/employee/checkout", "/role-management"}:
         # /employee serves only a static onboarding shell; its API independently
         # validates the HttpOnly Google session and returns only the current user's data.
         return await call_next(request)
@@ -364,6 +366,12 @@ def employee_payables_workspace() -> FileResponse:
 def employee_customer_orders_workspace() -> FileResponse:
     """Serve a read-only employee customer order and payment history shell."""
     return FileResponse(Path(__file__).parent / "static" / "employee_customer_orders.html")
+
+
+@app.get("/employee/repairs", tags=["workspace"], include_in_schema=False)
+def employee_repairs_workspace() -> FileResponse:
+    """Serve the company-scoped repair management workbench."""
+    return FileResponse(Path(__file__).parent / "static" / "employee_repairs.html")
 
 
 @app.get("/employee/checkout", tags=["workspace"], include_in_schema=False)
