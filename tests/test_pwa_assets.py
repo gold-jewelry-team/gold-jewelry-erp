@@ -16,7 +16,8 @@ def test_pwa_manifest_is_public_and_installable():
     assert manifest["start_url"] == "/"
     assert manifest["scope"] == "/"
     assert manifest["display"] == "standalone"
-    assert manifest["icons"][0]["src"] == "/pwa-icon.svg"
+    assert {icon["sizes"] for icon in manifest["icons"]} >= {"192x192", "512x512", "any"}
+    assert all(icon["src"].startswith("/pwa-icon") for icon in manifest["icons"])
 
 
 def test_pwa_service_worker_is_public_and_not_cacheable_by_http_cache():
@@ -33,6 +34,8 @@ def test_pwa_only_caches_public_static_assets_and_never_intercepts_business_api(
     assert '"/manifest.webmanifest"' in source
     assert '"/pwa.js"' in source
     assert '"/theme.css"' in source
+    assert '"/pwa-icon-192.png"' in source
+    assert '"/pwa-icon-512.png"' in source
     assert 'if (request.method !== "GET") return;' in source
     assert 'if (request.mode === \"navigate\")' in source
     assert "const cacheablePaths = new Set([" in source
