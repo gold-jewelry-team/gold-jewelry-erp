@@ -166,6 +166,10 @@ class RepairOrderEvent(Base):
             "(actor_user_id IS NULL) OR (actor_admin_username IS NULL)",
             name="ck_repair_order_events_actor_exclusive",
         ),
+        CheckConstraint(
+            "event_type IN ('CREATED', 'UPDATED', 'SEND', 'RETURN', 'COMPLETE', 'CANCEL')",
+            name="ck_repair_order_events_type",
+        ),
         Index("ix_repair_order_events_order_time", "repair_order_id", "occurred_at"),
     )
 
