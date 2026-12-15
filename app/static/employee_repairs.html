@@ -265,7 +265,7 @@
       CREATED:"建立維修紀錄", UPDATED:"更新維修資料", SEND:"送修",
       RETURN:"維修返店", COMPLETE:"完成交件", CANCEL:"取消"
     };
-    const state = { options:null, orders:[], activeOrder:null, lineSequence:0 };
+    const state = { options:null, orders:[], activeOrder:null, lineSequence:0, canCreate:false, canUpdate:false, canVoid:false, canInventory:false };
     function setNotice(message,kind){
       $("notice").className="notice"+(kind?" "+kind:"");
       $("notice").textContent=message;
@@ -482,12 +482,12 @@
         fieldDetail("收到配件",line.accessories_received)
       );
       card.append(details);
-      if(line.status==="PENDING_SEND"){
+      if(line.status==="PENDING_SEND" && state.canUpdate && state.canInventory){
         const actions=document.createElement("div");actions.className="line-actions";
         const button=document.createElement("button");button.type="button";button.className="primary";button.textContent="確認送修";
         button.addEventListener("click",()=>runLineAction(line,"send"));
         actions.append(button);card.append(actions);
-      }else if(line.status==="IN_REPAIR"){
+      }else if(line.status==="IN_REPAIR" && state.canUpdate && state.canInventory){
         const actions=document.createElement("div");actions.className="line-actions";
         if(line.ownership_type==="COMPANY"){
           const label=document.createElement("label");label.textContent="返店入庫位置";
@@ -504,7 +504,7 @@
         const button=document.createElement("button");button.type="button";button.className="primary";button.textContent="確認維修返店";
         button.addEventListener("click",()=>runLineAction(line,"return",card._returnLocationSelect?.value||null));
         actions.append(button);card.append(actions);
-      }else if(line.status==="READY_FOR_PICKUP"){
+      }else if(line.status==="READY_FOR_PICKUP" && state.canUpdate){
         const actions=document.createElement("div");actions.className="line-actions";
         const button=document.createElement("button");button.type="button";button.className="primary";button.textContent="完成交件";
         button.addEventListener("click",()=>runLineAction(line,"complete"));
@@ -530,7 +530,7 @@
       });
       if(!order.events?.length)events.append(Object.assign(document.createElement("div"),{className:"muted",textContent:"尚無其他處理歷程。"}));
       const toolbar=$("orderActions");toolbar.replaceChildren();
-      if(order.lines.every(line=>line.status==="PENDING_SEND")){
+      if(state.canVoid && order.lines.every(line=>line.status==="PENDING_SEND")){
         const cancel=document.createElement("button");cancel.type="button";cancel.className="danger";cancel.textContent="取消整張維修單";
         cancel.addEventListener("click",()=>cancelOrder(order.id));toolbar.append(cancel);
       }
@@ -614,21 +614,38 @@
         const workspace=await api("/auth/google/workspace");
         const membership=(workspace.memberships||[]).find(item=>item.company_id===companyId);
         if(!membership||membership.status!=="ACTIVE"){throw new Error("目前帳號沒有這間公司的有效成員資格。");}
-        const repairGrant=(membership.permissions||[]).find(item=>item.code==="repairs.view");
-        if(!repairGrant||!repairGrant.is_allowed||repairGrant.data_scope!=="ALL"){
+        const grants=membership.permissions||[];
+        const grant=code=>grants.find(item=>item.code===code);
+        const hasAll=code=>{
+          const item=grant(code);
+          return Boolean(item&&item.is_allowed===true&&item.data_scope==="ALL");
+        };
+        if(!hasAll("repairs.view")){
           throw new Error("尚未授予全公司維修紀錄查看權限，請聯絡管理者。");
         }
+        state.canUpdate=hasAll("repairs.update");
+        state.canVoid=hasAll("repairs.void");
+        state.canInventory=hasAll("inventory.create");
+        state.canCreate=hasAll("repairs.create")
+          &&hasAll("company_settings.view")
+          &&hasAll("products.view")
+          &&hasAll("inventory.view");
         $("displayName").textContent=workspace.user?.display_name||"維修工作台";
         $("companyName").textContent=membership.company_name||"目前公司";
-        state.options=await api(path("/options"));
-        fillSelect($("siteId"),state.options.sites||[],{
-          placeholder="選擇收件據點",
-          labelFn:site=>optionLabel(site.code,site.name)
-        });
-        if(state.options.sites?.length===1)$("siteId").value=state.options.sites[0].id;
-        resetForm();
+        $("newTab").hidden=!state.canCreate;
+        if(state.canCreate){
+          state.options=await api(path("/options"));
+          fillSelect($("siteId"),state.options.sites||[],{
+            placeholder:"選擇收件據點",
+            labelFn:site=>optionLabel(site.code,site.name)
+          });
+          if(state.options.sites?.length===1)$("siteId").value=state.options.sites[0].id;
+          resetForm();
+        }
         $("workPanel").hidden=false;
-        setNotice("已確認公司與維修查看權限。客戶自有物件不會異動店內庫存；店內商品送修、返店才會產生庫存流水。");
+        setNotice(state.canCreate
+          ?"已確認公司與維修權限。客戶自有物件不會異動店內庫存；店內商品送修、返店才會產生庫存流水。"
+          :"目前以唯讀方式查看維修紀錄；新增、送修及進度更新會依角色權限開放。");
         await loadOrders();
       }catch(error){setNotice(error.message||"目前無法載入維修工作台。","error");}
     }
