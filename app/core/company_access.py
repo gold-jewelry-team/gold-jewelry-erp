@@ -29,7 +29,7 @@ COMPANY_PATH_RE = re.compile(
 VOID_ENDPOINTS = {"void", "cancel", "deactivate", "reject", "reverse"}
 UPDATE_ENDPOINTS = {
     "submit", "receive", "complete", "review", "match", "ignore",
-    "approve", "suspend", "reactivate", "status", "retry", "restore", "pay",
+    "approve", "suspend", "reactivate", "status", "retry", "restore", "pay", "send", "return",
 }
 
 # OWN is deliberately limited to independent transaction lists. Shared master
@@ -46,6 +46,7 @@ RESOURCE_ROOTS = {
     "product-categories": "product_categories",
     "inventory": "inventory",
     "purchases": "purchases",
+    "repairs": "repairs",
     "customer-orders": "customer_orders",
     "suppliers": "suppliers",
     "supplier-payables": "supplier_payables",
@@ -187,6 +188,14 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
                 "gold_prices.view",
             })
         elif verb == "POST" and endpoint == "complete":
+            required.add("inventory.create")
+
+    if root == "repairs":
+        if verb == "POST" and len(tail) == 1:
+            # A repair intake may reference an in-company product and stock location.
+            required.update({"products.view", "inventory.view"})
+        if verb == "POST" and endpoint in {"send", "return"}:
+            # These operations may append a real repair send/return inventory movement.
             required.add("inventory.create")
 
     if root == "purchases":
