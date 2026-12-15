@@ -24,6 +24,23 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
         pass
 
 
+import pytest
+
+
+@pytest.fixture(scope="module")
+def static_server():
+    handler = partial(QuietStaticHandler, directory=str(STATIC_DIR))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def json_response(route, payload, status=200):
     route.fulfill(
         status=status,
