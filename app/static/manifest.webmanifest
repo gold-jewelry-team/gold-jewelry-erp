@@ -1,0 +1,20 @@
+{
+  "name": "黃金珠寶 ERP",
+  "short_name": "珠寶 ERP",
+  "description": "黃金珠寶門市營運與庫存管理",
+  "lang": "zh-Hant",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f6ef",
+  "theme_color": "#6f8f78",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
