@@ -1,0 +1,499 @@
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlparse
+import json
+
+from playwright.sync_api import expect, sync_playwright
+
+
+STATIC_DIR = Path(__file__).resolve().parents[1] / "app" / "static"
+COMPANY_ID = "company-1"
+SITE_ID = "site-1"
+PRODUCT_ID = "product-1"
+SHOW_LOCATION_ID = "show-1"
+SAFE_LOCATION_ID = "safe-1"
+REPAIR_ID = "repair-1"
+LINE_ID = "line-1"
+PRODUCT_NAME = "測試黃金戒指"
+
+
+class QuietStaticHandler(SimpleHTTPRequestHandler):
+    def log_message(self, _format, *_args):
+        pass
+
+
+def json_response(route, payload, status=200):
+    route.fulfill(
+        status=status,
+        content_type="application/json; charset=utf-8",
+        body=json.dumps(payload, ensure_ascii=False),
+    )
+
+
+def permission(code):
+    resource, action = code.split(".", 1)
+    return {
+        "code": code,
+        "name": code,
+        "resource_code": resource,
+        "action_code": action,
+        "is_allowed": True,
+        "data_scope": "ALL",
+    }
+
+
+def workspace_with(codes):
+    return {
+        "authenticated": True,
+        "user": {
+            "id": "user-1",
+            "display_name": "維修測試店員",
+            "email": "repair@example.com",
+        },
+        "status": "ACTIVE",
+        "memberships": [{
+            "id": "membership-1",
+            "company_id": COMPANY_ID,
+            "company_name": "維修測試銀樓",
+            "company_code": "TEST",
+            "status": "ACTIVE",
+            "permissions": [permission(code) for code in codes],
+        }],
+    }
+
+
+def repair_options():
+    return {
+        "sites": [{"id": SITE_ID, "code": "MAIN", "name": "總店"}],
+        "locations": [
+            {
+                "id": SHOW_LOCATION_ID,
+                "site_id": SITE_ID,
+                "code": "SHOW",
+                "name": "展示櫃",
+                "location_type": "STORE_FLOOR",
+            },
+            {
+                "id": SAFE_LOCATION_ID,
+                "site_id": SITE_ID,
+                "code": "SAFE",
+                "name": "保險櫃",
+                "location_type": "SAFE",
+            },
+        ],
+        "products": [{
+            "id": PRODUCT_ID,
+            "product_code": "G-TEST-001",
+            "barcode": None,
+            "name": PRODUCT_NAME,
+            "material_code": "9999",
+            "gross_weight": "1.2000",
+            "net_weight": "1.1000",
+            "weight_unit_code": "QIAN",
+        }],
+        "stock": [{
+            "product_id": PRODUCT_ID,
+            "site_id": SITE_ID,
+            "location_id": SHOW_LOCATION_ID,
+            "quantity": "1.000",
+        }],
+    }
+
+
+def make_order(payload):
+    source = payload["lines"][0]
+    ownership = source["ownership_type"]
+    customer_owned = ownership == "CUSTOMER"
+    line = {
+        "id": LINE_ID,
+        "repair_order_id": REPAIR_ID,
+        "company_id": COMPANY_ID,
+        "ownership_type": ownership,
+        "product_id": None if customer_owned else source.get("product_id"),
+        "product_code_snapshot": None if customer_owned else "G-TEST-001",
+        "product_name_snapshot": source.get("product_name") if customer_owned else PRODUCT_NAME,
+        "material_code_snapshot": source.get("material_code") if customer_owned else "9999",
+        "gross_weight_snapshot": source.get("gross_weight"),
+        "net_weight_snapshot": source.get("net_weight") if customer_owned else "1.1000",
+        "weight_unit_code_snapshot": source.get("weight_unit_code") if customer_owned else "QIAN",
+        "item_description": None,
+        "damage_description": source.get("damage_description"),
+        "requested_work": source["requested_work"],
+        "accessories_received": source.get("accessories_received"),
+        "repair_vendor_name": source.get("repair_vendor_name"),
+        "repair_vendor_contact": source.get("repair_vendor_contact"),
+        "quoted_fee": source.get("quoted_fee", "0"),
+        "agreed_fee": source.get("agreed_fee"),
+        "source_location_id": source.get("source_location_id"),
+        "return_location_id": source.get("return_location_id"),
+        "send_movement_id": None,
+        "return_movement_id": None,
+        "status": "PENDING_SEND",
+        "sent_at": None,
+        "returned_at": None,
+        "completed_at": None,
+        "cancelled_at": None,
+        "note": source.get("note"),
+        "created_at": "2026-12-15T04:00:00+00:00",
+        "updated_at": "2026-12-15T04:00:00+00:00",
+    }
+    return {
+        "id": REPAIR_ID,
+        "company_id": COMPANY_ID,
+        "site_id": payload.get("site_id", SITE_ID),
+        "repair_no": "RP-20261215-TEST01",
+        "customer_name": payload.get("customer_name", "測試顧客"),
+        "customer_phone": payload.get("customer_phone"),
+        "received_at": "2026-12-15T04:00:00+00:00",
+        "expected_completion_at": payload.get("expected_completion_at"),
+        "repair_vendor_name": payload.get("repair_vendor_name"),
+        "repair_vendor_contact": payload.get("repair_vendor_contact"),
+        "note": payload.get("note"),
+        "created_at": "2026-12-15T04:00:00+00:00",
+        "updated_at": "2026-12-15T04:00:00+00:00",
+        "status": "PENDING_SEND",
+        "status_counts": {"PENDING_SEND": 1},
+        "lines": [line],
+        "events": [{
+            "id": "event-created",
+            "repair_order_id": REPAIR_ID,
+            "repair_order_line_id": LINE_ID,
+            "event_type": "CREATED",
+            "from_status": None,
+            "to_status": "PENDING_SEND",
+            "note": None,
+            "actor_user_id": "user-1",
+            "actor_admin_username": None,
+            "occurred_at": "2026-12-15T04:00:00+00:00",
+        }],
+    }
+
+
+def transition_order(order, action):
+    line = order["lines"][0]
+    previous = line["status"]
+    next_status = {
+        "send": "IN_REPAIR",
+        "return": "READY_FOR_PICKUP",
+        "complete": "COMPLETED",
+    }[action]
+    if action == "send" and line["ownership_type"] == "COMPANY":
+        line["send_movement_id"] = "movement-send-1"
+    if action == "return" and line["ownership_type"] == "COMPANY":
+        line["return_movement_id"] = "movement-return-1"
+    if action == "return":
+        line["return_location_id"] = line.get("return_location_id") or None
+    line["status"] = next_status
+    if action == "send":
+        line["sent_at"] = "2026-12-15T04:01:00+00:00"
+    elif action == "return":
+        line["returned_at"] = "2026-12-15T04:02:00+00:00"
+    else:
+        line["completed_at"] = "2026-12-15T04:03:00+00:00"
+    order["status"] = next_status
+    order["status_counts"] = {next_status: 1}
+    order["updated_at"] = "2026-12-15T04:03:00+00:00"
+    order["events"].append({
+        "id": "event-" + action,
+        "repair_order_id": REPAIR_ID,
+        "repair_order_line_id": LINE_ID,
+        "event_type": {"send": "SEND", "return": "RETURN", "complete": "COMPLETE"}[action],
+        "from_status": previous,
+        "to_status": next_status,
+        "note": None,
+        "actor_user_id": "user-1",
+        "actor_admin_username": None,
+        "occurred_at": "2026-12-15T04:03:00+00:00",
+    })
+
+
+def install_api_routes(page, grants, initial_order=None):
+    base = f"/companies/{COMPANY_ID}/repairs"
+    state = {
+        "order": initial_order,
+        "create_payloads": [],
+        "writes": [],
+        "calls": [],
+    }
+
+    def handle_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        method = request.method
+        state["calls"].append({"method": method, "path": path})
+
+        if path == "/auth/google/workspace" and method == "GET":
+            json_response(route, workspace_with(grants))
+        elif path == f"{base}/options" and method == "GET":
+            json_response(route, repair_options())
+        elif path == base and method == "GET":
+            json_response(route, [state["order"]] if state["order"] else [])
+        elif path == base and method == "POST":
+            payload = request.post_data_json
+            state["create_payloads"].append(payload)
+            state["writes"].append({"method": method, "path": path, "payload": payload})
+            state["order"] = make_order(payload)
+            json_response(route, state["order"], status=201)
+        elif path == f"{base}/{REPAIR_ID}" and method == "GET":
+            if state["order"] is None:
+                json_response(route, {"detail": "not found"}, status=404)
+            else:
+                json_response(route, state["order"])
+        elif path in {
+            f"{base}/{REPAIR_ID}/send",
+            f"{base}/{REPAIR_ID}/return",
+            f"{base}/{REPAIR_ID}/complete",
+        } and method == "POST":
+            payload = request.post_data_json
+            state["writes"].append({"method": method, "path": path, "payload": payload})
+            action = path.rsplit("/", 1)[-1]
+            transition_order(state["order"], action)
+            json_response(route, state["order"])
+        else:
+            raise AssertionError(f"Unexpected API request: {method} {path}")
+
+    page.route("**/auth/google/workspace", handle_api)
+    page.route("**/companies/**", handle_api)
+    return state
+
+
+def start_mobile_page(browser, static_server, *, company_id=COMPANY_ID):
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        service_workers="block",
+    )
+    page = context.new_page()
+    page_errors = []
+    page.on("pageerror", lambda error: page_errors.append(str(error)))
+    page.goto(
+        f"{static_server}/employee_repairs.html?company_id={company_id}",
+        wait_until="domcontentloaded",
+    )
+    expect(page.locator("#workPanel")).to_be_visible()
+    return context, page, page_errors
+
+
+def base_grants():
+    return [
+        "repairs.view",
+        "repairs.create",
+        "repairs.update",
+        "repairs.void",
+        "company_settings.view",
+        "products.view",
+        "inventory.view",
+        "inventory.create",
+    ]
+
+
+def test_customer_owned_repair_workbench_completes_without_inventory_fields(static_server):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants())
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        page.get_by_role("button", name="新增維修單").click()
+        expect(page.locator("#newView")).to_be_visible()
+        assert page.locator("#siteId").input_value() == SITE_ID
+
+        page.locator("#customerName").fill("林小姐")
+        page.locator("#customerPhone").fill("0912000000")
+        page.locator("[data-product-name]").fill("顧客自有黃金戒指")
+        page.locator("[data-material]").fill("9999")
+        page.locator("[data-net]").fill("0.8500")
+        page.locator("[data-weight-unit]").select_option("QIAN")
+        page.locator("[data-request]").fill("檢查並補強戒台")
+        page.locator("[data-quote]").fill("500")
+        page.locator("[data-agreed]").fill("450")
+        page.get_by_role("button", name="建立維修單").click()
+
+        expect(page.locator("#detailDialog")).to_be_visible()
+        assert len(state["create_payloads"]) == 1
+        line_payload = state["create_payloads"][0]["lines"][0]
+        assert line_payload["ownership_type"] == "CUSTOMER"
+        assert line_payload["product_name"] == "顧客自有黃金戒指"
+        assert line_payload["net_weight"] == "0.8500"
+        assert "product_id" not in line_payload
+        assert "source_location_id" not in line_payload
+        assert "return_location_id" not in line_payload
+
+        page.get_by_role("button", name="確認送修").click()
+        page.get_by_role("button", name="確認維修返店").wait_for()
+        page.get_by_role("button", name="確認維修返店").click()
+        page.get_by_role("button", name="完成交件").wait_for()
+        page.get_by_role("button", name="完成交件").click()
+        expect(page.locator("#dialogNotice")).to_contain_text("維修進度已更新")
+        expect(page.locator("#detailLines")).to_contain_text("已完成")
+
+        writes = state["writes"]
+        assert [write["path"].rsplit("/", 1)[-1] for write in writes[1:]] == [
+            "send", "return", "complete"
+        ]
+        assert writes[1]["payload"] == {"line_ids": [LINE_ID]}
+        assert writes[2]["payload"] == {
+            "lines": [{"line_id": LINE_ID, "return_location_id": None}]
+        }
+        assert writes[3]["payload"] == {"line_ids": [LINE_ID]}
+        assert state["order"]["lines"][0]["send_movement_id"] is None
+        assert state["order"]["lines"][0]["return_movement_id"] is None
+        assert not any("/inventory" in call["path"] for call in state["calls"])
+        assert not page_errors, page_errors
+
+        context.close()
+        browser.close()
+
+
+def test_company_owned_repair_workbench_uses_stock_source_and_selected_return_location(static_server):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context, page, page_errors = start_mobile_page(
+            browser,
+            static_server,
+        )
+        state = install_api_routes(page, base_grants())
+        # Install the mock before page load; the shared helper above is used after construction.
+        page.route("**/auth/google/workspace", lambda route: json_response(route, workspace_with(base_grants())))
+        page.route("**/companies/**", lambda route: handle_company_api(route, state))
+        # The test intentionally opens a fresh page below to keep route registration deterministic.
+        context.close()
+        context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants())
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        page.get_by_role("button", name="新增維修單").click()
+        page.locator("[data-owner]").select_option("COMPANY")
+        expect(page.locator("[data-company-only]").first).to_be_visible()
+        assert page.locator("[data-customer-only]").first.is_hidden()
+
+        page.locator("[data-product]").select_option(PRODUCT_ID)
+        page.locator("[data-source]").select_option(SHOW_LOCATION_ID)
+        page.locator("[data-destination]").select_option(SAFE_LOCATION_ID)
+        page.locator("#customerName").fill("陳先生")
+        page.locator("[data-request]").fill("更換戒台焊點")
+        page.locator("[data-quote]").fill("900")
+        page.locator("[data-agreed]").fill("800")
+        page.get_by_role("button", name="建立維修單").click()
+
+        expect(page.locator("#detailDialog")).to_be_visible()
+        line_payload = state["create_payloads"][0]["lines"][0]
+        assert line_payload["ownership_type"] == "COMPANY"
+        assert line_payload["product_id"] == PRODUCT_ID
+        assert line_payload["source_location_id"] == SHOW_LOCATION_ID
+        assert line_payload["return_location_id"] == SAFE_LOCATION_ID
+        assert "product_name" not in line_payload
+
+        page.get_by_role("button", name="確認送修").click()
+        page.get_by_role("button", name="確認維修返店").wait_for()
+        assert page.locator("#detailLines select").input_value() == SAFE_LOCATION_ID
+        page.get_by_role("button", name="確認維修返店").click()
+        page.get_by_role("button", name="完成交件").wait_for()
+        page.get_by_role("button", name="完成交件").click()
+        expect(page.locator("#detailLines")).to_contain_text("已完成")
+
+        writes = state["writes"]
+        assert writes[1]["path"].endswith("/send")
+        assert writes[2]["path"].endswith("/return")
+        assert writes[2]["payload"] == {
+            "lines": [{"line_id": LINE_ID, "return_location_id": SAFE_LOCATION_ID}]
+        }
+        assert writes[3]["path"].endswith("/complete")
+        assert state["order"]["lines"][0]["send_movement_id"] == "movement-send-1"
+        assert state["order"]["lines"][0]["return_movement_id"] == "movement-return-1"
+        assert not page_errors, page_errors
+
+        context.close()
+        browser.close()
+
+
+def handle_company_api(route, state):
+    request = route.request
+    path = urlparse(request.url).path
+    method = request.method
+    state["calls"].append({"method": method, "path": path})
+    base = f"/companies/{COMPANY_ID}/repairs"
+    if path == f"{base}/options" and method == "GET":
+        json_response(route, repair_options())
+    elif path == base and method == "GET":
+        json_response(route, [state["order"]] if state["order"] else [])
+    elif path == base and method == "POST":
+        payload = request.post_data_json
+        state["create_payloads"].append(payload)
+        state["writes"].append({"method": method, "path": path, "payload": payload})
+        state["order"] = make_order(payload)
+        json_response(route, state["order"], status=201)
+    elif path == f"{base}/{REPAIR_ID}" and method == "GET":
+        json_response(route, state["order"])
+    elif path in {
+        f"{base}/{REPAIR_ID}/send",
+        f"{base}/{REPAIR_ID}/return",
+        f"{base}/{REPAIR_ID}/complete",
+    } and method == "POST":
+        payload = request.post_data_json
+        state["writes"].append({"method": method, "path": path, "payload": payload})
+        transition_order(state["order"], path.rsplit("/", 1)[-1])
+        json_response(route, state["order"])
+    else:
+        raise AssertionError(f"Unexpected API request: {method} {path}")
+
+
+def test_repair_read_only_member_cannot_see_or_submit_write_actions(static_server):
+    order = make_order({
+        "site_id": SITE_ID,
+        "customer_name": "唯讀測試顧客",
+        "lines": [{
+            "ownership_type": "COMPANY",
+            "product_id": PRODUCT_ID,
+            "source_location_id": SHOW_LOCATION_ID,
+            "return_location_id": SAFE_LOCATION_ID,
+            "requested_work": "唯讀權限測試",
+        }],
+    })
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, ["repairs.view"], initial_order=order)
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        expect(page.locator("#newTab")).to_be_hidden()
+        page.get_by_role("button", name="查看維修單與處理進度").click()
+        expect(page.locator("#detailDialog")).to_be_visible()
+        assert page.get_by_role("button", name="確認送修").count() == 0
+        assert page.get_by_role("button", name="確認維修返店").count() == 0
+        assert page.get_by_role("button", name="完成交件").count() == 0
+        assert page.get_by_role("button", name="取消整張維修單").count() == 0
+        assert state["writes"] == []
+        assert not page_errors, page_errors
+
+        context.close()
+        browser.close()
