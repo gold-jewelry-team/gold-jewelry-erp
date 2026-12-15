@@ -211,3 +211,148 @@ test("repair movement history explains unavailable document tracing without offe
   assert.match(html, /目前尚無可核對的維修單據/);
   assert.match(html, /stock-history-source-unavailable[^\\n]*role="note"/);
 });
+
+
+test("inventory movement history links only exact repair order line references", () => {
+  const start = html.indexOf("function inventoryMovementSourceAction(row){");
+  const end = html.indexOf("\nfunction renderInventoryMovementEntries", start);
+  assert.ok(start >= 0 && end > start, "inventory source helper must have a stable boundary");
+  const context = { escapeHtml: value => String(value ?? "") };
+  vm.createContext(context);
+  vm.runInContext(
+    html.slice(start, end) + ";globalThis.inventoryMovementSourceAction=inventoryMovementSourceAction;",
+    context
+  );
+
+  const newRepairSend = context.inventoryMovementSourceAction({
+    id: "movement-repair-send",
+    movement_type: "REPAIR_SEND",
+    reference_type: "REPAIR_ORDER_LINE",
+    reference_id: "repair-line-001"
+  });
+  assert.match(newRepairSend, /data-stock-history-source="movement-repair-send"/);
+  assert.match(newRepairSend, /data-stock-history-repair="true"/);
+  assert.match(newRepairSend, /查看維修單據/);
+  assert.doesNotMatch(newRepairSend, /stock-history-source-unavailable/);
+
+  const oldRepairSend = context.inventoryMovementSourceAction({
+    id: "movement-old-repair",
+    movement_type: "REPAIR_SEND",
+    reference_type: "REPAIR_ORDER",
+    reference_id: "legacy-reference"
+  });
+  assert.match(oldRepairSend, /stock-history-source-unavailable/);
+  assert.doesNotMatch(oldRepairSend, /data-stock-history-source=/);
+
+  const unlinkedRepairReturn = context.inventoryMovementSourceAction({
+    id: "movement-unlinked-return",
+    movement_type: "REPAIR_RETURN",
+    reference_type: null,
+    reference_id: null
+  });
+  assert.match(unlinkedRepairReturn, /stock-history-source-unavailable/);
+  assert.doesNotMatch(unlinkedRepairReturn, /data-stock-history-source=/);
+});
+
+test("repair movement source view renders the exact repair order and line as read-only", () => {
+  const start = html.indexOf("function renderStockHistorySourceDocument(source,record){");
+  const end = html.indexOf("\nfunction renderInventoryStocktakeSource", start);
+  assert.ok(start >= 0 && end > start, "source renderer must have a stable boundary");
+  const context = {
+    escapeHtml: value => String(value ?? ""),
+    goldUnitLabel: value => value === "QIAN" ? "錢" : String(value ?? ""),
+    dateText: value => value ? String(value) : "—",
+    amountText: value => value == null ? "—" : Number(value).toLocaleString("zh-TW"),
+    paymentMethodDisplayLabel: value => String(value ?? ""),
+    suppliersById: new Map(),
+    inventoryProducts: [],
+  };
+  vm.createContext(context);
+  vm.runInContext(
+    html.slice(start, end) + ";globalThis.renderStockHistorySourceDocument=renderStockHistorySourceDocument;",
+    context
+  );
+  const rendered = context.renderStockHistorySourceDocument({
+    document_type: "REPAIR",
+    document_id: "repair-order-001",
+    document_no: "RP-261215-ABC123",
+    line_id: "repair-line-001"
+  }, {
+    id: "repair-order-001",
+    repair_no: "RP-261215-ABC123",
+    status: "IN_REPAIR",
+    customer_name: "王小姐",
+    customer_phone: "0912000000",
+    received_at: "2026-12-15T01:00:00Z",
+    expected_completion_at: null,
+    lines: [{
+      id: "repair-line-001",
+      ownership_type: "CUSTOMER",
+      product_name_snapshot: "客戶自有黃金戒指",
+      product_code_snapshot: null,
+      status: "IN_REPAIR",
+      net_weight_snapshot: "0.8500",
+      weight_unit_code_snapshot: "QIAN",
+      requested_work: "補強戒台",
+      damage_description: "戒台爪位鬆動",
+      quoted_fee: "500.00",
+      agreed_fee: "500.00",
+      send_movement_id: null,
+      return_movement_id: null
+    }],
+    note: "顧客指定週末取件"
+  });
+  assert.match(rendered, /維修單 RP-261215-ABC123/);
+  assert.match(rendered, /客戶自有物件（不動店內庫存）/);
+  assert.match(rendered, /補強戒台/);
+  assert.match(rendered, /唯讀檢視/);
+  assert.doesNotMatch(rendered, /<button/);
+});
+
+test("inventory history opens the verified repair endpoint and never guesses old repair references", () => {
+  assert.ok(html.includes('source.document_type==="REPAIR"'));
+  assert.ok(html.includes('"/companies/"+companyId+"/repairs/"+encodeURIComponent(source.document_id)'));
+  assert.ok(html.includes('row.reference_type==="REPAIR_ORDER_LINE"'));
+});
+
+
+test("product detail history also distinguishes new repair links from legacy movements", () => {
+  const start = html.indexOf("function renderInventoryStockHistory(rows,locations){");
+  const end = html.indexOf("\nfunction renderStockHistorySourceDocument", start);
+  assert.ok(start >= 0 && end > start, "product history renderer must have a stable boundary");
+  const context = {
+    escapeHtml: value => String(value ?? ""),
+    goldUnitLabel: value => String(value ?? ""),
+    movementTypeLabels: { REPAIR_SEND: "送修", REPAIR_RETURN: "維修返還" },
+    formatStockQuantity: value => String(value ?? "")
+  };
+  vm.createContext(context);
+  vm.runInContext(
+    html.slice(start, end) + ";globalThis.renderInventoryStockHistory=renderInventoryStockHistory;",
+    context
+  );
+  const base = {
+    id: "movement-legacy",
+    product_id: "product-1",
+    movement_type: "REPAIR_SEND",
+    from_location_id: "location-1",
+    to_location_id: null,
+    quantity: "1.000",
+    weight: null,
+    reference_id: "legacy-reference",
+    reference_type: "REPAIR_ORDER",
+    occurred_at: "2026-12-15T01:00:00Z"
+  };
+  const legacy = context.renderInventoryStockHistory([base], []);
+  assert.match(legacy, /目前尚無可核對的維修單據/);
+  assert.doesNotMatch(legacy, /data-stock-history-source=/);
+
+  const linked = context.renderInventoryStockHistory([{
+    ...base,
+    id: "movement-linked",
+    reference_id: "repair-line-001",
+    reference_type: "REPAIR_ORDER_LINE"
+  }], []);
+  assert.match(linked, /data-stock-history-source="movement-linked"/);
+  assert.match(linked, /data-stock-history-repair="true"/);
+});

@@ -46,6 +46,7 @@ RESOURCE_ROOTS = {
     "product-categories": "product_categories",
     "inventory": "inventory",
     "purchases": "purchases",
+    "repairs": "repairs",
     "customer-orders": "customer_orders",
     "suppliers": "suppliers",
     "supplier-payables": "supplier_payables",
@@ -142,6 +143,8 @@ def permission_for_request(path: str, method: str) -> str:
         elif root == "inventory" and "operation-requests" in tail and endpoint == "retry":
             # Recovery can create a new inventory ledger row; it is not an ordinary edit.
             action = "create"
+        elif root == "repairs" and endpoint in {"send", "return"}:
+            action = "update"
         elif endpoint in VOID_ENDPOINTS:
             action = "void"
         elif endpoint in UPDATE_ENDPOINTS:
@@ -187,6 +190,17 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
                 "gold_prices.view",
             })
         elif verb == "POST" and endpoint == "complete":
+            required.add("inventory.create")
+
+    if root == "repairs":
+        if verb == "GET" and endpoint == "options":
+            # The repair form needs active sites, products, locations and stock choices.
+            required.update({"company_settings.view", "products.view", "inventory.view"})
+        if verb == "POST" and len(tail) == 1:
+            # A repair intake may reference an in-company product and stock location.
+            required.update({"company_settings.view", "products.view", "inventory.view"})
+        if verb == "POST" and endpoint in {"send", "return"}:
+            # These operations may append a real repair send/return inventory movement.
             required.add("inventory.create")
 
     if root == "purchases":

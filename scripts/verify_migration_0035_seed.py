@@ -19,6 +19,12 @@ MEMBERSHIP_MANAGER = "f0000000-0000-4000-8000-000000000022"
 MEMBERSHIP_OWNER = "f0000000-0000-4000-8000-000000000023"
 EXPECTED_RESOURCES = 24
 EXPECTED_ACTIONS = 4
+EXPECTED_REPAIR_PERMISSION_CODES = {
+    "repairs.view",
+    "repairs.create",
+    "repairs.update",
+    "repairs.void",
+}
 
 
 def _engine():
@@ -97,13 +103,29 @@ def verify():
     engine = _engine()
     try:
         with engine.connect() as connection:
+            # Migration 0035 backfills the original permission matrix. Later
+            # migrations may append permissions; Migration 0046 adds the four
+            # repair permissions, so verify that addition separately instead
+            # of mistaking it for a Migration 0035 regression.
             permission_count = connection.execute(text(
-                "SELECT count(*) FROM permissions WHERE is_active = true"
+                "SELECT count(*) FROM permissions "
+                "WHERE is_active = true AND resource_code <> 'repairs'"
             )).scalar_one()
             expected_permission_count = EXPECTED_RESOURCES * EXPECTED_ACTIONS
             assert permission_count == expected_permission_count, (
-                f"Expected {expected_permission_count} permissions, got {permission_count}"
+                f"Expected {expected_permission_count} baseline permissions, "
+                f"got {permission_count}"
             )
+
+            repair_permission_codes = set(connection.execute(text(
+                "SELECT code FROM permissions "
+                "WHERE is_active = true AND resource_code = 'repairs'"
+            )).scalars().all())
+            assert repair_permission_codes == EXPECTED_REPAIR_PERMISSION_CODES, (
+                "Unexpected repair permissions: "
+                f"{sorted(repair_permission_codes)}"
+            )
+            total_active_permission_count = permission_count + len(repair_permission_codes)
 
             role_count = connection.execute(text("""
                 SELECT count(*) FROM company_roles
@@ -117,7 +139,7 @@ def verify():
                 JOIN company_roles r ON r.id = rp.role_id
                 WHERE r.company_id IN (:company_a, :company_b)
             """), {"company_a": COMPANY_A, "company_b": COMPANY_B}).scalar_one()
-            expected_grants = 6 * expected_permission_count
+            expected_grants = 6 * total_active_permission_count
             assert permission_grant_count == expected_grants, (
                 f"Expected {expected_grants} permission grants, got {permission_grant_count}"
             )
@@ -187,8 +209,8 @@ def verify():
 
         print(
             "Migration 0035 data backfill passed: "
-            "24 resources × 4 actions, six company roles, "
-            "576 grants, and three correct membership-role links."
+            "24 baseline resources × 4 actions, four separately verified repair permissions, "
+            "six company roles, 600 grants, and three correct membership-role links."
         )
     finally:
         engine.dispose()

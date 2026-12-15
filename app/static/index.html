@@ -3652,13 +3652,17 @@ function renderInventoryStockHistory(rows,locations){
   const reference=row.reference_type||row.reference_id
    ?'<span>關聯單據：'+escapeHtml(row.reference_type||"未分類")+(row.reference_id?' · '+escapeHtml(row.reference_id):'')+'</span>':'';
   const note=row.note?'<span>備註：'+escapeHtml(row.note)+'</span>':'';
-  const operationSourceSupported=Boolean(row.reference_id&&["MANUAL_TRANSFER","MANUAL_ADJUSTMENT"].includes(row.reference_type));
+  const repairSourceSupported=Boolean(row.reference_id&&row.reference_type==="REPAIR_ORDER_LINE"&&["REPAIR_SEND","REPAIR_RETURN"].includes(row.movement_type));
+ const operationSourceSupported=Boolean(row.reference_id&&["MANUAL_TRANSFER","MANUAL_ADJUSTMENT"].includes(row.reference_type));
  const stocktakeSourceSupported=Boolean(row.reference_id&&row.reference_type==="STOCKTAKE");
  const documentSourceSupported=Boolean(row.reference_id&&["PURCHASE_LINE","SALE_LINE","SALE_RETURN_LINE"].includes(row.reference_type));
- const sourceSupported=operationSourceSupported||stocktakeSourceSupported||documentSourceSupported;
+ const repairMovement=["REPAIR_SEND","REPAIR_RETURN"].includes(row.movement_type);
+ const repairUnavailable=repairMovement&&!repairSourceSupported;
+ const sourceSupported=repairSourceSupported||operationSourceSupported||stocktakeSourceSupported||documentSourceSupported;
+ const sourceLabel=operationSourceSupported?'操作紀錄':stocktakeSourceSupported?'盤點紀錄':repairSourceSupported?'維修單據':'來源單據';
  const sourceAction=sourceSupported
-  ?'<div class="stock-history-source-actions"><button class="secondary" type="button" data-stock-history-source="'+escapeHtml(row.id)+'" data-stock-history-operation="'+String(operationSourceSupported)+'" data-stock-history-stocktake="'+String(stocktakeSourceSupported)+'" aria-expanded="false">查看'+(operationSourceSupported?'操作紀錄':stocktakeSourceSupported?'盤點紀錄':'來源單據')+'</button></div><div class="stock-history-source-view" data-stock-history-source-view hidden></div>'
-  :'';
+  ?'<div class="stock-history-source-actions"><button class="secondary" type="button" data-stock-history-source="'+escapeHtml(row.id)+'" data-stock-history-operation="'+String(operationSourceSupported)+'" data-stock-history-stocktake="'+String(stocktakeSourceSupported)+'" data-stock-history-repair="'+String(repairSourceSupported)+'" aria-expanded="false">查看'+sourceLabel+'</button></div><div class="stock-history-source-view" data-stock-history-source-view hidden></div>'
+  :repairUnavailable?'<p class="stock-history-source-note">目前尚無可核對的維修單據</p>':'';
 
   return '<article class="stock-history-entry"><div class="stock-history-entry-head"><strong>'+escapeHtml(movementTypeLabels[row.movement_type]||"其他庫存異動")+'</strong><span class="stock-history-entry-time">'+escapeHtml(occurredAt)+'</span><strong class="stock-history-quantity">'+escapeHtml(formatStockQuantity(row.quantity))+' 件</strong></div><div class="stock-history-route">來源：'+escapeHtml(from)+' → 目的：'+escapeHtml(to)+'</div><div class="stock-history-meta">'+weight+reference+'<span>異動流水 ID：'+escapeHtml(row.id||"—")+'</span>'+note+'</div>'+sourceAction+'</article>';
  }).join("");
@@ -3693,6 +3697,34 @@ function renderStockHistorySourceDocument(source,record){
   title="退貨單 "+(record.return_no||source.document_no);
   summary='<span>原銷售單：'+escapeHtml(source.parent_document_no||"—")+'</span><span>退貨時間：'+escapeHtml(dateText(record.created_at))+'</span><span>沖回金額：'+escapeHtml(amountText(record.settlement_reversal_amount))+' '+escapeHtml(record.currency_code||"TWD")+'</span><span>退貨原因：'+escapeHtml(record.reason||"未填寫")+'</span>';
   lineMarkup=line?'<div class="stock-history-source-line"><strong>對應退貨明細</strong><span>商品：'+escapeHtml((line.product_code_snapshot||"商品")+" · "+line.product_name_snapshot)+'</span><span>重量：'+escapeHtml(line.net_weight)+' '+escapeHtml(goldUnitLabel(line.weight_unit_code||"QIAN"))+'</span><span>明細沖回：'+escapeHtml(amountText(line.settlement_reversal_amount))+' '+escapeHtml(record.currency_code||"TWD")+'</span></div>':'<div class="empty">退貨單存在，但找不到此履歷對應的退貨明細；請人工核對。</div>';
+ }else if(source.document_type==="REPAIR"){
+  const line=(record.lines||[]).find(item=>String(item.id)===String(source.line_id));
+  const repairStatuses={PENDING_SEND:"待送修",IN_REPAIR:"維修中",READY_FOR_PICKUP:"待取件",COMPLETED:"已完成",CANCELLED:"已取消",MIXED:"進度不一"};
+  title="維修單 "+(record.repair_no||source.document_no);
+  summary='<span>狀態：'+escapeHtml(repairStatuses[record.status]||record.status||"未設定")+'</span>'
+   +'<span>顧客：'+escapeHtml(record.customer_name||"未記錄")+'</span>'
+   +'<span>電話：'+escapeHtml(record.customer_phone||"未留電話")+'</span>'
+   +'<span>收件時間：'+escapeHtml(dateText(record.received_at))+'</span>'
+   +'<span>預計完成：'+escapeHtml(dateText(record.expected_completion_at))+'</span>';
+  if(line){
+   const owner=line.ownership_type==="CUSTOMER"?"客戶自有物件（不動店內庫存）":"店內庫存商品";
+   lineMarkup='<div class="stock-history-source-line"><strong>對應維修明細</strong>'
+    +'<span>物件：'+escapeHtml(line.product_name_snapshot||"未命名物件")+'</span>'
+    +'<span>商品編號：'+escapeHtml(line.product_code_snapshot||"—")+'</span>'
+    +'<span>所有權：'+escapeHtml(owner)+'</span>'
+    +'<span>明細進度：'+escapeHtml(repairStatuses[line.status]||line.status||"未設定")+'</span>'
+    +'<span>重量：'+escapeHtml(line.net_weight_snapshot??"未記錄")+' '+escapeHtml(goldUnitLabel(line.weight_unit_code_snapshot||"QIAN"))+'</span>'
+    +'<span>顧客需求：'+escapeHtml(line.requested_work||"—")+'</span>'
+    +'<span>外觀／損傷：'+escapeHtml(line.damage_description||"—")+'</span>'
+    +'<span>維修估價：'+escapeHtml(amountText(line.quoted_fee))+' 元</span>'
+    +'<span>同意金額：'+escapeHtml(line.agreed_fee===null?"未確認":amountText(line.agreed_fee))+' 元</span>'
+    +'<span>送修流水：'+escapeHtml(line.send_movement_id||"—")+'</span>'
+    +'<span>返店流水：'+escapeHtml(line.return_movement_id||"—")+'</span>'
+    +'<span>維修明細 ID：'+escapeHtml(line.id)+'</span></div>';
+  }else{
+   lineMarkup='<div class="empty">維修單存在，但找不到此履歷對應的維修明細；請人工核對。</div>';
+  }
+  if(record.note)summary+='<span>維修單備註：'+escapeHtml(record.note)+'</span>';
  }else{
   return '<div class="empty">此類庫存異動目前沒有可顯示的來源單據。</div>';
  }
@@ -3771,7 +3803,7 @@ async function loadStockHistorySource(button){
  const view=entry?.querySelector("[data-stock-history-source-view]");
  if(!view||!companyId)return;
  if(!view.hidden){
-  view.hidden=true;button.setAttribute("aria-expanded","false");button.textContent="查看"+(button.dataset.stockHistoryOperation==="true"?"操作紀錄":button.dataset.stockHistoryStocktake==="true"?"盤點紀錄":"來源單據");return;
+  view.hidden=true;button.setAttribute("aria-expanded","false");button.textContent="查看"+(button.dataset.stockHistoryOperation==="true"?"操作紀錄":button.dataset.stockHistoryStocktake==="true"?"盤點紀錄":button.dataset.stockHistoryRepair==="true"?"維修單據":"來源單據");return;
  }
  view.hidden=false;button.setAttribute("aria-expanded","true");button.textContent="收合來源單據";
  if(view.dataset.loaded==="true")return;
@@ -3799,6 +3831,8 @@ async function loadStockHistorySource(button){
   }else if(source.document_type==="SALE_RETURN"){
    if(!source.parent_document_id)throw new Error("退貨單缺少原銷售單關聯，無法安全開啟。");
    record=await api("/companies/"+companyId+"/sales/"+encodeURIComponent(source.parent_document_id)+"/returns/"+encodeURIComponent(source.document_id));
+  }else if(source.document_type==="REPAIR"){
+   record=await api("/companies/"+companyId+"/repairs/"+encodeURIComponent(source.document_id));
   }else{
    throw new Error("系統尚未支援此類來源單據。");
   }
@@ -3836,12 +3870,14 @@ function movementDateBoundaryIso(value,endOfDay=false){
 }
 function inventoryMovementSourceAction(row){
  const repair=["REPAIR_SEND","REPAIR_RETURN"].includes(row.movement_type);
- if(repair)return '<span class="stock-history-source-unavailable" role="note">目前尚無可核對的維修單據</span>';
+ const repairDocument=Boolean(repair&&row.reference_id&&row.reference_type==="REPAIR_ORDER_LINE");
+ if(repair&&!repairDocument)return '<span class="stock-history-source-unavailable" role="note">目前尚無可核對的維修單據</span>';
  const operation=Boolean(row.reference_id&&["MANUAL_TRANSFER","MANUAL_ADJUSTMENT"].includes(row.reference_type));
  const stocktake=Boolean(row.reference_id&&row.reference_type==="STOCKTAKE");
  const document=Boolean(row.reference_id&&["PURCHASE_LINE","SALE_LINE","SALE_RETURN_LINE"].includes(row.reference_type));
- if(!operation&&!stocktake&&!document)return "";
- return '<div class="stock-history-source-actions"><button class="secondary" type="button" data-stock-history-source="'+escapeHtml(row.id)+'" data-stock-history-operation="'+String(operation)+'" data-stock-history-stocktake="'+String(stocktake)+'" aria-expanded="false">查看'+(operation?"操作紀錄":stocktake?"盤點紀錄":"來源單據")+'</button></div><div class="stock-history-source-view" data-stock-history-source-view hidden></div>';
+ if(!operation&&!stocktake&&!document&&!repairDocument)return "";
+ const label=operation?"操作紀錄":stocktake?"盤點紀錄":repairDocument?"維修單據":"來源單據";
+ return '<div class="stock-history-source-actions"><button class="secondary" type="button" data-stock-history-source="'+escapeHtml(row.id)+'" data-stock-history-operation="'+String(operation)+'" data-stock-history-stocktake="'+String(stocktake)+'" data-stock-history-repair="'+String(repairDocument)+'" aria-expanded="false">查看'+label+'</button></div><div class="stock-history-source-view" data-stock-history-source-view hidden></div>';
 }
 function renderInventoryMovementEntries(rows,locationNames,productNames){
  return rows.map(row=>{

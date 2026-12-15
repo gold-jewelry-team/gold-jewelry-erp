@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, Uuid, Index, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, Uuid, Index, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -36,6 +36,17 @@ class InventoryMovement(Base):
         ),
         Index("ix_inventory_movements_from_location", "from_location_id", "occurred_at"),
         Index("ix_inventory_movements_to_location", "to_location_id", "occurred_at"),
+        Index(
+            "uq_inventory_movements_repair_line_type",
+            "reference_type", "reference_id", "movement_type",
+            unique=True,
+            postgresql_where=text(
+                "reference_type = 'REPAIR_ORDER_LINE' AND movement_type IN ('REPAIR_SEND', 'REPAIR_RETURN')"
+            ),
+            sqlite_where=text(
+                "reference_type = 'REPAIR_ORDER_LINE' AND movement_type IN ('REPAIR_SEND', 'REPAIR_RETURN')"
+            ),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)

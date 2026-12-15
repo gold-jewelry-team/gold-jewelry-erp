@@ -160,6 +160,10 @@
         if(purchaseGrant && ["ALL","OWN"].includes(purchaseGrant.data_scope)){
           features.push({label:"採購／進貨紀錄",view:"purchases"});
         }
+        const repairGrant=grants.get("repairs.view");
+        if(repairGrant && repairGrant.is_allowed===true && repairGrant.data_scope==="ALL"){
+          features.push({label:"珠寶維修管理",view:"repairs"});
+        }
         const customerOrderGrant=grants.get("customer_orders.view");
         if(customerOrderGrant && ["ALL","OWN"].includes(customerOrderGrant.data_scope) && hasAllView("payments.view")){
           features.push({label:"客戶訂單",view:"customer-orders"});
@@ -193,6 +197,8 @@
               link.href="/employee/payables?company_id="+encodeURIComponent(item.company_id);
             }else if(feature.view==="customer-orders"){
               link.href="/employee/customer-orders?company_id="+encodeURIComponent(item.company_id);
+            }else if(feature.view==="repairs"){
+              link.href="/employee/repairs?company_id="+encodeURIComponent(item.company_id);
             }else if(feature.view==="checkout"){
               link.href="/employee/checkout?company_id="+encodeURIComponent(item.company_id);
             }else{
