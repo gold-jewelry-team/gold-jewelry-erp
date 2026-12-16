@@ -793,7 +793,7 @@ def test_mobile_repair_detail_keeps_per_item_actions_and_compact_history(static_
         customer_line = page.locator('[data-line-id="line-1"]')
         company_line = page.locator('[data-line-id="line-2"]')
         expect(customer_line).to_contain_text("第 1 件物件")
-        expect(customer_line).to_contain_text("顧客自有（不動庫存）")
+        expect(customer_line).to_contain_text("客戶自有（不動庫存）")
         expect(company_line).to_contain_text("第 2 件物件")
         expect(company_line).to_contain_text("店內商品")
         assert customer_line.get_by_role("button", name="確認送修").count() == 1
