@@ -235,6 +235,7 @@ def install_api_routes(page, grants, initial_order=None):
         "writes": [],
         "calls": [],
         "analytics_calls": 0,
+        "analytics_months": [],
     }
 
     def handle_api(route):
@@ -249,9 +250,12 @@ def install_api_routes(page, grants, initial_order=None):
             json_response(route, repair_options())
         elif path == f"{base}/analytics" and method == "GET":
             state["analytics_calls"] += 1
+            months = int(parse_qs(urlparse(request.url).query).get("months", ["6"])[0])
+            state["analytics_months"].append(months)
+            period_start = {3: "2026-10-01", 6: "2026-07-01", 12: "2026-01-01"}.get(months, "2026-07-01")
             json_response(route, {
-                "period_months": 6,
-                "period_start": "2026-07-01",
+                "period_months": months,
+                "period_start": period_start,
                 "period_end": "2026-12-16",
                 "received_items": 4,
                 "completed_items": 1,
@@ -1163,9 +1167,26 @@ def test_mobile_repair_analytics_is_lazy_read_only_and_displays_vendor_and_month
         expect(page.locator("#repairAnalyticsNote")).to_contain_text("不代表廠商實際請款")
         assert state["analytics_calls"] == 1
 
+        periods = page.locator("#repairAnalyticsPeriods")
+        expect(periods.get_by_role("button", name="近 6 個月")).to_have_attribute("aria-pressed", "true")
+        period_buttons = periods.get_by_role("button")
+        period_boxes = [period_buttons.nth(index).bounding_box() for index in range(3)]
+        assert all(box and box["height"] >= 44 for box in period_boxes)
+
+        periods.get_by_role("button", name="近 3 個月").click()
+        expect(periods.get_by_role("button", name="近 3 個月")).to_have_attribute("aria-pressed", "true")
+        expect(periods.get_by_role("button", name="近 6 個月")).to_have_attribute("aria-pressed", "false")
+        expect(page.locator("#repairAnalyticsSummary")).to_contain_text("近 3 個月")
+        assert state["analytics_months"] == [6, 3]
+
+        periods.get_by_role("button", name="近 12 個月").click()
+        expect(page.locator("#repairAnalyticsSummary")).to_contain_text("近 12 個月")
+        assert state["analytics_months"] == [6, 3, 12]
+
         page.locator("#refreshRepairAnalytics").click()
         expect(page.locator("#repairAnalyticsSummary")).to_contain_text("收件 4 件")
-        assert state["analytics_calls"] == 2
+        assert state["analytics_calls"] == 4
+        assert state["analytics_months"] == [6, 3, 12, 12]
         assert state["writes"] == []
         assert not page_errors, page_errors
 
