@@ -106,6 +106,13 @@
     .history-panel[open]>summary::after{content:"－"}
     .history-count{margin-left:auto;color:#7b8177;font-size:11px;font-weight:600}
     .history-panel .event-list{padding:0 12px 12px}
+    .next-step{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;margin-top:10px;padding:10px 11px;border:1px solid #e3eadd;border-radius:10px;background:#f7faf4;color:#465747;font-size:12px;line-height:1.65}
+    .next-step strong{color:#536b55;font-size:11px;white-space:nowrap}
+    .next-step span{min-width:0;overflow-wrap:anywhere}
+    .next-step[data-step-kind="locked"]{border-color:#eadfbe;background:#fffaf0}
+    .next-step[data-step-kind="locked"] strong{color:#876428}
+    .next-step[data-step-kind="done"]{background:#f4f5f1;border-color:#e5e8df}
+    .next-step[data-step-kind="done"] strong{color:#72796e}
     #detailDialog{overflow:hidden;max-height:92dvh}
     #detailDialog .dialog-body{max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
     #detailDialog .dialog-head{position:sticky;top:0;z-index:5;padding:4px 0 10px;background:#fff;border-bottom:1px solid #edf0e9}
@@ -683,6 +690,30 @@
         save.disabled=false;save.textContent="儲存修改";
       }
     }
+    function lineStepGuide(line){
+      const status=line.status;
+      if(status==="PENDING_SEND"){
+        if(!state.canUpdate)return {label:"權限提醒",kind:"locked",text:"目前帳號僅可查看維修紀錄；請由具備維修更新權限的同仁處理。"};
+        if(!state.canInventory)return {label:"權限提醒",kind:"locked",text:"目前帳號尚未開放送修確認操作，請聯絡管理者確認維修作業權限。"};
+        return line.ownership_type==="CUSTOMER"
+          ?{label:"下一步",kind:"action",text:"核對物件資料與顧客需求後，按「確認送修」。此件為客戶自有物件，不會異動店內庫存。"}
+          :{label:"下一步",kind:"action",text:"核對商品與維修需求後，按「確認送修」。系統會留下店內庫存送修紀錄。"};
+      }
+      if(status==="IN_REPAIR"){
+        if(!state.canUpdate)return {label:"權限提醒",kind:"locked",text:"目前帳號僅可查看維修紀錄；請由具備維修更新權限的同仁處理。"};
+        if(!state.canInventory)return {label:"權限提醒",kind:"locked",text:"目前帳號尚未開放返店確認操作，請聯絡管理者確認維修作業權限。"};
+        return line.ownership_type==="CUSTOMER"
+          ?{label:"下一步",kind:"action",text:"確認維修已完成後，按「確認維修返店」。此件為客戶自有物件，不會異動店內庫存。"}
+          :{label:"下一步",kind:"action",text:"先選擇返店入庫位置，再按「確認維修返店」。"};
+      }
+      if(status==="READY_FOR_PICKUP"){
+        if(!state.canUpdate)return {label:"權限提醒",kind:"locked",text:"目前帳號僅可查看維修紀錄；請由具備維修更新權限的同仁處理。"};
+        return {label:"下一步",kind:"action",text:"顧客實際取件後，按「完成交件」結束此件流程。"};
+      }
+      if(status==="COMPLETED")return {label:"處理結果",kind:"done",text:"已完成交件，無須再操作。"};
+      if(status==="CANCELLED")return {label:"處理結果",kind:"done",text:"此件已取消，無須再操作。"};
+      return {label:"狀態提醒",kind:"locked",text:"目前狀態無法辨識，請重新整理維修紀錄。"};
+    }
     function detailLine(line,index){
       const card=document.createElement("article");card.className="line-card";
       card.dataset.lineId=line.id||"";
@@ -705,6 +736,14 @@
         fieldDetail("收到配件",line.accessories_received)
       );
       card.append(details);
+      const guide=lineStepGuide(line);
+      const guideBox=document.createElement("div");guideBox.className="next-step";
+      guideBox.dataset.stepKind=guide.kind;
+      guideBox.dataset.stepStatus=line.status||"";
+      guideBox.setAttribute("aria-label","維修處理指引");
+      const guideLabel=document.createElement("strong");guideLabel.textContent=guide.label;
+      const guideText=document.createElement("span");guideText.textContent=guide.text;
+      guideBox.append(guideLabel,guideText);card.append(guideBox);
       if(line.status==="PENDING_SEND" && state.canUpdate){
         const actions=document.createElement("div");actions.className="line-actions";
         const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="修改物件資料";
