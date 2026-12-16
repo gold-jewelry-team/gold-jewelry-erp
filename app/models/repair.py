@@ -88,6 +88,7 @@ class RepairOrderLine(Base):
             name="ck_repair_order_lines_net_weight_nonnegative",
         ),
         Index("ix_repair_order_lines_company_status", "company_id", "status", "created_at"),
+        Index("ix_repair_order_lines_company_supplier", "company_id", "supplier_id"),
         Index("ix_repair_order_lines_order_created", "repair_order_id", "created_at"),
         UniqueConstraint("send_movement_id", name="uq_repair_order_lines_send_movement"),
         UniqueConstraint("return_movement_id", name="uq_repair_order_lines_return_movement"),
@@ -112,6 +113,7 @@ class RepairOrderLine(Base):
     accessories_received: Mapped[str | None] = mapped_column(String(500), nullable=True)
     repair_vendor_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     repair_vendor_contact: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     quoted_fee: Mapped[Decimal] = mapped_column(
         Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0"
     )
@@ -152,6 +154,11 @@ class RepairOrderLine(Base):
         ForeignKeyConstraint(
             ["product_id", "company_id"],
             ["products.id", "products.company_id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["supplier_id", "company_id"],
+            ["suppliers.id", "suppliers.company_id"],
             ondelete="RESTRICT",
         ),
     )
