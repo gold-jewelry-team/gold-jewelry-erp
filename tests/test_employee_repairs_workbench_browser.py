@@ -258,6 +258,40 @@ def install_api_routes(page, grants, initial_order=None):
                 json_response(route, {"detail": "not found"}, status=404)
             else:
                 json_response(route, state["order"])
+        elif path == f"{base}/{REPAIR_ID}" and method == "PATCH":
+            payload = request.post_data_json
+            state["writes"].append({"method": method, "path": path, "payload": payload})
+            state["order"].update(payload)
+            state["order"]["events"].append({
+                "id": "event-order-updated",
+                "repair_order_id": REPAIR_ID,
+                "repair_order_line_id": None,
+                "event_type": "UPDATED",
+                "from_status": None,
+                "to_status": None,
+                "note": "修改維修單基本資料",
+                "actor_user_id": "user-1",
+                "actor_admin_username": None,
+                "occurred_at": "2026-12-15T04:04:00+00:00",
+            })
+            json_response(route, state["order"])
+        elif path == f"{base}/{REPAIR_ID}/lines/{LINE_ID}" and method == "PATCH":
+            payload = request.post_data_json
+            state["writes"].append({"method": method, "path": path, "payload": payload})
+            state["order"]["lines"][0].update(payload)
+            state["order"]["events"].append({
+                "id": "event-line-updated",
+                "repair_order_id": REPAIR_ID,
+                "repair_order_line_id": LINE_ID,
+                "event_type": "UPDATED",
+                "from_status": "PENDING_SEND",
+                "to_status": "PENDING_SEND",
+                "note": "修改維修明細",
+                "actor_user_id": "user-1",
+                "actor_admin_username": None,
+                "occurred_at": "2026-12-15T04:05:00+00:00",
+            })
+            json_response(route, state["order"]["lines"][0])
         elif path in {
             f"{base}/{REPAIR_ID}/send",
             f"{base}/{REPAIR_ID}/return",
@@ -458,6 +492,134 @@ def test_repair_read_only_member_cannot_see_or_submit_write_actions(static_serve
         assert page.get_by_role("button", name="完成交件").count() == 0
         assert page.get_by_role("button", name="取消整張維修單").count() == 0
         assert state["writes"] == []
+        assert not page_errors, page_errors
+
+        context.close()
+        browser.close()
+
+def test_pending_repair_order_and_line_can_be_edited_before_send(static_server):
+    order = make_order({
+        "site_id": SITE_ID,
+        "customer_name": "待送修編輯測試顧客",
+        "customer_phone": "0911000000",
+        "lines": [{
+            "ownership_type": "CUSTOMER",
+            "product_name": "顧客自有黃金戒指",
+            "material_code": "9999",
+            "requested_work": "檢查戒台",
+            "damage_description": "戒爪鬆動",
+            "quoted_fee": "600",
+            "agreed_fee": "500",
+        }],
+    })
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants(), initial_order=order)
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        page.get_by_role("button", name="查看維修單與處理進度").click()
+        expect(page.locator("#detailDialog")).to_be_visible()
+
+        page.get_by_role("button", name="修改基本資料").click()
+        expect(page.locator("#editDialog")).to_be_visible()
+        page.locator('[data-edit-field="customer_name"]').fill("待送修編輯測試顧客（已更新）")
+        page.locator('[data-edit-field="customer_phone"]').fill("0933000000")
+        page.locator('[data-edit-field="note"]').fill("已再次核對收件資料")
+        page.get_by_role("button", name="儲存修改").click()
+        expect(page.locator("#editDialog")).to_be_hidden()
+        expect(page.locator("#dialogMeta")).to_contain_text("待送修編輯測試顧客（已更新）")
+
+        page.get_by_role("button", name="修改物件資料").click()
+        expect(page.locator("#editDialog")).to_be_visible()
+        page.locator('[data-edit-field="requested_work"]').fill("補強戒台並確認每個爪位")
+        page.locator('[data-edit-field="damage_description"]').fill("戒爪鬆動，已重新檢查")
+        page.locator('[data-edit-field="quoted_fee"]').fill("800")
+        page.locator('[data-edit-field="agreed_fee"]').fill("750")
+        page.get_by_role("button", name="儲存修改").click()
+        expect(page.locator("#editDialog")).to_be_hidden()
+        expect(page.locator("#detailLines")).to_contain_text("補強戒台並確認每個爪位")
+        expect(page.locator("#eventList")).to_contain_text("更新維修資料")
+
+        order_write = next(write for write in state["writes"] if write["path"] == f"/companies/{COMPANY_ID}/repairs/{REPAIR_ID}")
+        line_write = next(write for write in state["writes"] if write["path"].endswith(f"/lines/{LINE_ID}"))
+        assert order_write["method"] == "PATCH"
+        assert order_write["payload"]["customer_name"] == "待送修編輯測試顧客（已更新）"
+        assert order_write["payload"]["customer_phone"] == "0933000000"
+        assert line_write["method"] == "PATCH"
+        assert line_write["payload"]["requested_work"] == "補強戒台並確認每個爪位"
+        assert line_write["payload"]["quoted_fee"] == "800"
+        assert line_write["payload"]["agreed_fee"] == "750"
+        assert "product_id" not in line_write["payload"]
+        assert "gross_weight" not in line_write["payload"]
+        assert "ownership_type" not in line_write["payload"]
+
+        page.get_by_role("button", name="確認送修").click()
+        expect(page.locator("#detailLines")).to_contain_text("維修中")
+        assert page.get_by_role("button", name="修改基本資料").count() == 0
+        assert page.get_by_role("button", name="修改物件資料").count() == 0
+        assert not page_errors, page_errors
+
+        context.close()
+        browser.close()
+
+
+def test_company_repair_can_edit_return_location_before_send(static_server):
+    order = make_order({
+        "site_id": SITE_ID,
+        "customer_name": "返店位置編輯測試顧客",
+        "lines": [{
+            "ownership_type": "COMPANY",
+            "product_id": PRODUCT_ID,
+            "source_location_id": SHOW_LOCATION_ID,
+            "return_location_id": SAFE_LOCATION_ID,
+            "requested_work": "檢查焊點",
+            "quoted_fee": "400",
+        }],
+    })
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants(), initial_order=order)
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+        expect(page.locator("#workPanel")).to_be_visible()
+        page.get_by_role("button", name="查看維修單與處理進度").click()
+        page.get_by_role("button", name="修改物件資料").click()
+        expect(page.locator("#editDialog")).to_be_visible()
+        page.locator('[data-edit-field="return_location_id"]').select_option(SHOW_LOCATION_ID)
+        page.get_by_role("button", name="儲存修改").click()
+        expect(page.locator("#editDialog")).to_be_hidden()
+
+        line_patch = next(write for write in state["writes"] if write["method"] == "PATCH")
+        assert line_patch["payload"]["return_location_id"] == SHOW_LOCATION_ID
+
+        page.get_by_role("button", name="確認送修").click()
+        expect(page.locator("#detailLines select")).to_have_value(SHOW_LOCATION_ID)
+        page.get_by_role("button", name="確認維修返店").click()
+        return_write = next(write for write in state["writes"] if write["path"].endswith("/return"))
+        assert return_write["payload"]["lines"][0]["return_location_id"] == SHOW_LOCATION_ID
+        assert state["order"]["lines"][0]["product_id"] == PRODUCT_ID
         assert not page_errors, page_errors
 
         context.close()
