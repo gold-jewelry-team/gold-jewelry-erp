@@ -21,6 +21,7 @@ class RepairOrderLineCreate(BaseModel):
     accessories_received: str | None = Field(default=None, max_length=500)
     repair_vendor_name: str | None = Field(default=None, max_length=120)
     repair_vendor_contact: str | None = Field(default=None, max_length=80)
+    supplier_id: UUID | None = None
     quoted_fee: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
     agreed_fee: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     source_location_id: UUID | None = None
@@ -83,6 +84,7 @@ class RepairOrderLineUpdate(BaseModel):
     accessories_received: str | None = Field(default=None, max_length=500)
     repair_vendor_name: str | None = Field(default=None, max_length=120)
     repair_vendor_contact: str | None = Field(default=None, max_length=80)
+    supplier_id: UUID | None = None
     quoted_fee: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     agreed_fee: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     return_location_id: UUID | None = None
@@ -161,6 +163,7 @@ class RepairOrderLineRead(BaseModel):
     accessories_received: str | None
     repair_vendor_name: str | None
     repair_vendor_contact: str | None
+    supplier_id: UUID | None
     quoted_fee: Decimal
     agreed_fee: Decimal | None
     source_location_id: UUID | None
