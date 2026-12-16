@@ -136,7 +136,7 @@
     .analytics-vendor-head{display:flex;justify-content:space-between;gap:8px;align-items:center}
     .analytics-vendor-head strong{font-size:12px;color:#465b48;overflow-wrap:anywhere}
     .analytics-vendor-head span{font-size:11px;color:#7b806f;white-space:nowrap}
-    .analytics-vendor-meta{margin-top:5px;color:#70786d;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+    .analytics-vendor-meta{margin-top:5px;color:#70786d;font-size:11px;line-height:1.6;overflow-wrap:anywhere;white-space:pre-line}
     .analytics-note{color:#7a7e72;font-size:10px;line-height:1.6}
     .analytics-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
     .analytics-toolbar button{min-height:36px;padding:6px 10px;font-size:11px}
@@ -621,7 +621,7 @@
         analyticsKpi("近 "+data.period_months+" 個月收件",data.received_items+" 件","依收件月份統計"),
         analyticsKpi("尚未完成",data.outstanding_items+" 件","不含已取消"),
         analyticsKpi("逾期未完成",data.overdue_items+" 件","超過預計完成日"),
-        analyticsKpi("顧客同意金額",formatTwd(data.agreed_fee_total),data.agreed_fee_items+" 件已有同意金額")
+        analyticsKpi("顧客同意金額",formatTwd(data.agreed_fee_total),"估價總額 "+formatTwd(data.quoted_fee_total)+"｜"+data.agreed_fee_items+" 件已有同意金額")
       );
 
       const monthly=$("repairAnalyticsMonths");monthly.replaceChildren();
@@ -994,6 +994,7 @@
       const order=await api(path("/"+encodeURIComponent(state.activeOrder.id)));
       renderDetail(order);
       await loadOrders();
+      if($("repairAnalyticsPanel").open)await loadRepairAnalytics(true);
     }
     async function runLineAction(line,action,returnLocationId=null){
       try{
@@ -1118,7 +1119,11 @@
       syncQuickStatusFilters();
       loadOrders();
     });
-    $("refreshButton").addEventListener("click",async()=>{await loadOrders();setNotice("維修紀錄已重新整理。");});
+    $("refreshButton").addEventListener("click",async()=>{
+      await loadOrders();
+      if($("repairAnalyticsPanel").open)await loadRepairAnalytics(true);
+      setNotice("維修紀錄已重新整理。");
+    });
     $("closeDialog").addEventListener("click",()=>$("detailDialog").close());
     $("editForm").addEventListener("submit",submitEdit);
     $("closeEditDialog").addEventListener("click",()=>$("editDialog").close());
