@@ -240,7 +240,9 @@ def _create_line(
     supplier = _require_active_supplier(
         db, company_id=company_id, supplier_id=item.supplier_id
     )
-    vendor_name = supplier.name if supplier is not None else (
+    # Repair line vendor snapshots are intentionally capped at the legacy
+    # 120-character column width; supplier_id remains the authoritative link.
+    vendor_name = supplier.name[:120] if supplier is not None else (
         item.repair_vendor_name or default_vendor_name
     )
     vendor_contact = (
