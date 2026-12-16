@@ -505,7 +505,7 @@
       supplierSelect.addEventListener("change",()=>{
         const supplier=state.supplierOptions.find(item=>item.id===supplierSelect.value);
         if(!supplier)return;
-        card.querySelector("[data-vendor-name]").value=supplier.name;
+        card.querySelector("[data-vendor-name]").value=supplier.name.slice(0,120);
         card.querySelector("[data-vendor-contact]").value=supplier.contact_name||supplier.phone||"";
       });
       card.querySelector("[data-vendor-name]").addEventListener("input",()=>{
@@ -838,7 +838,7 @@
         supplierSelect.addEventListener("change",()=>{
           const supplier=state.supplierOptions.find(item=>item.id===supplierSelect.value);
           if(!supplier)return;
-          $("editFormFields").querySelector('[data-edit-field="repair_vendor_name"]').value=supplier.name;
+          $("editFormFields").querySelector('[data-edit-field="repair_vendor_name"]').value=supplier.name.slice(0,120);
           $("editFormFields").querySelector('[data-edit-field="repair_vendor_contact"]').value=supplier.contact_name||supplier.phone||"";
         });
         const vendorNameControl=$("editFormFields").querySelector('[data-edit-field="repair_vendor_name"]');
