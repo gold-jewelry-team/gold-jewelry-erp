@@ -27,7 +27,7 @@ __all__ = [
     "BankReconciliationSnapshot", "BankReconciliationReviewEvent", "LaborCodeSetting", "LaborCodeMapping",
     "GoldMaterialMovement", "GoldMaterialSettlementAllocation",
     "SupplierCategoryOffering", "SupplierProductOffering", "CustomerOrder",
-    "SupplierPaymentReversal", "SupplierPaymentReversalAllocation", "RepairOrder", "RepairOrderLine", "RepairOrderEvent",
+    "SupplierPaymentReversal", "SupplierPaymentReversalAllocation", "SupplierBillRepairAllocation", "RepairOrder", "RepairOrderLine", "RepairOrderEvent",
 ]
 
 from app.models.sale_return import SaleReturn, SaleReturnLine
@@ -37,7 +37,7 @@ from app.models.payment_transaction import PaymentTransaction
 from app.models.post_close_payment_entry import PostClosePaymentEntry
 from app.models.supplier_payable import (
     SupplierBill, SupplierPayment, SupplierPaymentAllocation,
-    SupplierPaymentReversal, SupplierPaymentReversalAllocation,
+    SupplierPaymentReversal, SupplierPaymentReversalAllocation, SupplierBillRepairAllocation,
 )
 from app.models.operating_expense import OperatingExpense
 from app.models.cash_count import DailyCashCount
