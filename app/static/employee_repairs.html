@@ -45,6 +45,8 @@
     .form-grid .wide{grid-column:1/-1}
     .tabs+.toolbar{margin-top:12px}
     .filters{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(150px,.8fr) auto;gap:8px;margin-top:12px}
+    .quick-status-filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin-top:10px}
+    .quick-status-filters button{min-width:0;min-height:44px;padding:8px 6px;font-size:12px;white-space:nowrap}
     .repair-list{display:grid;gap:10px;margin-top:12px}
     .repair-card{padding:13px;border:1px solid #e3e8df;border-radius:13px;background:#fff}
     .repair-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
@@ -96,6 +98,7 @@
       .form-grid{grid-template-columns:1fr}
       .form-grid .wide{grid-column:auto}
       .filters{grid-template-columns:1fr 1fr}
+      .quick-status-filters{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
       .filters input{grid-column:1/-1}
       .filters button{grid-column:1/-1}
       .line-details{grid-template-columns:1fr 1fr}
@@ -145,6 +148,14 @@
             <option value="CANCELLED">已取消</option>
           </select>
           <button type="button" id="searchButton">搜尋</button>
+        </div>
+        <div class="quick-status-filters" id="quickStatusFilters" role="group" aria-label="快速篩選維修狀態">
+          <button type="button" data-quick-status="" aria-pressed="true">全部</button>
+          <button type="button" data-quick-status="PENDING_SEND" aria-pressed="false">待送修</button>
+          <button type="button" data-quick-status="IN_REPAIR" aria-pressed="false">維修中</button>
+          <button type="button" data-quick-status="READY_FOR_PICKUP" aria-pressed="false">待取件</button>
+          <button type="button" data-quick-status="COMPLETED" aria-pressed="false">已完成</button>
+          <button type="button" data-quick-status="CANCELLED" aria-pressed="false">已取消</button>
         </div>
         <div class="muted" id="listCount" style="margin-top:9px">正在載入維修紀錄…</div>
         <div class="repair-list" id="repairList" aria-live="polite"></div>
@@ -289,6 +300,7 @@
       RETURN:"維修返店", COMPLETE:"完成交件", CANCEL:"取消"
     };
     const state = { options:null, orders:[], activeOrder:null, lineSequence:0, canCreate:false, canUpdate:false, canVoid:false, canInventory:false };
+    let orderLoadSequence=0;
     function setNotice(message,kind){
       $("notice").className="notice"+(kind?" "+kind:"");
       $("notice").textContent=message;
@@ -469,17 +481,28 @@
         card.append(button);list.append(card);
       });
     }
+    function syncQuickStatusFilters(){
+      const selected=$("statusFilter").value;
+      $("quickStatusFilters").querySelectorAll("[data-quick-status]").forEach(button=>{
+        button.setAttribute("aria-pressed",String(button.dataset.quickStatus===selected));
+      });
+    }
     async function loadOrders(){
+      const requestSequence=++orderLoadSequence;
+      syncQuickStatusFilters();
       $("repairList").replaceChildren();
       $("repairList").append(Object.assign(document.createElement("div"),{className:"empty",textContent:"正在載入維修紀錄…"}));
       try{
         const params=new URLSearchParams({limit:"100"});
         if($("statusFilter").value)params.set("status",$("statusFilter").value);
         if($("searchInput").value.trim())params.set("q",$("searchInput").value.trim());
-        state.orders=await api(path("?"+params.toString()));
+        const rows=await api(path("?"+params.toString()));
+        if(requestSequence!==orderLoadSequence)return;
+        state.orders=rows;
         $("listCount").textContent="顯示 "+state.orders.length+" 筆維修單";
         renderOrders(state.orders);
       }catch(error){
+        if(requestSequence!==orderLoadSequence)return;
         $("repairList").replaceChildren(Object.assign(document.createElement("div"),{className:"empty",textContent:error.message}));
         $("listCount").textContent="讀取失敗";
       }
@@ -834,8 +857,15 @@
     $("siteId").addEventListener("change",()=>[...$("draftLines").querySelectorAll(".draft-line")].forEach(updateDraftLine));
     $("repairForm").addEventListener("submit",submitRepair);
     $("searchButton").addEventListener("click",loadOrders);
-    $("searchInput").addEventListener("keydown",event=>{if(event.key==="Enter")loadOrders();});
-    $("statusFilter").addEventListener("change",loadOrders);
+    $("searchInput").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();loadOrders();}});
+    $("statusFilter").addEventListener("change",()=>{syncQuickStatusFilters();loadOrders();});
+    $("quickStatusFilters").addEventListener("click",event=>{
+      const button=event.target.closest("[data-quick-status]");
+      if(!button)return;
+      $("statusFilter").value=button.dataset.quickStatus;
+      syncQuickStatusFilters();
+      loadOrders();
+    });
     $("refreshButton").addEventListener("click",async()=>{await loadOrders();setNotice("維修紀錄已重新整理。");});
     $("closeDialog").addEventListener("click",()=>$("detailDialog").close());
     $("editForm").addEventListener("submit",submitEdit);

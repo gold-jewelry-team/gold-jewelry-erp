@@ -2,7 +2,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 import json
 
 from playwright.sync_api import expect, sync_playwright
@@ -239,14 +239,17 @@ def install_api_routes(page, grants, initial_order=None):
         request = route.request
         path = urlparse(request.url).path
         method = request.method
-        state["calls"].append({"method": method, "path": path})
+        state["calls"].append({"method": method, "path": path, "query": urlparse(request.url).query})
 
         if path == "/auth/google/workspace" and method == "GET":
             json_response(route, workspace_with(grants))
         elif path == f"{base}/options" and method == "GET":
             json_response(route, repair_options())
         elif path == base and method == "GET":
-            json_response(route, [state["order"]] if state["order"] else [])
+            requested_status = parse_qs(urlparse(request.url).query).get("status", [None])[0]
+            lines = (state["order"] or {}).get("lines", [])
+            has_status = requested_status is None or any(line.get("status") == requested_status for line in lines)
+            json_response(route, [state["order"]] if state["order"] and has_status else [])
         elif path == base and method == "POST":
             payload = request.post_data_json
             state["create_payloads"].append(payload)
@@ -624,3 +627,86 @@ def test_company_repair_can_edit_return_location_before_send(static_server):
 
         context.close()
         browser.close()
+
+def test_mobile_repair_status_quick_filters_and_enter_search(static_server):
+    order = make_order({
+        "site_id": SITE_ID,
+        "customer_name": "快捷篩選測試顧客",
+        "lines": [{
+            "ownership_type": "CUSTOMER",
+            "product_name": "顧客自有黃金戒指",
+            "material_code": "9999",
+            "requested_work": "檢查戒台",
+        }],
+    })
+    order["lines"][0]["status"] = "IN_REPAIR"
+    order["status"] = "IN_REPAIR"
+    order["status_counts"] = {"IN_REPAIR": 1}
+    order["lines"][0]["sent_at"] = "2026-12-16T01:00:00+00:00"
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants(), initial_order=order)
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        filters = page.locator("#quickStatusFilters")
+        expect(filters).to_be_visible()
+        assert filters.get_by_role("button").count() == 6
+
+        buttons = filters.get_by_role("button")
+        boxes = [buttons.nth(index).bounding_box() for index in range(6)]
+        assert all(box and box["height"] >= 44 for box in boxes)
+        assert boxes[0]["y"] == boxes[1]["y"] == boxes[2]["y"]
+        assert boxes[3]["y"] > boxes[0]["y"], "mobile quick filters should wrap into three columns"
+
+        filters.get_by_role("button", name="維修中").click()
+        expect(page.locator("#statusFilter")).to_have_value("IN_REPAIR")
+        expect(filters.get_by_role("button", name="維修中")).to_have_attribute("aria-pressed", "true")
+        expect(filters.get_by_role("button", name="全部")).to_have_attribute("aria-pressed", "false")
+        expect(page.locator("#repairList")).to_contain_text("快捷篩選測試顧客")
+        latest_list_call = next(
+            call for call in reversed(state["calls"])
+            if call["method"] == "GET" and call["path"] == f"/companies/{COMPANY_ID}/repairs"
+        )
+        assert parse_qs(latest_list_call["query"])["status"] == ["IN_REPAIR"]
+
+        page.locator("#statusFilter").select_option("COMPLETED")
+        expect(filters.get_by_role("button", name="已完成")).to_have_attribute("aria-pressed", "true")
+        expect(filters.get_by_role("button", name="維修中")).to_have_attribute("aria-pressed", "false")
+
+        page.locator("#searchInput").fill("快捷篩選測試顧客")
+        page.locator("#searchInput").press("Enter")
+        latest_list_call = next(
+            call for call in reversed(state["calls"])
+            if call["method"] == "GET" and call["path"] == f"/companies/{COMPANY_ID}/repairs"
+        )
+        query = parse_qs(latest_list_call["query"])
+        assert query["q"] == ["快捷篩選測試顧客"]
+        assert query["status"] == ["COMPLETED"]
+
+        filters.get_by_role("button", name="全部").click()
+        expect(page.locator("#statusFilter")).to_have_value("")
+        expect(filters.get_by_role("button", name="全部")).to_have_attribute("aria-pressed", "true")
+        latest_list_call = next(
+            call for call in reversed(state["calls"])
+            if call["method"] == "GET" and call["path"] == f"/companies/{COMPANY_ID}/repairs"
+        )
+        query = parse_qs(latest_list_call["query"])
+        assert "status" not in query
+        assert query["q"] == ["快捷篩選測試顧客"]
+        assert not page_errors, page_errors
+
+        context.close()
+        browser.close()
+
