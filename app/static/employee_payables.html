@@ -604,7 +604,7 @@
       $("repairAllocationList").querySelectorAll("[data-repair-line-check]:checked").forEach(check=>{
         const input=check.closest(".repair-bill-option").querySelector("[data-repair-line-amount]");
         const raw=(input?.value||"").trim();
-        if(!/^\\d+(\\.\\d{1,2})?$/.test(raw)||numberValue(raw)<=0){
+        if(!/^\d+(\.\d{1,2})?$/.test(raw)||numberValue(raw)<=0){
           throw new Error("已勾選的維修明細都必須填寫大於 0、最多兩位小數的實際分攤金額。");
         }
         const cents=Math.round(numberValue(raw)*100);
@@ -622,7 +622,7 @@
       let cents=0;
       selected.forEach(check=>{
         const input=check.closest(".repair-bill-option").querySelector("[data-repair-line-amount]");
-        if(input&&/^\\d+(\\.\\d{1,2})?$/.test(input.value.trim())&&numberValue(input.value)>0){
+        if(input&&/^\d+(\.\d{1,2})?$/.test(input.value.trim())&&numberValue(input.value)>0){
           cents+=Math.round(numberValue(input.value)*100);
         }
       });
