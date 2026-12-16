@@ -834,8 +834,10 @@ def update_repair_order_line(
             supplier = _require_active_supplier(
                 db, company_id=company_id, supplier_id=requested_supplier_id
             )
-        if supplier is not None:
-            changes["repair_vendor_name"] = supplier.name
+        # Preserve the historical name/contact snapshot when the same supplier
+        # remains linked. Only a newly selected supplier refreshes that snapshot.
+        if supplier is not None and requested_supplier_id != line.supplier_id:
+            changes["repair_vendor_name"] = supplier.name[:120]
             if not (changes.get("repair_vendor_contact") or "").strip():
                 changes["repair_vendor_contact"] = supplier.contact_name or supplier.phone
     elif (
