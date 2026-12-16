@@ -183,7 +183,6 @@ def test_supplier_invoice_allocations_link_actual_amounts_to_repair_lines_idempo
 
         # A repair invoice is a payable source only; it never records payment or daily cash-out.
         with TestSession() as db:
-            assert db.scalar(select(SupplierBill).where(SupplierBill.company_id == ids["company"]).count()) if False else True
             assert db.query(SupplierBill).count() == 1
             assert db.query(SupplierBillRepairAllocation).count() == 1
             assert db.query(SupplierPayment).count() == 0
