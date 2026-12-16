@@ -193,6 +193,8 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
             required.add("inventory.create")
 
     if root == "repairs":
+        if verb == "GET" and endpoint == "supplier-options":
+            required.add("suppliers.view")
         if verb == "GET" and endpoint == "options":
             # The repair form needs active sites, products, locations and stock choices.
             required.update({"company_settings.view", "products.view", "inventory.view"})

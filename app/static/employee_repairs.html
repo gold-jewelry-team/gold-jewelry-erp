@@ -382,6 +382,15 @@
         <label class="wide">收到的配件
           <input data-accessories maxlength="500" placeholder="例如：單只耳環、盒子、保證卡">
         </label>
+        <label class="wide" data-supplier-only hidden>對應供應商主檔（選填）
+          <select data-vendor-supplier></select>
+        </label>
+        <label>此件送修廠商／師傅
+          <input data-vendor-name maxlength="120" placeholder="未填則沿用維修單廠商">
+        </label>
+        <label>此件廠商聯絡方式
+          <input data-vendor-contact maxlength="80" placeholder="選填">
+        </label>
         <label>維修估價（NT$）
           <input data-quote type="number" min="0" step="0.01" value="0" required>
         </label>
@@ -407,7 +416,7 @@
       CREATED:"建立維修紀錄", UPDATED:"更新維修資料", SEND:"送修",
       RETURN:"維修返店", COMPLETE:"完成交件", CANCEL:"取消"
     };
-    const state = { options:null, orders:[], activeOrder:null, lineSequence:0, canCreate:false, canUpdate:false, canVoid:false, canInventory:false };
+    const state = { options:null, supplierOptions:[], supplierOptionsLoaded:false, orders:[], activeOrder:null, lineSequence:0, canCreate:false, canUpdate:false, canVoid:false, canInventory:false };
     let orderLoadSequence=0;
     function setNotice(message,kind){
       $("notice").className="notice"+(kind?" "+kind:"");
@@ -486,6 +495,25 @@
       const card=fragment.querySelector(".draft-line");
       card.dataset.lineIndex=String(state.lineSequence);
       card.querySelector("[data-line-title]").textContent="維修物件 "+state.lineSequence;
+      const supplierField=card.querySelector("[data-supplier-only]");
+      const supplierSelect=card.querySelector("[data-vendor-supplier]");
+      supplierField.hidden=!state.supplierOptionsLoaded;
+      fillSelect(supplierSelect,state.supplierOptions,{
+        placeholder:"不連結供應商（可保留文字廠商）",
+        labelFn:supplier=>optionLabel(supplier.code,supplier.name)
+      });
+      supplierSelect.addEventListener("change",()=>{
+        const supplier=state.supplierOptions.find(item=>item.id===supplierSelect.value);
+        if(!supplier)return;
+        card.querySelector("[data-vendor-name]").value=supplier.name.slice(0,120);
+        card.querySelector("[data-vendor-contact]").value=supplier.contact_name||supplier.phone||"";
+      });
+      card.querySelector("[data-vendor-name]").addEventListener("input",()=>{
+        const selected=state.supplierOptions.find(item=>item.id===supplierSelect.value);
+        if(selected&&card.querySelector("[data-vendor-name]").value.trim()!==selected.name){
+          supplierSelect.value="";
+        }
+      });
       card.querySelector("[data-owner]").addEventListener("change",()=>updateDraftLine(card));
       card.querySelector("[data-product]").addEventListener("change",()=>{
         const siteId=$("siteId").value;
@@ -525,6 +553,9 @@
         accessories_received:val("accessories")||null,
         quoted_fee:quote||"0",
         agreed_fee:agreed||null,
+        supplier_id:val("vendor-supplier")||null,
+        repair_vendor_name:val("vendor-name")||null,
+        repair_vendor_contact:val("vendor-contact")||null,
         note:val("line-note")||null
       };
       if(owner==="CUSTOMER"){
@@ -792,6 +823,34 @@
       addEditField(fields,"收到的配件","accessories_received",line.accessories_received,{maxLength:500});
       addEditField(fields,"維修廠商／師傅","repair_vendor_name",line.repair_vendor_name,{maxLength:120});
       addEditField(fields,"廠商聯絡方式","repair_vendor_contact",line.repair_vendor_contact,{maxLength:80});
+      if(state.supplierOptionsLoaded){
+        const supplierSelect=addEditSelect(fields,"對應供應商主檔（選填）","supplier_id",state.supplierOptions,line.supplier_id,{
+          placeholder:"不連結供應商（保留文字廠商）",
+          labelFn:supplier=>optionLabel(supplier.code,supplier.name)
+        });
+        if(line.supplier_id&&!state.supplierOptions.some(item=>item.id===line.supplier_id)){
+          const previous=document.createElement("option");
+          previous.value=line.supplier_id;
+          previous.textContent=(line.repair_vendor_name||"原供應商")+"（既有關聯，可能已停用）";
+          supplierSelect.append(previous);
+          supplierSelect.value=line.supplier_id;
+        }
+        supplierSelect.addEventListener("change",()=>{
+          const supplier=state.supplierOptions.find(item=>item.id===supplierSelect.value);
+          if(!supplier)return;
+          $("editFormFields").querySelector('[data-edit-field="repair_vendor_name"]').value=supplier.name.slice(0,120);
+          $("editFormFields").querySelector('[data-edit-field="repair_vendor_contact"]').value=supplier.contact_name||supplier.phone||"";
+        });
+        const vendorNameControl=$("editFormFields").querySelector('[data-edit-field="repair_vendor_name"]');
+        vendorNameControl.addEventListener("input",()=>{
+          const selected=state.supplierOptions.find(item=>item.id===supplierSelect.value);
+          if(selected&&vendorNameControl.value.trim()!==selected.name)supplierSelect.value="";
+        });
+      }else if(line.supplier_id){
+        const permissionHint=document.createElement("p");permissionHint.className="notice wide";
+        permissionHint.textContent="目前帳號沒有供應商查看權限；原有供應商關聯會保留，如需更換請由具備供應商查看權限的同仁處理。";
+        fields.append(permissionHint);
+      }
       addEditField(fields,"維修估價（NT$）","quoted_fee",line.quoted_fee??"0",{type:"number",required:true,min:"0",step:"0.01"});
       addEditField(fields,"顧客同意金額（NT$）","agreed_fee",line.agreed_fee,{type:"number",min:"0",step:"0.01",placeholder:"尚未確認可留空"});
       if(line.ownership_type==="COMPANY"&&state.options?.locations?.length){
@@ -854,6 +913,8 @@
             agreed_fee:agreed||null,
             note:editFieldValue("note")||null
           };
+          const supplierSelect=$("editFormFields").querySelector('[data-edit-field="supplier_id"]');
+          if(supplierSelect)payload.supplier_id=supplierSelect.value||null;
           const returnLocation=$("editFormFields").querySelector('[data-edit-field="return_location_id"]');
           if(returnLocation)payload.return_location_id=returnLocation.value||null;
           suffix+="/lines/"+encodeURIComponent(editContext.lineId);
@@ -1114,8 +1175,12 @@
             labelFn:site=>optionLabel(site.code,site.name)
           });
           if(state.options.sites?.length===1)$("siteId").value=state.options.sites[0].id;
-          resetForm();
         }
+        if((state.canCreate||state.canUpdate)&&hasAll("suppliers.view")){
+          state.supplierOptions=await api(path("/supplier-options"));
+          state.supplierOptionsLoaded=true;
+        }
+        if(state.canCreate)resetForm();
         $("workPanel").hidden=false;
         setNotice(state.canCreate
           ?"已確認公司與維修權限。客戶自有物件不會異動店內庫存；店內商品送修、返店才會產生庫存流水。"

@@ -17,6 +17,7 @@ from app.models.product import Product
 from app.models.repair import RepairOrder, RepairOrderEvent, RepairOrderLine
 from app.models.site import Site
 from app.models.storage_location import StorageLocation
+from app.models.supplier import Supplier
 from app.routers import inventory, repairs
 
 
@@ -46,7 +47,11 @@ def setup_repair_database(*, with_stock=True):
         material_code="9999", gross_weight=Decimal("1.2000"),
         net_weight=Decimal("1.1000"), weight_unit_code="QIAN",
     )
-    db.add_all([show, safe, product])
+    supplier = Supplier(
+        company_id=company.id, code="REPAIR-01", name="合作工坊甲",
+        contact_name="陳師傅", phone="0912000111",
+    )
+    db.add_all([show, safe, product, supplier])
     db.flush()
     receipt = None
     if with_stock:
@@ -65,6 +70,7 @@ def setup_repair_database(*, with_stock=True):
         "show": show.id,
         "safe": safe.id,
         "product": product.id,
+        "supplier": supplier.id,
         "receipt": receipt.id if receipt else None,
     }
     db.close()
@@ -143,6 +149,116 @@ def test_customer_owned_repair_never_changes_inventory_and_can_complete():
             assert {event.event_type for event in events} >= {
                 "CREATED", "SEND", "RETURN", "COMPLETE"
             }
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
+
+
+def test_repair_supplier_master_link_is_company_scoped_and_keeps_legacy_text_unmatched():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    try:
+        options = client.get(f"{base}/supplier-options")
+        assert options.status_code == 200, options.text
+        assert [item["id"] for item in options.json()] == [str(ids["supplier"])]
+        assert options.json()[0]["name"] == "合作工坊甲"
+
+        created = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "供應商關聯測試顧客",
+            "lines": [{
+                "ownership_type": "CUSTOMER",
+                "product_name": "顧客自有黃金戒指",
+                "requested_work": "補強戒台",
+                "supplier_id": str(ids["supplier"]),
+                "repair_vendor_name": "前端傳入名稱不作為主檔依據",
+            }],
+        })
+        assert created.status_code == 201, created.text
+        order = created.json()
+        line = order["lines"][0]
+        assert line["supplier_id"] == str(ids["supplier"])
+        assert line["repair_vendor_name"] == "合作工坊甲"
+        assert line["repair_vendor_contact"] == "陳師傅"
+
+        with TestSession() as db:
+            supplier = db.get(Supplier, ids["supplier"])
+            supplier.name = "合作工坊甲－主檔已更名"
+            supplier.contact_name = "新聯絡人"
+            supplier.is_active = False
+            other_company = Company(
+                code=f"OTHER-{uuid4().hex[:8].upper()}",
+                name="其他公司",
+            )
+            db.add(other_company)
+            db.flush()
+            foreign_supplier = Supplier(
+                company_id=other_company.id,
+                code="FOREIGN-01",
+                name="其他公司工坊",
+            )
+            inactive_supplier = Supplier(
+                company_id=ids["company"],
+                code="INACTIVE-01",
+                name="停用工坊",
+                is_active=False,
+            )
+            db.add_all([foreign_supplier, inactive_supplier])
+            db.commit()
+            foreign_supplier_id = foreign_supplier.id
+            inactive_supplier_id = inactive_supplier.id
+
+        # A historical link survives ordinary edits even without a supplier selector.
+        retained = client.patch(
+            f"{base}/{order['id']}/lines/{line['id']}",
+            json={
+                "supplier_id": str(ids["supplier"]),
+                "repair_vendor_name": "合作工坊甲",
+                "requested_work": "補強戒台並檢查爪位",
+            },
+        )
+        assert retained.status_code == 200, retained.text
+        assert retained.json()["supplier_id"] == str(ids["supplier"])
+        assert retained.json()["repair_vendor_name"] == "合作工坊甲"
+        assert retained.json()["repair_vendor_contact"] == "陳師傅"
+
+        # Clearing the formal link keeps a manually entered vendor snapshot.
+        cleared = client.patch(
+            f"{base}/{order['id']}/lines/{line['id']}",
+            json={"supplier_id": None, "repair_vendor_name": "臨時合作師傅"},
+        )
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["supplier_id"] is None
+        assert cleared.json()["repair_vendor_name"] == "臨時合作師傅"
+
+        for invalid_supplier_id in (foreign_supplier_id, inactive_supplier_id):
+            invalid = client.post(base, json={
+                "site_id": str(ids["site"]),
+                "customer_name": "錯誤供應商關聯",
+                "lines": [{
+                    "ownership_type": "CUSTOMER",
+                    "product_name": "顧客自有物件",
+                    "requested_work": "檢查",
+                    "supplier_id": str(invalid_supplier_id),
+                }],
+            })
+            assert invalid.status_code == 422, invalid.text
+
+        # Matching legacy vendor text never creates a supplier link implicitly.
+        legacy = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": "舊文字廠商測試",
+            "lines": [{
+                "ownership_type": "CUSTOMER",
+                "product_name": "顧客自有物件",
+                "requested_work": "檢查",
+                "repair_vendor_name": "合作工坊甲",
+            }],
+        })
+        assert legacy.status_code == 201, legacy.text
+        assert legacy.json()["lines"][0]["supplier_id"] is None
     finally:
         app.dependency_overrides.clear()
         client.close()
