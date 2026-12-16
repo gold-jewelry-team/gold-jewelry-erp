@@ -797,3 +797,233 @@ def test_mobile_repair_detail_keeps_per_item_actions_and_compact_history(static_
 
         context.close()
         browser.close()
+
+def test_repair_detail_shows_the_next_step_for_each_line_status(static_server):
+    order = make_order({
+        "site_id": SITE_ID,
+        "customer_name": "逐件操作提示測試顧客",
+        "lines": [{
+            "ownership_type": "CUSTOMER",
+            "product_name": "顧客自有黃金戒指",
+            "material_code": "9999",
+            "net_weight": "0.8500",
+            "weight_unit_code": "QIAN",
+            "requested_work": "補強戒台",
+            "quoted_fee": "500",
+        }],
+    })
+    base_line = dict(order["lines"][0])
+    lines = [order["lines"][0]]
+    cases = [
+        ("line-2", "COMPANY", "PENDING_SEND", "店內庫存黃金項鍊"),
+        ("line-3", "CUSTOMER", "IN_REPAIR", "顧客自有黃金手鍊"),
+        ("line-4", "COMPANY", "IN_REPAIR", "店內庫存黃金耳環"),
+        ("line-5", "CUSTOMER", "READY_FOR_PICKUP", "顧客自有黃金墜飾"),
+        ("line-6", "CUSTOMER", "COMPLETED", "已完成維修戒指"),
+        ("line-7", "CUSTOMER", "CANCELLED", "已取消維修吊墜"),
+    ]
+    for line_id, ownership, status, product_name in cases:
+        line = dict(base_line)
+        line.update({
+            "id": line_id,
+            "ownership_type": ownership,
+            "product_id": None if ownership == "CUSTOMER" else PRODUCT_ID,
+            "product_code_snapshot": None if ownership == "CUSTOMER" else "G-TEST-001",
+            "product_name_snapshot": product_name,
+            "status": status,
+            "source_location_id": SHOW_LOCATION_ID if ownership == "COMPANY" else None,
+            "return_location_id": SAFE_LOCATION_ID if ownership == "COMPANY" else None,
+            "send_movement_id": "movement-" + line_id if ownership == "COMPANY" and status != "PENDING_SEND" else None,
+            "return_movement_id": "return-" + line_id if ownership == "COMPANY" and status in {"READY_FOR_PICKUP", "COMPLETED"} else None,
+            "sent_at": "2026-12-16T01:00:00+00:00" if status != "PENDING_SEND" else None,
+            "returned_at": "2026-12-16T02:00:00+00:00" if status in {"READY_FOR_PICKUP", "COMPLETED"} else None,
+            "completed_at": "2026-12-16T03:00:00+00:00" if status == "COMPLETED" else None,
+            "cancelled_at": "2026-12-16T03:00:00+00:00" if status == "CANCELLED" else None,
+        })
+        lines.append(line)
+    order["lines"] = lines
+    order["status"] = "MIXED"
+    order["status_counts"] = {
+        "PENDING_SEND": 2,
+        "IN_REPAIR": 2,
+        "READY_FOR_PICKUP": 1,
+        "COMPLETED": 1,
+        "CANCELLED": 1,
+    }
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants(), initial_order=order)
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        page.get_by_role("button", name="查看維修單與處理進度").click()
+        expect(page.locator("#detailDialog")).to_be_visible()
+
+        customer_pending = page.locator('[data-line-id="line-1"] .next-step')
+        company_pending = page.locator('[data-line-id="line-2"] .next-step')
+        customer_repair = page.locator('[data-line-id="line-3"] .next-step')
+        company_repair = page.locator('[data-line-id="line-4"] .next-step')
+        ready = page.locator('[data-line-id="line-5"] .next-step')
+        completed = page.locator('[data-line-id="line-6"] .next-step')
+        cancelled = page.locator('[data-line-id="line-7"] .next-step')
+
+        expect(customer_pending).to_contain_text("核對物件資料與顧客需求")
+        expect(customer_pending).to_contain_text("不會異動店內庫存")
+        expect(company_pending).to_contain_text("店內庫存送修紀錄")
+        expect(customer_repair).to_contain_text("確認維修已完成後")
+        expect(customer_repair).to_contain_text("不會異動店內庫存")
+        expect(company_repair).to_contain_text("先選擇返店入庫位置")
+        expect(ready).to_contain_text("顧客實際取件後")
+        expect(ready).to_contain_text("完成交件")
+        expect(completed).to_have_attribute("data-step-kind", "done")
+        expect(completed).to_contain_text("已完成交件，無須再操作")
+        expect(cancelled).to_have_attribute("data-step-kind", "done")
+        expect(cancelled).to_contain_text("此件已取消，無須再操作")
+
+        assert page.locator('[data-line-id="line-4"] select').count() == 1
+        assert page.locator('[data-line-id="line-4"]').get_by_role("button", name="確認維修返店").count() == 1
+        assert page.locator('[data-line-id="line-5"]').get_by_role("button", name="完成交件").count() == 1
+        assert page.locator('[data-line-id="line-6"] .line-actions button').count() == 0
+        assert page.locator('[data-line-id="line-7"] .line-actions button').count() == 0
+
+        for line_id in ("line-1", "line-2", "line-3", "line-4", "line-5", "line-6", "line-7"):
+            card = page.locator(f'[data-line-id="{line_id}"]')
+            guide = card.locator(".next-step")
+            bounds = guide.bounding_box()
+            card_bounds = card.bounding_box()
+            assert bounds and card_bounds
+            assert bounds["x"] >= card_bounds["x"]
+            assert bounds["x"] + bounds["width"] <= card_bounds["x"] + card_bounds["width"] + 1
+
+        assert state["writes"] == []
+        assert not page_errors, page_errors
+        context.close()
+        browser.close()
+
+
+def test_repair_detail_guidance_explains_missing_permissions(static_server):
+    order = make_order({
+        "site_id": SITE_ID,
+        "customer_name": "維修權限提示測試顧客",
+        "lines": [{
+            "ownership_type": "CUSTOMER",
+            "product_name": "顧客自有黃金戒指",
+            "material_code": "9999",
+            "requested_work": "檢查戒台",
+        }],
+    })
+    second_line = dict(order["lines"][0])
+    second_line.update({
+        "id": "line-2",
+        "status": "IN_REPAIR",
+        "sent_at": "2026-12-16T01:00:00+00:00",
+    })
+    third_line = dict(order["lines"][0])
+    third_line.update({
+        "id": "line-3",
+        "status": "READY_FOR_PICKUP",
+        "sent_at": "2026-12-16T01:00:00+00:00",
+        "returned_at": "2026-12-16T02:00:00+00:00",
+    })
+    order["lines"].extend([second_line, third_line])
+    order["status"] = "MIXED"
+    order["status_counts"] = {
+        "PENDING_SEND": 1,
+        "IN_REPAIR": 1,
+        "READY_FOR_PICKUP": 1,
+    }
+    restricted_grants = [
+        permission for permission in base_grants()
+        if permission not in {"repairs.update", "inventory.create"}
+    ]
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, restricted_grants, initial_order=order)
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+        expect(page.locator("#workPanel")).to_be_visible()
+        page.get_by_role("button", name="查看維修單與處理進度").click()
+
+        for line_id in ("line-1", "line-2", "line-3"):
+            guide = page.locator(f'[data-line-id="{line_id}"] .next-step')
+            expect(guide).to_have_attribute("data-step-kind", "locked")
+            expect(guide).to_contain_text("目前帳號僅可查看")
+            assert page.locator(f'[data-line-id="{line_id}"] .line-actions button').count() == 0
+
+        assert state["writes"] == []
+        assert not page_errors, page_errors
+        context.close()
+        browser.close()
+
+
+def test_repair_detail_guidance_explains_missing_inventory_action_access(static_server):
+    order = make_order({
+        "site_id": SITE_ID,
+        "customer_name": "維修操作權限測試顧客",
+        "lines": [{
+            "ownership_type": "CUSTOMER",
+            "product_name": "顧客自有黃金戒指",
+            "material_code": "9999",
+            "requested_work": "檢查戒台",
+        }],
+    })
+    second_line = dict(order["lines"][0])
+    second_line.update({
+        "id": "line-2",
+        "status": "IN_REPAIR",
+        "sent_at": "2026-12-16T01:00:00+00:00",
+    })
+    order["lines"].append(second_line)
+    order["status"] = "MIXED"
+    order["status_counts"] = {"PENDING_SEND": 1, "IN_REPAIR": 1}
+    grants = [permission for permission in base_grants() if permission != "inventory.create"]
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, grants, initial_order=order)
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+        expect(page.locator("#workPanel")).to_be_visible()
+        page.get_by_role("button", name="查看維修單與處理進度").click()
+
+        expect(page.locator('[data-line-id="line-1"] .next-step')).to_have_attribute("data-step-kind", "locked")
+        expect(page.locator('[data-line-id="line-1"] .next-step')).to_contain_text("尚未開放送修確認操作")
+        expect(page.locator('[data-line-id="line-2"] .next-step')).to_have_attribute("data-step-kind", "locked")
+        expect(page.locator('[data-line-id="line-2"] .next-step')).to_contain_text("尚未開放返店確認操作")
+        assert page.locator('[data-line-id="line-1"]').get_by_role("button", name="確認送修").count() == 0
+        assert page.locator('[data-line-id="line-2"]').get_by_role("button", name="確認維修返店").count() == 0
+        assert state["writes"] == []
+        assert not page_errors, page_errors
+        context.close()
+        browser.close()
+
