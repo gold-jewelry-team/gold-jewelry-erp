@@ -648,8 +648,8 @@
       editingBillId=bill?.id||null;
       $("billEditorTitle").textContent=bill?"修改未付款帳單":"新增供應商帳單";
       $("saveBillButton").textContent=bill?"儲存帳單修改":"儲存供應商帳單";
-      $("billSite").value=bill?.site_id||"";
-      $("billSupplier").value=bill?.supplier_id||"";
+      $("billSite").value=bill?.site_id||(sites.length===1?sites[0].id:"");
+      $("billSupplier").value=bill?.supplier_id||(suppliers.length===1?suppliers[0].id:"");
       $("billPurchase").value=bill?.purchase_id||"";
       $("billNo").value=bill?.bill_no||generateNo("SB");
       $("billDate").value=bill?.bill_date||localDateValue();
