@@ -214,6 +214,7 @@ def test_repair_supplier_master_link_is_company_scoped_and_keeps_legacy_text_unm
         retained = client.patch(
             f"{base}/{order['id']}/lines/{line['id']}",
             json={
+                "supplier_id": str(ids["supplier"]),
                 "repair_vendor_name": "合作工坊甲",
                 "requested_work": "補強戒台並檢查爪位",
             },
