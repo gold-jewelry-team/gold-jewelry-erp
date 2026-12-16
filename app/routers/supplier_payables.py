@@ -1,17 +1,20 @@
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.session import SessionLocal
 from app.core.company_access import require_current_actor_permission
 from app.models.purchase import Purchase
+from app.models.repair import RepairOrder, RepairOrderLine
 from app.models.supplier_payable import (
     SupplierBill, SupplierPayment, SupplierPaymentAllocation, SupplierPaymentReversal,
+    SupplierBillRepairAllocation,
 )
 from app.routers.schemas.supplier_payables import (
     SupplierBillCreate,
@@ -55,7 +58,12 @@ def _taipei_midnight_utc(value: date) -> datetime:
 def _load_bill(db: Session, company_id: UUID, bill_id: UUID) -> SupplierBill | None:
     return db.scalar(
         select(SupplierBill)
-        .options(selectinload(SupplierBill.allocations))
+        .options(
+            selectinload(SupplierBill.allocations),
+            selectinload(SupplierBill.repair_allocations)
+            .selectinload(SupplierBillRepairAllocation.repair_line)
+            .selectinload(RepairOrderLine.repair_order),
+        )
         .where(SupplierBill.company_id == company_id, SupplierBill.id == bill_id)
     )
 
@@ -91,6 +99,71 @@ def get_supplier_payable_aging_report(
     )
 
 
+@router.get("/repair-options")
+def list_supplier_bill_repair_options(
+    company_id: UUID,
+    site_id: UUID,
+    supplier_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """List repair items eligible for a real supplier invoice allocation."""
+    require_current_actor_permission(db, "repairs.view")
+    active_billed = (
+        select(
+            SupplierBillRepairAllocation.repair_order_line_id.label("repair_order_line_id"),
+            func.sum(SupplierBillRepairAllocation.amount).label("billed_amount"),
+        )
+        .join(
+            SupplierBill,
+            SupplierBill.id == SupplierBillRepairAllocation.bill_id,
+        )
+        .where(
+            SupplierBill.company_id == company_id,
+            SupplierBill.status != "VOID",
+        )
+        .group_by(SupplierBillRepairAllocation.repair_order_line_id)
+        .subquery()
+    )
+    statement = (
+        select(
+            RepairOrderLine,
+            RepairOrder,
+            func.coalesce(active_billed.c.billed_amount, 0).label("already_billed_amount"),
+        )
+        .join(RepairOrder, RepairOrder.id == RepairOrderLine.repair_order_id)
+        .outerjoin(
+            active_billed,
+            active_billed.c.repair_order_line_id == RepairOrderLine.id,
+        )
+        .where(
+            RepairOrderLine.company_id == company_id,
+            RepairOrder.company_id == company_id,
+            RepairOrder.site_id == site_id,
+            RepairOrderLine.supplier_id == supplier_id,
+            RepairOrderLine.status.in_(("IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED")),
+        )
+        .order_by(
+            RepairOrder.received_at.desc(),
+            RepairOrder.repair_no,
+            RepairOrderLine.created_at,
+        )
+        .limit(500)
+    )
+    rows = db.execute(statement).all()
+    return [{
+        "id": line.id,
+        "repair_order_line_id": line.id,
+        "repair_order_id": order.id,
+        "repair_no": order.repair_no,
+        "customer_name": order.customer_name,
+        "ownership_type": line.ownership_type,
+        "product_name": line.product_name_snapshot,
+        "requested_work": line.requested_work,
+        "status": line.status,
+        "already_billed_amount": already_billed_amount,
+    } for line, order, already_billed_amount in rows]
+
+
 @router.post("/bills", response_model=SupplierBillRead, status_code=201)
 def post_supplier_bill(
     company_id: UUID,
@@ -100,6 +173,8 @@ def post_supplier_bill(
 ):
     if payload.purchase_id is not None:
         require_current_actor_permission(db, "purchases.view")
+    if payload.repair_allocations:
+        require_current_actor_permission(db, "repairs.view")
     try:
         bill, created = create_supplier_bill(
             db,
@@ -107,6 +182,7 @@ def post_supplier_bill(
             site_id=payload.site_id,
             supplier_id=payload.supplier_id,
             purchase_id=payload.purchase_id,
+            repair_allocations=[item.model_dump() for item in payload.repair_allocations],
             bill_no=payload.bill_no,
             bill_date=payload.bill_date,
             due_date=payload.due_date,
@@ -149,7 +225,12 @@ def list_supplier_bills(
         raise HTTPException(status_code=422, detail="帳單開始日期不可晚於結束日期。")
     statement = (
         select(SupplierBill)
-        .options(selectinload(SupplierBill.allocations))
+        .options(
+            selectinload(SupplierBill.allocations),
+            selectinload(SupplierBill.repair_allocations)
+            .selectinload(SupplierBillRepairAllocation.repair_line)
+            .selectinload(RepairOrderLine.repair_order),
+        )
         .where(SupplierBill.company_id == company_id)
         .order_by(
             SupplierBill.due_date,
@@ -195,7 +276,19 @@ def patch_supplier_bill(
         raise HTTPException(status_code=404, detail="找不到指定供應商帳單。")
     if bill.status != "OPEN" or bill.paid_amount != 0:
         raise HTTPException(status_code=409, detail="只有尚未付款的帳單可以修改；已付款或部分付款帳單不可直接更改。")
+    repair_allocated_amount = Decimal(db.scalar(
+        select(func.coalesce(func.sum(SupplierBillRepairAllocation.amount), 0))
+        .where(SupplierBillRepairAllocation.bill_id == bill.id)
+    ) or 0)
     changes = payload.model_dump(exclude_unset=True)
+    if "total_amount" in changes and changes["total_amount"] < repair_allocated_amount:
+        raise HTTPException(status_code=422, detail="帳單總額不可低於已連結維修明細的請款分攤合計。")
+    if (
+        repair_allocated_amount > 0
+        and "currency_code" in changes
+        and changes["currency_code"].upper() != "TWD"
+    ):
+        raise HTTPException(status_code=422, detail="含有維修請款分攤的帳單僅支援新臺幣。")
     if not changes:
         raise HTTPException(status_code=422, detail="請至少提供一個要修改的欄位。")
     if any(changes.get(field) is None for field in ("bill_no", "bill_date", "currency_code", "total_amount") if field in changes):
