@@ -260,28 +260,6 @@
     </div>
   </dialog>
 
-  <dialog id="pickupDialog" aria-labelledby="pickupDialogTitle">
-    <div class="dialog-body">
-      <div class="dialog-head">
-        <div><h2 id="pickupDialogTitle">確認顧客取件</h2><div class="muted" id="pickupDialogMeta"></div></div>
-        <button type="button" class="secondary" id="closePickupDialog">取消</button>
-      </div>
-      <div class="notice">請核對實際領件人。確認後會留下交件時間、操作人員及領件資料，已完成的交件不能重複修改。</div>
-      <div id="pickupDialogNotice" class="notice error" role="status" aria-live="polite" hidden></div>
-      <form id="pickupForm">
-        <label>實際領件人
-          <input id="pickupRecipient" type="text" maxlength="120" required placeholder="請填寫實際領件人姓名">
-        </label>
-        <label>交件備註（選填）
-          <textarea id="pickupNote" rows="3" maxlength="350" placeholder="例如：本人取件、家人代領並已核對"></textarea>
-        </label>
-        <div class="actions">
-          <button type="submit" class="primary" id="confirmPickupButton">確認顧客已取件</button>
-        </div>
-      </form>
-    </div>
-  </dialog>
-
   <template id="draftLineTemplate">
     <article class="draft-line">
       <div class="draft-line-head"><strong data-line-title>維修物件 1</strong><button type="button" class="danger" data-remove-line>移除此件</button></div>
@@ -565,7 +543,6 @@
       div.append(small,strong);return div;
     }
     let editContext=null;
-    let pickupContext=null;
     function addEditField(container,labelText,key,value,{type="text",wide=false,required=false,maxLength,step,min,placeholder,rows=2}={}){
       const label=document.createElement("label");
       if(wide)label.className="wide";
@@ -706,47 +683,6 @@
         save.disabled=false;save.textContent="儲存修改";
       }
     }
-    function openPickupDialog(order,line){
-      pickupContext={orderId:order.id,lineId:line.id};
-      $("pickupDialogMeta").textContent=order.repair_no+"｜"+(line.product_name_snapshot||"未命名物件");
-      $("pickupRecipient").value=order.customer_name||"";
-      $("pickupNote").value="";
-      $("pickupDialogNotice").hidden=true;
-      $("pickupDialogNotice").textContent="";
-      $("pickupDialog").showModal();
-      $("pickupRecipient").focus();
-    }
-    function setPickupNotice(message){
-      const notice=$("pickupDialogNotice");
-      notice.hidden=!message;
-      notice.textContent=message||"";
-    }
-    async function submitPickup(event){
-      event.preventDefault();
-      if(!pickupContext)return;
-      const recipient=$("pickupRecipient").value.trim();
-      if(!recipient){setPickupNotice("請填寫實際領件人姓名。");return;}
-      const button=$("confirmPickupButton");
-      button.disabled=true;button.textContent="正在確認交件…";
-      try{
-        await api(path("/"+encodeURIComponent(pickupContext.orderId)+"/complete"),{
-          method:"POST",
-          body:JSON.stringify({
-            line_ids:[pickupContext.lineId],
-            received_by:recipient,
-            note:$("pickupNote").value.trim()||null
-          })
-        });
-        $("pickupDialog").close();
-        pickupContext=null;
-        await refreshDetail();
-        setDialogNotice("交件完成，已記錄實際領件人與交件歷程。");
-      }catch(error){
-        setPickupNotice(error.message||"交件確認失敗，請重新整理後再試。");
-      }finally{
-        button.disabled=false;button.textContent="確認顧客已取件";
-      }
-    }
     function detailLine(line,index){
       const card=document.createElement("article");card.className="line-card";
       card.dataset.lineId=line.id||"";
@@ -764,17 +700,10 @@
         fieldDetail("重量",line.net_weight_snapshot==null?"—":line.net_weight_snapshot+" "+(line.weight_unit_code_snapshot==="QIAN"?"錢":line.weight_unit_code_snapshot==="GRAM"?"公克":line.weight_unit_code_snapshot||"")),
         fieldDetail("維修估價",Number(line.quoted_fee||0).toLocaleString("zh-TW")+" 元"),
         fieldDetail("同意金額",line.agreed_fee==null?"尚未確認":Number(line.agreed_fee).toLocaleString("zh-TW")+" 元"),
-        fieldDetail("銷售收款關聯","尚未連結"),
         fieldDetail("顧客需求",line.requested_work),
         fieldDetail("外觀／損傷",line.damage_description),
         fieldDetail("收到配件",line.accessories_received)
       );
-      if(line.status==="COMPLETED"){
-        details.append(
-          fieldDetail("實際領件人",line.pickup_recipient_name),
-          fieldDetail("交件備註",line.pickup_note)
-        );
-      }
       card.append(details);
       if(line.status==="PENDING_SEND" && state.canUpdate){
         const actions=document.createElement("div");actions.className="line-actions";
@@ -807,7 +736,7 @@
       }else if(line.status==="READY_FOR_PICKUP" && state.canUpdate){
         const actions=document.createElement("div");actions.className="line-actions";
         const button=document.createElement("button");button.type="button";button.className="primary";button.textContent="完成交件";
-        button.addEventListener("click",()=>openPickupDialog(state.activeOrder,line));
+        button.addEventListener("click",()=>runLineAction(line,"complete"));
         actions.append(button);card.append(actions);
       }
       return card;
@@ -995,9 +924,6 @@
     $("editForm").addEventListener("submit",submitEdit);
     $("closeEditDialog").addEventListener("click",()=>$("editDialog").close());
     $("editDialog").addEventListener("click",event=>{if(event.target===$("editDialog"))$("editDialog").close();});
-    $("pickupForm").addEventListener("submit",submitPickup);
-    $("closePickupDialog").addEventListener("click",()=>$("pickupDialog").close());
-    $("pickupDialog").addEventListener("click",event=>{if(event.target===$("pickupDialog"))$("pickupDialog").close();});
     $("detailDialog").addEventListener("click",event=>{if(event.target===$("detailDialog"))$("detailDialog").close();});
     loadWorkspace();
   </script>
