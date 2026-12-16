@@ -204,6 +204,22 @@
     </div>
   </dialog>
 
+  <dialog id="editDialog" aria-labelledby="editDialogTitle">
+    <div class="dialog-body">
+      <div class="dialog-head">
+        <div><h2 id="editDialogTitle">修改維修資料</h2><div class="muted" id="editDialogMeta"></div></div>
+        <button type="button" class="secondary" id="closeEditDialog">取消</button>
+      </div>
+      <div id="editDialogNotice" class="notice" role="status" aria-live="polite" hidden></div>
+      <form id="editForm">
+        <div class="form-grid" id="editFormFields"></div>
+        <div class="actions" style="margin-top:4px">
+          <button type="submit" class="primary" id="saveEditButton">儲存修改</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
   <template id="draftLineTemplate">
     <article class="draft-line">
       <div class="draft-line-head"><strong data-line-title>維修物件 1</strong><button type="button" class="danger" data-remove-line>移除此件</button></div>
@@ -474,6 +490,147 @@
       const strong=document.createElement("strong");strong.textContent=value||"—";
       div.append(small,strong);return div;
     }
+    let editContext=null;
+    function addEditField(container,labelText,key,value,{type="text",wide=false,required=false,maxLength,step,min,placeholder,rows=2}={}){
+      const label=document.createElement("label");
+      if(wide)label.className="wide";
+      label.append(document.createTextNode(labelText));
+      const control=document.createElement(type==="textarea"?"textarea":"input");
+      if(type==="textarea")control.rows=rows;
+      else control.type=type;
+      control.dataset.editField=key;
+      if(required)control.required=true;
+      if(maxLength!==undefined)control.maxLength=maxLength;
+      if(step!==undefined)control.step=step;
+      if(min!==undefined)control.min=min;
+      if(placeholder)control.placeholder=placeholder;
+      control.value=value??"";
+      label.append(control);container.append(label);
+      return control;
+    }
+    function addEditSelect(container,labelText,key,items,value,{placeholder="未指定",labelFn=item=>item.name}={}){
+      const label=document.createElement("label");
+      label.append(document.createTextNode(labelText));
+      const select=document.createElement("select");
+      select.dataset.editField=key;
+      fillSelect(select,items,{placeholder,labelFn});
+      select.value=value||"";
+      label.append(select);container.append(label);
+      return select;
+    }
+    function dateTimeLocalValue(value){
+      if(!value)return "";
+      const date=new Date(value);
+      if(Number.isNaN(date.getTime()))return "";
+      const pad=value=>String(value).padStart(2,"0");
+      return date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate())
+        +"T"+pad(date.getHours())+":"+pad(date.getMinutes());
+    }
+    function openOrderEditor(order){
+      editContext={kind:"order",orderId:order.id};
+      $("editDialogTitle").textContent="修改維修單基本資料";
+      $("editDialogMeta").textContent=order.repair_no+"｜"+order.customer_name;
+      const fields=$("editFormFields");fields.replaceChildren();
+      addEditField(fields,"顧客姓名","customer_name",order.customer_name,{required:true,maxLength:120});
+      addEditField(fields,"聯絡電話","customer_phone",order.customer_phone,{type:"tel",maxLength:40,placeholder:"選填"});
+      addEditField(fields,"預計完成日","expected_completion_at",dateTimeLocalValue(order.expected_completion_at),{type:"datetime-local"});
+      addEditField(fields,"送修廠商／師傅","repair_vendor_name",order.repair_vendor_name,{maxLength:120});
+      addEditField(fields,"廠商聯絡方式","repair_vendor_contact",order.repair_vendor_contact,{maxLength:80});
+      addEditField(fields,"維修單備註","note",order.note,{type:"textarea",wide:true,maxLength:1000});
+      $("editDialogNotice").hidden=true;
+      $("editDialogNotice").textContent="";
+      $("editDialog").showModal();
+    }
+    function openLineEditor(order,line){
+      editContext={kind:"line",orderId:order.id,lineId:line.id,ownershipType:line.ownership_type};
+      $("editDialogTitle").textContent="修改維修物件資料";
+      $("editDialogMeta").textContent=order.repair_no+"｜"+(line.product_name_snapshot||"未命名物件");
+      const fields=$("editFormFields");fields.replaceChildren();
+      const hint=document.createElement("p");hint.className="notice wide";
+      hint.textContent="只修改維修需求、損傷、配件、廠商及費用等資料；商品所有權、商品連結與重量快照不會在此變更。";
+      fields.append(hint);
+      addEditField(fields,"顧客維修需求","requested_work",line.requested_work,{type:"textarea",wide:true,required:true,maxLength:1000});
+      addEditField(fields,"外觀／損傷描述","damage_description",line.damage_description,{type:"textarea",wide:true,maxLength:1000});
+      addEditField(fields,"收到的配件","accessories_received",line.accessories_received,{maxLength:500});
+      addEditField(fields,"維修廠商／師傅","repair_vendor_name",line.repair_vendor_name,{maxLength:120});
+      addEditField(fields,"廠商聯絡方式","repair_vendor_contact",line.repair_vendor_contact,{maxLength:80});
+      addEditField(fields,"維修估價（NT$）","quoted_fee",line.quoted_fee??"0",{type:"number",required:true,min:"0",step:"0.01"});
+      addEditField(fields,"顧客同意金額（NT$）","agreed_fee",line.agreed_fee,{type:"number",min:"0",step:"0.01",placeholder:"尚未確認可留空"});
+      if(line.ownership_type==="COMPANY"&&state.options?.locations?.length){
+        const locations=locationsForSite(order.site_id);
+        const currentIsActive=!line.return_location_id||locations.some(item=>item.id===line.return_location_id);
+        if(currentIsActive){
+          addEditSelect(fields,"返店後庫存位置","return_location_id",locations,line.return_location_id,{
+            placeholder:"未指定（返店時再選）",
+            labelFn:location=>optionLabel(location.code,location.name)
+          });
+        }
+      }
+      addEditField(fields,"明細備註","note",line.note,{type:"textarea",wide:true,maxLength:1000});
+      $("editDialogNotice").hidden=true;
+      $("editDialogNotice").textContent="";
+      $("editDialog").showModal();
+    }
+    function editFieldValue(key){
+      const control=$("editFormFields").querySelector('[data-edit-field="'+key+'"]');
+      return control?control.value.trim():"";
+    }
+    function setEditNotice(message,kind){
+      const box=$("editDialogNotice");
+      box.hidden=!message;
+      box.className="notice"+(kind?" "+kind:"");
+      box.textContent=message||"";
+    }
+    async function submitEdit(event){
+      event.preventDefault();
+      if(!editContext)return;
+      const save=$("saveEditButton");
+      save.disabled=true;save.textContent="正在儲存…";
+      try{
+        let suffix="/"+encodeURIComponent(editContext.orderId);
+        let payload;
+        if(editContext.kind==="order"){
+          const expected=editFieldValue("expected_completion_at");
+          payload={
+            customer_name:editFieldValue("customer_name"),
+            customer_phone:editFieldValue("customer_phone")||null,
+            expected_completion_at:expected?new Date(expected).toISOString():null,
+            repair_vendor_name:editFieldValue("repair_vendor_name")||null,
+            repair_vendor_contact:editFieldValue("repair_vendor_contact")||null,
+            note:editFieldValue("note")||null
+          };
+        }else{
+          const quoted=editFieldValue("quoted_fee")||"0";
+          const agreed=editFieldValue("agreed_fee");
+          const quoteAmount=Number(quoted);
+          if(!Number.isFinite(quoteAmount)||quoteAmount<0)throw new Error("維修估價必須是大於或等於 0 的金額。");
+          if(agreed&&(!Number.isFinite(Number(agreed))||Number(agreed)<0))throw new Error("顧客同意金額必須是大於或等於 0 的金額。");
+          if(agreed&&Number(agreed)>quoteAmount)throw new Error("顧客同意金額不可高於維修估價。");
+          payload={
+            requested_work:editFieldValue("requested_work"),
+            damage_description:editFieldValue("damage_description")||null,
+            accessories_received:editFieldValue("accessories_received")||null,
+            repair_vendor_name:editFieldValue("repair_vendor_name")||null,
+            repair_vendor_contact:editFieldValue("repair_vendor_contact")||null,
+            quoted_fee:quoted,
+            agreed_fee:agreed||null,
+            note:editFieldValue("note")||null
+          };
+          const returnLocation=$("editFormFields").querySelector('[data-edit-field="return_location_id"]');
+          if(returnLocation)payload.return_location_id=returnLocation.value||null;
+          suffix+="/lines/"+encodeURIComponent(editContext.lineId);
+        }
+        await api(path(suffix),{method:"PATCH",body:JSON.stringify(payload)});
+        $("editDialog").close();
+        editContext=null;
+        await refreshDetail();
+        setDialogNotice("資料已儲存，修改紀錄已加入處理歷程。");
+      }catch(error){
+        setEditNotice(error.message||"儲存失敗，請重新整理後再試。","error");
+      }finally{
+        save.disabled=false;save.textContent="儲存修改";
+      }
+    }
     function detailLine(line){
       const card=document.createElement("article");card.className="line-card";
       const head=document.createElement("div");head.className="line-head";
@@ -491,11 +648,17 @@
         fieldDetail("收到配件",line.accessories_received)
       );
       card.append(details);
-      if(line.status==="PENDING_SEND" && state.canUpdate && state.canInventory){
+      if(line.status==="PENDING_SEND" && state.canUpdate){
         const actions=document.createElement("div");actions.className="line-actions";
-        const button=document.createElement("button");button.type="button";button.className="primary";button.textContent="確認送修";
-        button.addEventListener("click",()=>runLineAction(line,"send"));
-        actions.append(button);card.append(actions);
+        const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="修改物件資料";
+        edit.addEventListener("click",()=>openLineEditor(state.activeOrder,line));
+        actions.append(edit);
+        if(state.canInventory){
+          const button=document.createElement("button");button.type="button";button.className="primary";button.textContent="確認送修";
+          button.addEventListener("click",()=>runLineAction(line,"send"));
+          actions.append(button);
+        }
+        card.append(actions);
       }else if(line.status==="IN_REPAIR" && state.canUpdate && state.canInventory){
         const actions=document.createElement("div");actions.className="line-actions";
         if(line.ownership_type==="COMPANY"){
@@ -539,7 +702,12 @@
       });
       if(!order.events?.length)events.append(Object.assign(document.createElement("div"),{className:"muted",textContent:"尚無其他處理歷程。"}));
       const toolbar=$("orderActions");toolbar.replaceChildren();
-      if(state.canVoid && order.lines.every(line=>line.status==="PENDING_SEND")){
+      const allPending=order.lines.length>0&&order.lines.every(line=>line.status==="PENDING_SEND");
+      if(state.canUpdate&&allPending){
+        const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="修改基本資料";
+        edit.addEventListener("click",()=>openOrderEditor(order));toolbar.append(edit);
+      }
+      if(state.canVoid&&allPending){
         const cancel=document.createElement("button");cancel.type="button";cancel.className="danger";cancel.textContent="取消整張維修單";
         cancel.addEventListener("click",()=>cancelOrder(order.id));toolbar.append(cancel);
       }
@@ -670,6 +838,9 @@
     $("statusFilter").addEventListener("change",loadOrders);
     $("refreshButton").addEventListener("click",async()=>{await loadOrders();setNotice("維修紀錄已重新整理。");});
     $("closeDialog").addEventListener("click",()=>$("detailDialog").close());
+    $("editForm").addEventListener("submit",submitEdit);
+    $("closeEditDialog").addEventListener("click",()=>$("editDialog").close());
+    $("editDialog").addEventListener("click",event=>{if(event.target===$("editDialog"))$("editDialog").close();});
     $("detailDialog").addEventListener("click",event=>{if(event.target===$("detailDialog"))$("detailDialog").close();});
     loadWorkspace();
   </script>
