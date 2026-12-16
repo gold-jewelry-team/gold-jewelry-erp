@@ -11,6 +11,8 @@ const rendererSource = html.slice(start, end);
 
 function render(sale, traceLineId) {
   const context = {
+    sale,
+    traceLineId,
     escapeHtml(value) {
       return String(value ?? "").replace(/[&<>"']/g, char => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
