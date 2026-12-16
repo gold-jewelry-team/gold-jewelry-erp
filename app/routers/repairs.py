@@ -621,18 +621,21 @@ def repair_analytics(
         else:
             bucket["outstanding_items"] += 1
 
-        quoted_fee = Decimal(row.quoted_fee or 0)
-        quoted_total += quoted_fee
-        bucket["quoted_fee_total"] += quoted_fee
-        if row.agreed_fee is None:
-            missing_agreed_items += 1
-            bucket["missing_agreed_fee_items"] += 1
-        else:
-            agreed_fee = Decimal(row.agreed_fee)
-            agreed_total += agreed_fee
-            agreed_items += 1
-            bucket["agreed_fee_items"] += 1
-            bucket["agreed_fee_total"] += agreed_fee
+        # Cancelled items remain visible in vendor workload counts, but their
+        # estimates and consented amounts are excluded from active fee totals.
+        if status != "CANCELLED":
+            quoted_fee = Decimal(row.quoted_fee or 0)
+            quoted_total += quoted_fee
+            bucket["quoted_fee_total"] += quoted_fee
+            if row.agreed_fee is None:
+                missing_agreed_items += 1
+                bucket["missing_agreed_fee_items"] += 1
+            else:
+                agreed_fee = Decimal(row.agreed_fee)
+                agreed_total += agreed_fee
+                agreed_items += 1
+                bucket["agreed_fee_items"] += 1
+                bucket["agreed_fee_total"] += agreed_fee
 
     monthly = []
     for bucket in monthly_counts.values():
