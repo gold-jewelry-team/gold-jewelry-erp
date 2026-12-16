@@ -185,6 +185,8 @@ def test_repair_supplier_master_link_is_company_scoped_and_keeps_legacy_text_unm
 
         with TestSession() as db:
             supplier = db.get(Supplier, ids["supplier"])
+            supplier.name = "合作工坊甲－主檔已更名"
+            supplier.contact_name = "新聯絡人"
             supplier.is_active = False
             other_company = Company(
                 code=f"OTHER-{uuid4().hex[:8].upper()}",
@@ -218,6 +220,8 @@ def test_repair_supplier_master_link_is_company_scoped_and_keeps_legacy_text_unm
         )
         assert retained.status_code == 200, retained.text
         assert retained.json()["supplier_id"] == str(ids["supplier"])
+        assert retained.json()["repair_vendor_name"] == "合作工坊甲"
+        assert retained.json()["repair_vendor_contact"] == "陳師傅"
 
         # Clearing the formal link keeps a manually entered vendor snapshot.
         cleared = client.patch(
