@@ -4,10 +4,10 @@ from alembic.script import ScriptDirectory
 
 def test_alembic_history_is_a_single_linear_chain_through_supplier_bill_repair_allocations():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0048_supplier_bill_repair_allocations"]
+    assert script.get_heads() == ["0048_repair_bill_alloc"]
 
     expected = [
-        "0048_supplier_bill_repair_allocations",
+        "0048_repair_bill_alloc",
         "0047_repair_line_supplier",
         "0046_repair_management",
         "0045_move_cursor_idx",
