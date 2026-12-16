@@ -12,6 +12,7 @@ def test_repair_routes_resolve_to_dedicated_permissions():
     base = f"/companies/{company_id}/repairs"
     assert permission_for_request(base, "GET") == "repairs.view"
     assert permission_for_request(base, "POST") == "repairs.create"
+    assert permission_for_request(f"{base}/analytics", "GET") == "repairs.view"
     assert permission_for_request(f"{base}/00000000-0000-0000-0000-000000000001", "PATCH") == "repairs.update"
     assert permission_for_request(f"{base}/00000000-0000-0000-0000-000000000001/send", "POST") == "repairs.update"
     assert permission_for_request(f"{base}/00000000-0000-0000-0000-000000000001/return", "POST") == "repairs.update"
