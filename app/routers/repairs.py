@@ -831,8 +831,12 @@ def update_repair_order_line(
             changes["repair_vendor_name"] = supplier.name
             if not (changes.get("repair_vendor_contact") or "").strip():
                 changes["repair_vendor_contact"] = supplier.contact_name or supplier.phone
-    elif "repair_vendor_name" in changes:
-        # A manually edited free-text vendor must not retain a stale master link.
+    elif (
+        "repair_vendor_name" in changes
+        and (changes["repair_vendor_name"] or "").strip() != (line.repair_vendor_name or "")
+    ):
+        # A changed free-text vendor must not retain a stale master link.
+        # An unchanged snapshot may be resubmitted by users without supplier-view access.
         changes["supplier_id"] = None
 
     if "return_location_id" in changes:
