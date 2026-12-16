@@ -506,6 +506,27 @@
         [received,lineCount+" 件物件",order.customer_phone||"未留電話"].forEach(value=>{
           const span=document.createElement("span");span.textContent=value;meta.append(span);
         });
+        if(order.expected_completion_at){
+          const dueDate=new Date(order.expected_completion_at);
+          if(!Number.isNaN(dueDate.getTime())){
+            const due=document.createElement("span");due.className="repair-due";
+            due.textContent="預計完成："+dueDate.toLocaleString("zh-TW",{
+              year:"numeric",month:"2-digit",day:"2-digit",
+              hour:"2-digit",minute:"2-digit",hour12:false
+            });
+            meta.append(due);
+            const hasOutstandingItems=(order.lines||[]).some(line=>
+              line.status!=="COMPLETED"&&line.status!=="CANCELLED"
+            );
+            if(hasOutstandingItems&&dueDate.getTime()<Date.now()){
+              const overdue=document.createElement("span");
+              overdue.className="pill warning repair-overdue";
+              overdue.setAttribute("aria-label","此維修單已超過預計完成日期");
+              overdue.textContent="已逾期";
+              meta.append(overdue);
+            }
+          }
+        }
         card.append(meta);
         const counts=document.createElement("div");counts.className="status-counts";
         Object.entries(order.status_counts||{}).filter(([,count])=>count>0).forEach(([status,count])=>{
