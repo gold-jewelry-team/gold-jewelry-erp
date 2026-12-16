@@ -208,10 +208,13 @@ def test_repair_supplier_master_link_is_company_scoped_and_keeps_legacy_text_unm
             foreign_supplier_id = foreign_supplier.id
             inactive_supplier_id = inactive_supplier.id
 
-        # A historical link remains valid when the supplier is later deactivated.
+        # A historical link survives ordinary edits even without a supplier selector.
         retained = client.patch(
             f"{base}/{order['id']}/lines/{line['id']}",
-            json={"supplier_id": str(ids["supplier"])},
+            json={
+                "repair_vendor_name": "合作工坊甲",
+                "requested_work": "補強戒台並檢查爪位",
+            },
         )
         assert retained.status_code == 200, retained.text
         assert retained.json()["supplier_id"] == str(ids["supplier"])
