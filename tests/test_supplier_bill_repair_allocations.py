@@ -246,7 +246,7 @@ def test_repair_invoice_rejects_wrong_supplier_site_status_and_over_allocation()
             "bill_no": "REPAIR-INV-OVER",
         })
         assert over_allocation.status_code == 422
-        assert "高於供應商帳單總額" in over_allocation.json()["detail"]
+        assert "高於供應商帳單總額" in str(over_allocation.json()["detail"])
 
         mixed_source = client.post(base, json={
             **base_payload,
