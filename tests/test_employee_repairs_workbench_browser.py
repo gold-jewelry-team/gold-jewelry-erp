@@ -142,6 +142,7 @@ def make_order(payload):
         "accessories_received": source.get("accessories_received"),
         "repair_vendor_name": source.get("repair_vendor_name"),
         "repair_vendor_contact": source.get("repair_vendor_contact"),
+        "supplier_id": source.get("supplier_id"),
         "quoted_fee": source.get("quoted_fee", "0"),
         "agreed_fee": source.get("agreed_fee"),
         "source_location_id": source.get("source_location_id"),
@@ -248,6 +249,11 @@ def install_api_routes(page, grants, initial_order=None):
             json_response(route, workspace_with(grants))
         elif path == f"{base}/options" and method == "GET":
             json_response(route, repair_options())
+        elif path == f"{base}/supplier-options" and method == "GET":
+            json_response(route, [{
+                "id": "supplier-1", "code": "SUP-01", "name": "合作工坊甲",
+                "contact_name": "陳師傅", "phone": "0912000111",
+            }])
         elif path == f"{base}/analytics" and method == "GET":
             state["analytics_calls"] += 1
             months = int(parse_qs(urlparse(request.url).query).get("months", ["6"])[0])
@@ -363,6 +369,7 @@ def base_grants():
         "products.view",
         "inventory.view",
         "inventory.create",
+        "suppliers.view",
     ]
 
 
@@ -428,6 +435,49 @@ def test_customer_owned_repair_workbench_completes_without_inventory_fields(stat
         assert state["order"]["lines"][0]["send_movement_id"] is None
         assert state["order"]["lines"][0]["return_movement_id"] is None
         assert not any("/inventory" in call["path"] for call in state["calls"])
+        assert not page_errors, page_errors
+
+        context.close()
+        browser.close()
+
+
+def test_repair_intake_can_select_supplier_master_per_customer_owned_line(static_server):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants())
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        page.get_by_role("button", name="新增維修單").click()
+        supplier_select = page.locator("[data-vendor-supplier]")
+        expect(supplier_select).to_be_visible()
+        box = supplier_select.bounding_box()
+        assert box and box["height"] >= 44
+
+        supplier_select.select_option("supplier-1")
+        assert page.locator("[data-vendor-name]").input_value() == "合作工坊甲"
+        assert page.locator("[data-vendor-contact]").input_value() == "陳師傅"
+        page.locator("#customerName").fill("供應商關聯測試顧客")
+        page.locator("[data-product-name]").fill("顧客自有黃金戒指")
+        page.locator("[data-request]").fill("補強戒台")
+        page.get_by_role("button", name="建立維修單").click()
+
+        expect(page.locator("#detailDialog")).to_be_visible()
+        line_payload = state["create_payloads"][0]["lines"][0]
+        assert line_payload["supplier_id"] == "supplier-1"
+        assert line_payload["repair_vendor_name"] == "合作工坊甲"
+        assert line_payload["repair_vendor_contact"] == "陳師傅"
+        assert not any("/supplier-payables" in call["path"] for call in state["calls"])
         assert not page_errors, page_errors
 
         context.close()
