@@ -324,18 +324,20 @@ def get_inventory_movement_source(
 
     if reference_type == "SALE_RETURN_LINE":
         result = db.execute(
-            select(SaleReturn, SaleReturnLine, Sale)
+            select(SaleReturn, SaleReturnLine, Sale, SaleLine)
             .join(SaleReturnLine, SaleReturnLine.return_id == SaleReturn.id)
             .join(Sale, Sale.id == SaleReturn.sale_id)
+            .join(SaleLine, SaleLine.id == SaleReturnLine.sale_line_id)
             .where(
                 SaleReturn.company_id == company_id,
                 Sale.company_id == company_id,
+                SaleLine.sale_id == Sale.id,
                 SaleReturnLine.id == movement.reference_id,
             )
         ).first()
         if result is None:
-            raise HTTPException(status_code=404, detail="找不到此退貨異動所屬的退貨單。")
-        returned, line, sale = result
+            raise HTTPException(status_code=404, detail="找不到此退貨異動所屬的退貨單與原銷售明細。")
+        returned, line, sale, sale_line = result
         return InventoryMovementSourceRead(
             movement_id=movement.id,
             document_type="SALE_RETURN",
@@ -344,6 +346,7 @@ def get_inventory_movement_source(
             line_id=line.id,
             parent_document_id=sale.id,
             parent_document_no=sale.sale_no,
+            parent_line_id=sale_line.id,
         )
 
     raise HTTPException(status_code=404, detail="此類庫存異動目前沒有可直接開啟的來源單據。")
