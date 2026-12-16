@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.actor_context import current_actor
+from app.core.company_access import require_current_actor_permission
 from app.db.session import SessionLocal
 from app.models.company import Company
 from app.models.inventory import InventoryMovement
@@ -503,6 +504,8 @@ def create_repair_order(
     ))
     if site is None:
         raise HTTPException(status_code=422, detail="指定據點不存在、未啟用或不屬於目前公司。")
+    if any(line.supplier_id is not None for line in payload.lines):
+        require_current_actor_permission(db, "suppliers.view")
     company_product_ids = [
         line.product_id for line in payload.lines
         if line.ownership_type == "COMPANY" and line.product_id is not None
@@ -801,6 +804,8 @@ def update_repair_order_line(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="請至少提供一個要修改的欄位。")
+    if "supplier_id" in changes and changes["supplier_id"] != line.supplier_id:
+        require_current_actor_permission(db, "suppliers.view")
     if "requested_work" in changes:
         if changes["requested_work"] is None:
             raise HTTPException(status_code=422, detail="維修需求不可為空。")
