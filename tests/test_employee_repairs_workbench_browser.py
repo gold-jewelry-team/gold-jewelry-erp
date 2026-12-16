@@ -1,5 +1,6 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlparse
@@ -1027,3 +1028,67 @@ def test_repair_detail_guidance_explains_missing_inventory_action_access(static_
         context.close()
         browser.close()
 
+
+
+
+def test_repair_list_shows_due_date_and_overdue_only_for_open_items(static_server):
+    order = make_order({
+        "site_id": SITE_ID,
+        "customer_name": "維修逾期提醒測試顧客",
+        "lines": [{
+            "ownership_type": "CUSTOMER",
+            "product_name": "顧客自有黃金戒指",
+            "material_code": "9999",
+            "requested_work": "檢查戒台",
+        }],
+    })
+    order["expected_completion_at"] = (
+        datetime.now(timezone.utc) - timedelta(days=1)
+    ).isoformat()
+    order["lines"][0]["status"] = "IN_REPAIR"
+    order["status"] = "IN_REPAIR"
+    order["status_counts"] = {"IN_REPAIR": 1}
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants(), initial_order=order)
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        card = page.locator("#repairList .repair-card")
+        expect(card.locator(".repair-due")).to_contain_text("預計完成：")
+        expect(card.locator(".repair-overdue")).to_have_text("已逾期")
+
+        # 已完成的物件即使預計完成日已過，也不應顯示逾期。
+        state["order"]["lines"][0]["status"] = "COMPLETED"
+        state["order"]["status"] = "COMPLETED"
+        state["order"]["status_counts"] = {"COMPLETED": 1}
+        page.reload(wait_until="domcontentloaded")
+        card = page.locator("#repairList .repair-card")
+        expect(card.locator(".repair-due")).to_contain_text("預計完成：")
+        expect(card.locator(".repair-overdue")).to_have_count(0)
+
+        # 沒有設定預計完成日的舊資料不顯示日期，也不誤判逾期。
+        state["order"]["lines"][0]["status"] = "IN_REPAIR"
+        state["order"]["status"] = "IN_REPAIR"
+        state["order"]["status_counts"] = {"IN_REPAIR": 1}
+        state["order"]["expected_completion_at"] = None
+        page.reload(wait_until="domcontentloaded")
+        card = page.locator("#repairList .repair-card")
+        expect(card.locator(".repair-due")).to_have_count(0)
+        expect(card.locator(".repair-overdue")).to_have_count(0)
+
+        assert state["writes"] == []
+        assert not page_errors, page_errors
+        context.close()
+        browser.close()
