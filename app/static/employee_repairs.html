@@ -90,6 +90,25 @@
     .dialog-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
     .dialog-head h2{font-size:19px;margin:0}
     .detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .detail-overview{padding:10px 12px;border:1px solid #e6eade;border-radius:12px;background:#f8faf5}
+    .detail-overview-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+    .detail-overview-head strong{font-size:13px;color:#536b55}
+    .detail-overview-head span{font-size:12px;color:#727b70}
+    .detail-progress{display:flex;gap:6px;flex-wrap:wrap}
+    .progress-chip{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:5px 9px;border-radius:999px;background:#edf2e9;color:#596d56;font-size:11px}
+    .progress-chip strong{font-size:12px;color:#354b39}
+    .line-title-group{display:grid;gap:3px;min-width:0}
+    .line-index{font-size:10px;font-weight:800;color:#8a7954}
+    .history-panel{border:1px solid #e5e9df;border-radius:12px;background:#fbfcf8;overflow:hidden}
+    .history-panel>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:46px;padding:10px 12px;color:#536b55;font-size:14px;font-weight:800;cursor:pointer;list-style:none}
+    .history-panel>summary::-webkit-details-marker{display:none}
+    .history-panel>summary::after{content:"＋";font-size:16px;color:#8a7954}
+    .history-panel[open]>summary::after{content:"－"}
+    .history-count{margin-left:auto;color:#7b8177;font-size:11px;font-weight:600}
+    .history-panel .event-list{padding:0 12px 12px}
+    #detailDialog{overflow:hidden;max-height:92dvh}
+    #detailDialog .dialog-body{max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
+    #detailDialog .dialog-head{position:sticky;top:0;z-index:5;padding:4px 0 10px;background:#fff;border-bottom:1px solid #edf0e9}
     [hidden]{display:none!important}
     @media(max-width:640px){
       main{padding:10px}
@@ -103,6 +122,12 @@
       .filters button{grid-column:1/-1}
       .line-details{grid-template-columns:1fr 1fr}
       .dialog-body{padding:12px}
+      #detailDialog[open]{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:92dvh;border:0;border-radius:18px 18px 0 0}
+      #detailDialog .dialog-body{max-height:92dvh;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+      #detailDialog .dialog-head{padding-top:8px}
+      #detailDialog .line-actions{align-items:stretch}
+      #detailDialog .line-actions label{flex-basis:100%}
+      #detailDialog .line-actions button{flex:1 1 100%;min-height:48px}
     }
   </style>
 </head>
@@ -206,11 +231,15 @@
         <button type="button" class="secondary" id="closeDialog">關閉</button>
       </div>
       <div id="dialogNotice" class="notice" hidden></div>
-      <div class="line-list" id="detailLines"></div>
-      <section>
-        <div class="section-title"><h2>處理歷程</h2><span>依時間排列</span></div>
-        <div class="event-list" id="eventList"></div>
+      <section class="detail-overview" id="detailOverview" aria-label="維修進度摘要">
+        <div class="detail-overview-head"><strong>物件進度</strong><span id="detailLineCount"></span></div>
+        <div class="detail-progress" id="detailProgress" aria-live="polite"></div>
       </section>
+      <div class="line-list" id="detailLines"></div>
+      <details class="history-panel" id="eventDetails">
+        <summary><span>處理歷程</span><span class="history-count" id="eventCount">0 筆</span></summary>
+        <div class="event-list" id="eventList"></div>
+      </details>
       <div class="actions" id="orderActions"></div>
     </div>
   </dialog>
@@ -654,11 +683,16 @@
         save.disabled=false;save.textContent="儲存修改";
       }
     }
-    function detailLine(line){
+    function detailLine(line,index){
       const card=document.createElement("article");card.className="line-card";
+      card.dataset.lineId=line.id||"";
+      card.dataset.lineStatus=line.status||"";
       const head=document.createElement("div");head.className="line-head";
+      const titleGroup=document.createElement("div");titleGroup.className="line-title-group";
+      const ordinal=document.createElement("span");ordinal.className="line-index";ordinal.textContent="第 "+(index+1)+" 件物件";
       const title=document.createElement("h3");title.textContent=line.product_name_snapshot||"未命名物件";
-      head.append(title,statusPill(line.status));card.append(head);
+      titleGroup.append(ordinal,title);
+      head.append(titleGroup,statusPill(line.status));card.append(head);
       const details=document.createElement("div");details.className="line-details";
       details.append(
         fieldDetail("所有權",line.ownership_type==="CUSTOMER"?"客戶自有（不動庫存）":"店內商品"),
@@ -709,12 +743,30 @@
     }
     function renderDetail(order){
       state.activeOrder=order;
+      const lineItems=Array.isArray(order.lines)?order.lines:[];
+      const history=$("eventDetails");
+      const historyWasOpen=history.open;
       $("dialogTitle").textContent=order.repair_no;
       $("dialogMeta").textContent=order.customer_name+"｜"+(order.customer_phone||"未留電話")+"｜"+new Date(order.received_at).toLocaleString("zh-TW",{hour12:false});
+      $("detailLineCount").textContent="共 "+lineItems.length+" 件物件";
+      const statusOrder=["PENDING_SEND","IN_REPAIR","READY_FOR_PICKUP","COMPLETED","CANCELLED"];
+      const statusCounts=new Map();
+      lineItems.forEach(line=>statusCounts.set(line.status,(statusCounts.get(line.status)||0)+1));
+      const progress=$("detailProgress");progress.replaceChildren();
+      [...statusOrder,...[...statusCounts.keys()].filter(status=>!statusOrder.includes(status))].forEach(status=>{
+        const count=statusCounts.get(status)||0;
+        if(!count)return;
+        const chip=document.createElement("span");chip.className="progress-chip";chip.dataset.status=status;
+        const label=document.createElement("span");label.textContent=statusLabels[status]||status;
+        const value=document.createElement("strong");value.textContent=count+" 件";
+        chip.append(label,value);progress.append(chip);
+      });
       const lines=$("detailLines");lines.replaceChildren();
-      (order.lines||[]).forEach(line=>lines.append(detailLine(line)));
+      lineItems.forEach((line,index)=>lines.append(detailLine(line,index)));
       const events=$("eventList");events.replaceChildren();
-      (order.events||[]).forEach(event=>{
+      const eventItems=Array.isArray(order.events)?order.events:[];
+      $("eventCount").textContent=eventItems.length+" 筆";
+      eventItems.forEach(event=>{
         const item=document.createElement("div");item.className="event";
         const strong=document.createElement("strong");strong.textContent=eventLabels[event.event_type]||event.event_type;
         const small=document.createElement("small");
@@ -723,7 +775,8 @@
         small.textContent=when+transition+(event.note?"｜"+event.note:"");
         item.append(strong,small);events.append(item);
       });
-      if(!order.events?.length)events.append(Object.assign(document.createElement("div"),{className:"muted",textContent:"尚無其他處理歷程。"}));
+      if(!eventItems.length)events.append(Object.assign(document.createElement("div"),{className:"muted",textContent:"尚無其他處理歷程。"}));
+      history.open=historyWasOpen;
       const toolbar=$("orderActions");toolbar.replaceChildren();
       const allPending=order.lines.length>0&&order.lines.every(line=>line.status==="PENDING_SEND");
       if(state.canUpdate&&allPending){
