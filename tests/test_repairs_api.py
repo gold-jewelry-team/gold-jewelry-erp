@@ -764,7 +764,7 @@ def test_repair_analytics_groups_intake_months_vendors_and_consented_fees_read_o
 
         vendors = {item["vendor_name"]: item for item in data["vendors"]}
         assert vendors["合作工坊甲"]["item_count"] == 2
-        assert vendors["合作工坊甲"]["completed_items"] == 1
+        assert vendors["合作工坊甲"]["completed_items"] == 1, vendors
         assert vendors["合作工坊甲"]["cancelled_items"] == 1
         assert Decimal(vendors["合作工坊甲"]["quoted_fee_total"]) == Decimal("500.00")
         assert Decimal(vendors["合作工坊甲"]["agreed_fee_total"]) == Decimal("450.00")
