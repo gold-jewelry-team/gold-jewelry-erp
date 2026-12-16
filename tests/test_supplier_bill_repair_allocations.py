@@ -262,3 +262,48 @@ def test_repair_invoice_rejects_wrong_supplier_site_status_and_over_allocation()
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_supplier_payables_readers_without_repair_permission_do_not_receive_customer_repair_details(monkeypatch):
+    from fastapi import HTTPException
+
+    engine, _TestSession, ids = repair_payable_context()
+    try:
+        client = TestClient(app)
+        base = f"/companies/{ids['company']}/supplier-payables"
+        payload = {
+            "site_id": str(ids["site"]),
+            "supplier_id": str(ids["supplier"]),
+            "bill_no": "REPAIR-INV-PRIVACY",
+            "bill_date": "2026-12-16",
+            "currency_code": "TWD",
+            "total_amount": "850.00",
+            "repair_allocations": [{
+                "repair_order_line_id": str(ids["eligible_line"]),
+                "amount": "800.00",
+            }],
+        }
+        created = client.post(f"{base}/bills", json=payload)
+        assert created.status_code == 201, created.text
+        assert created.json()["repair_allocations"][0]["customer_name"] == "王小姐"
+
+        def deny_repairs_view(_db, permission_code, **_kwargs):
+            if permission_code == "repairs.view":
+                raise HTTPException(status_code=403, detail="no repairs.view")
+
+        monkeypatch.setattr(supplier_payables, "require_current_actor_permission", deny_repairs_view)
+
+        listed = client.get(f"{base}/bills")
+        assert listed.status_code == 200, listed.text
+        assert len(listed.json()) == 1
+        assert listed.json()[0]["repair_allocations"] == []
+        assert "王小姐" not in listed.text
+        assert "補強戒台" not in listed.text
+
+        fetched = client.get(f"{base}/bills/{created.json()['id']}")
+        assert fetched.status_code == 200, fetched.text
+        assert fetched.json()["repair_allocations"] == []
+        assert "王小姐" not in fetched.text
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
