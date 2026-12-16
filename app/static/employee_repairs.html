@@ -245,7 +245,7 @@
             </section>
             <div class="analytics-note" id="repairAnalyticsNote">
               完成率＝該收件月份目前已完成件數 ÷（該月收件件數－已取消件數）。
-              金額僅為維修估價與顧客同意金額，不代表廠商實際請款、已付款或顧客已收款。
+              金額只統計未取消件的維修估價與顧客同意金額，不代表廠商實際請款、已付款或顧客已收款。
             </div>
           </div>
         </details>
@@ -652,7 +652,7 @@
 
       $("repairAnalyticsNote").textContent=
         "期間："+data.period_start+" 起至 "+data.period_end+"。完成率＝該收件月份目前已完成件數 ÷（收件件數－已取消件數）。"
-        +"金額僅為維修估價及顧客同意金額，不代表廠商實際請款、已付款或顧客已收款。";
+        +"金額只統計未取消件的維修估價及顧客同意金額，不代表廠商實際請款、已付款或顧客已收款。";
       repairAnalyticsLoaded=true;
     }
     async function loadRepairAnalytics(force=false){
