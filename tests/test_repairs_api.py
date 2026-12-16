@@ -702,7 +702,10 @@ def test_repair_analytics_groups_intake_months_vendors_and_consented_fees_read_o
             ],
             expected=tomorrow,
         )
-        completed_line_id = current_order["lines"][0]["id"]
+        completed_line_id = next(
+            line["id"] for line in current_order["lines"]
+            if line["requested_work"] == "補強戒台"
+        )
         assert client.post(
             f"{base}/{current_order['id']}/send",
             json={"line_ids": [completed_line_id]},
