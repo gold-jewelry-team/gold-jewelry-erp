@@ -74,6 +74,8 @@ jobs:
           for script in /tmp/gold-erp-inline-*.js; do
             node --check "$script"
           done
+      - name: Run PWA static asset refresh runtime tests
+        run: node --test tests/pwa_static_asset_refresh_runtime.test.js
       - name: Run quote workspace runtime tests
         run: node --test tests/quote_workspace_runtime.test.js
       - name: Run dialog focus runtime tests
