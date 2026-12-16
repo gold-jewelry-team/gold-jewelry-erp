@@ -577,6 +577,7 @@ def test_pending_repair_order_and_line_can_be_edited_before_send(static_server):
         page.get_by_role("button", name="儲存修改").click()
         expect(page.locator("#editDialog")).to_be_hidden()
         expect(page.locator("#detailLines")).to_contain_text("補強戒台並確認每個爪位")
+        page.locator("#eventDetails > summary").click()
         expect(page.locator("#eventList")).to_contain_text("更新維修資料")
 
         order_write = next(write for write in state["writes"] if write["path"] == f"/companies/{COMPANY_ID}/repairs/{REPAIR_ID}")
@@ -734,3 +735,89 @@ def test_mobile_repair_status_quick_filters_and_enter_search(static_server):
         context.close()
         browser.close()
 
+def test_mobile_repair_detail_keeps_per_item_actions_and_compact_history(static_server):
+    order = make_order({
+        "site_id": SITE_ID,
+        "customer_name": "多件維修明細測試顧客",
+        "lines": [{
+            "ownership_type": "CUSTOMER",
+            "product_name": "顧客自有黃金戒指",
+            "material_code": "9999",
+            "net_weight": "0.8500",
+            "weight_unit_code": "QIAN",
+            "requested_work": "補強戒台",
+            "quoted_fee": "500",
+        }],
+    })
+    second_line = dict(order["lines"][0])
+    second_line.update({
+        "id": "line-2",
+        "ownership_type": "COMPANY",
+        "product_id": PRODUCT_ID,
+        "product_code_snapshot": "G-TEST-001",
+        "product_name_snapshot": "店內庫存黃金項鍊",
+        "source_location_id": SHOW_LOCATION_ID,
+        "return_location_id": SAFE_LOCATION_ID,
+        "status": "IN_REPAIR",
+        "sent_at": "2026-12-16T01:00:00+00:00",
+        "send_movement_id": "movement-send-2",
+    })
+    order["lines"].append(second_line)
+    order["status"] = "MIXED"
+    order["status_counts"] = {"PENDING_SEND": 1, "IN_REPAIR": 1}
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants(), initial_order=order)
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        page.get_by_role("button", name="查看維修單與處理進度").click()
+        expect(page.locator("#detailDialog")).to_be_visible()
+        expect(page.locator("#detailLineCount")).to_have_text("共 2 件物件")
+        expect(page.locator("#detailProgress")).to_contain_text("待送修")
+        expect(page.locator("#detailProgress")).to_contain_text("維修中")
+        expect(page.locator("#detailProgress")).to_contain_text("1 件")
+        assert page.locator("#detailLines .line-card").count() == 2
+
+        customer_line = page.locator('[data-line-id="line-1"]')
+        company_line = page.locator('[data-line-id="line-2"]')
+        expect(customer_line).to_contain_text("第 1 件物件")
+        expect(customer_line).to_contain_text("顧客自有（不動庫存）")
+        expect(company_line).to_contain_text("第 2 件物件")
+        expect(company_line).to_contain_text("店內商品")
+        assert customer_line.get_by_role("button", name="確認送修").count() == 1
+        assert customer_line.locator("select").count() == 0
+        assert company_line.get_by_role("button", name="確認維修返店").count() == 1
+        assert company_line.locator("select").count() == 1
+
+        assert page.locator("#eventDetails").evaluate("(el) => el.open") is False
+        expect(page.locator("#eventCount")).to_have_text("1 筆")
+        page.locator("#eventDetails > summary").click()
+        expect(page.locator("#eventList")).to_be_visible()
+        expect(page.locator("#eventList")).to_contain_text("建立維修紀錄")
+
+        dialog_style = page.locator("#detailDialog").evaluate(
+            "(el) => ({position:getComputedStyle(el).position,bottom:getComputedStyle(el).bottom})"
+        )
+        header_style = page.locator("#detailDialog .dialog-head").evaluate(
+            "(el) => getComputedStyle(el).position"
+        )
+        assert dialog_style["position"] == "fixed"
+        assert dialog_style["bottom"] == "0px"
+        assert header_style == "sticky"
+        assert state["writes"] == []
+        assert not page_errors, page_errors
+
+        context.close()
+        browser.close()
