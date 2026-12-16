@@ -1,6 +1,6 @@
 """Link supplier bills to the repair lines covered by vendor invoices.
 
-Revision ID: 0048_supplier_bill_repair_allocations
+Revision ID: 0048_repair_bill_alloc
 Revises: 0047_repair_line_supplier
 Create Date: 2026-12-16
 """
@@ -10,7 +10,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "0048_supplier_bill_repair_allocations"
+revision: str = "0048_repair_bill_alloc"
 down_revision: Union[str, None] = "0047_repair_line_supplier"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
