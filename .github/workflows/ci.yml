@@ -76,6 +76,8 @@ jobs:
           done
       - name: Run PWA static asset refresh runtime tests
         run: node --test tests/pwa_static_asset_refresh_runtime.test.js
+      - name: Run inventory return original sale trace runtime tests
+        run: node --test tests/inventory_return_original_sale_trace_runtime.test.js
       - name: Run quote workspace runtime tests
         run: node --test tests/quote_workspace_runtime.test.js
       - name: Run dialog focus runtime tests
