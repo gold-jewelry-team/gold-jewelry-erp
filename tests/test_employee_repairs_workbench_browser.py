@@ -234,6 +234,7 @@ def install_api_routes(page, grants, initial_order=None):
         "create_payloads": [],
         "writes": [],
         "calls": [],
+        "analytics_calls": 0,
     }
 
     def handle_api(route):
@@ -246,6 +247,36 @@ def install_api_routes(page, grants, initial_order=None):
             json_response(route, workspace_with(grants))
         elif path == f"{base}/options" and method == "GET":
             json_response(route, repair_options())
+        elif path == f"{base}/analytics" and method == "GET":
+            state["analytics_calls"] += 1
+            json_response(route, {
+                "period_months": 6,
+                "period_start": "2026-07-01",
+                "period_end": "2026-12-16",
+                "received_items": 4,
+                "completed_items": 1,
+                "cancelled_items": 1,
+                "outstanding_items": 2,
+                "overdue_items": 1,
+                "quoted_fee_total": "1800.00",
+                "agreed_fee_total": "750.00",
+                "agreed_fee_items": 2,
+                "missing_agreed_fee_items": 2,
+                "monthly": [
+                    {"month": "2026-11", "received_items": 2, "completed_items": 1,
+                     "cancelled_items": 0, "outstanding_items": 1, "completion_rate": "50.0"},
+                    {"month": "2026-12", "received_items": 2, "completed_items": 0,
+                     "cancelled_items": 1, "outstanding_items": 1, "completion_rate": "0.0"},
+                ],
+                "vendors": [
+                    {"vendor_name": "合作工坊甲", "item_count": 2, "completed_items": 1,
+                     "cancelled_items": 1, "outstanding_items": 0, "quoted_fee_total": "800.00",
+                     "agreed_fee_total": "750.00", "agreed_fee_items": 2, "missing_agreed_fee_items": 0},
+                    {"vendor_name": "未指定廠商", "item_count": 2, "completed_items": 0,
+                     "cancelled_items": 0, "outstanding_items": 2, "quoted_fee_total": "1000.00",
+                     "agreed_fee_total": "0.00", "agreed_fee_items": 0, "missing_agreed_fee_items": 2},
+                ],
+            })
         elif path == base and method == "GET":
             requested_status = parse_qs(urlparse(request.url).query).get("status", [None])[0]
             lines = (state["order"] or {}).get("lines", [])
@@ -1090,5 +1121,50 @@ def test_repair_list_shows_due_date_and_overdue_only_for_open_items(static_serve
 
         assert state["writes"] == []
         assert not page_errors, page_errors
+        context.close()
+        browser.close()
+
+
+def test_mobile_repair_analytics_is_lazy_read_only_and_displays_vendor_and_month_summaries(static_server):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        state = install_api_routes(page, base_grants())
+        page.goto(
+            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        expect(page.locator("#workPanel")).to_be_visible()
+        panel = page.locator("#repairAnalyticsPanel")
+        expect(panel).to_be_visible()
+        expect(panel).not_to_have_attribute("open", "")
+        assert state["analytics_calls"] == 0
+
+        panel.locator("summary").click()
+        expect(panel).to_have_attribute("open", "")
+        expect(page.locator("#repairAnalyticsSummary")).to_contain_text("收件 4 件")
+        expect(page.locator("#repairAnalyticsSummary")).to_contain_text("逾期 1 件")
+        expect(page.locator("#repairAnalyticsKpis")).to_contain_text("顧客同意金額")
+        expect(page.locator("#repairAnalyticsKpis")).to_contain_text("NT$ 750")
+        expect(page.locator("#repairAnalyticsMonths")).to_contain_text("2026-11")
+        expect(page.locator("#repairAnalyticsMonths")).to_contain_text("50.0%")
+        expect(page.locator("#repairAnalyticsVendors")).to_contain_text("合作工坊甲")
+        expect(page.locator("#repairAnalyticsVendors")).to_contain_text("NT$ 800")
+        expect(page.locator("#repairAnalyticsNote")).to_contain_text("不代表廠商實際請款")
+        assert state["analytics_calls"] == 1
+
+        page.locator("#refreshRepairAnalytics").click()
+        expect(page.locator("#repairAnalyticsSummary")).to_contain_text("收件 4 件")
+        assert state["analytics_calls"] == 2
+        assert state["writes"] == []
+        assert not page_errors, page_errors
+
         context.close()
         browser.close()
