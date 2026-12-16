@@ -151,8 +151,6 @@ def make_order(payload):
         "sent_at": None,
         "returned_at": None,
         "completed_at": None,
-        "pickup_recipient_name": None,
-        "pickup_note": None,
         "cancelled_at": None,
         "note": source.get("note"),
         "created_at": "2026-12-15T04:00:00+00:00",
@@ -190,8 +188,7 @@ def make_order(payload):
     }
 
 
-def transition_order(order, action, payload=None):
-    payload = payload or {}
+def transition_order(order, action):
     line = order["lines"][0]
     previous = line["status"]
     next_status = {
@@ -212,8 +209,6 @@ def transition_order(order, action, payload=None):
         line["returned_at"] = "2026-12-15T04:02:00+00:00"
     else:
         line["completed_at"] = "2026-12-15T04:03:00+00:00"
-        line["pickup_recipient_name"] = payload.get("received_by")
-        line["pickup_note"] = payload.get("note")
     order["status"] = next_status
     order["status_counts"] = {next_status: 1}
     order["updated_at"] = "2026-12-15T04:03:00+00:00"
@@ -224,10 +219,7 @@ def transition_order(order, action, payload=None):
         "event_type": {"send": "SEND", "return": "RETURN", "complete": "COMPLETE"}[action],
         "from_status": previous,
         "to_status": next_status,
-        "note": (
-            "領件人：" + str(payload.get("received_by"))
-            + (("｜備註：" + payload["note"]) if payload.get("note") else "")
-        ) if action == "complete" else None,
+        "note": None,
         "actor_user_id": "user-1",
         "actor_admin_username": None,
         "occurred_at": "2026-12-15T04:03:00+00:00",
@@ -311,7 +303,7 @@ def install_api_routes(page, grants, initial_order=None):
             payload = request.post_data_json
             state["writes"].append({"method": method, "path": path, "payload": payload})
             action = path.rsplit("/", 1)[-1]
-            transition_order(state["order"], action, payload)
+            transition_order(state["order"], action)
             json_response(route, state["order"])
         else:
             raise AssertionError(f"Unexpected API request: {method} {path}")
@@ -382,11 +374,7 @@ def test_customer_owned_repair_workbench_completes_without_inventory_fields(stat
         page.get_by_role("button", name="確認維修返店").click()
         page.get_by_role("button", name="完成交件").wait_for()
         page.get_by_role("button", name="完成交件").click()
-        expect(page.locator("#pickupDialog")).to_be_visible()
-        page.locator("#pickupRecipient").fill("林小姐（本人）")
-        page.locator("#pickupNote").fill("已核對取件單")
-        page.get_by_role("button", name="確認顧客已取件").click()
-        expect(page.locator("#dialogNotice")).to_contain_text("交件完成")
+        expect(page.locator("#dialogNotice")).to_contain_text("維修進度已更新")
         expect(page.locator("#detailLines")).to_contain_text("已完成")
 
         writes = state["writes"]
@@ -397,11 +385,7 @@ def test_customer_owned_repair_workbench_completes_without_inventory_fields(stat
         assert writes[2]["payload"] == {
             "lines": [{"line_id": LINE_ID, "return_location_id": None}]
         }
-        assert writes[3]["payload"] == {
-            "line_ids": [LINE_ID],
-            "received_by": "林小姐（本人）",
-            "note": "已核對取件單",
-        }
+        assert writes[3]["payload"] == {"line_ids": [LINE_ID]}
         assert state["order"]["lines"][0]["send_movement_id"] is None
         assert state["order"]["lines"][0]["return_movement_id"] is None
         assert not any("/inventory" in call["path"] for call in state["calls"])
@@ -456,8 +440,6 @@ def test_company_owned_repair_workbench_uses_stock_source_and_selected_return_lo
         page.get_by_role("button", name="確認維修返店").click()
         page.get_by_role("button", name="完成交件").wait_for()
         page.get_by_role("button", name="完成交件").click()
-        expect(page.locator("#pickupDialog")).to_be_visible()
-        page.get_by_role("button", name="確認顧客已取件").click()
         expect(page.locator("#detailLines")).to_contain_text("已完成")
 
         writes = state["writes"]
@@ -467,12 +449,6 @@ def test_company_owned_repair_workbench_uses_stock_source_and_selected_return_lo
             "lines": [{"line_id": LINE_ID, "return_location_id": SAFE_LOCATION_ID}]
         }
         assert writes[3]["path"].endswith("/complete")
-        assert writes[3]["payload"] == {
-            "line_ids": [LINE_ID],
-            "received_by": "陳先生",
-            "note": None,
-        }
-        assert state["order"]["lines"][0]["pickup_recipient_name"] == "陳先生"
         assert state["order"]["lines"][0]["send_movement_id"] == "movement-send-1"
         assert state["order"]["lines"][0]["return_movement_id"] == "movement-return-1"
         assert not page_errors, page_errors

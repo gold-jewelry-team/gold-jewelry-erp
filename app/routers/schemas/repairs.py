@@ -119,17 +119,12 @@ class RepairBatchReturn(BaseModel):
 
 class RepairBatchComplete(BaseModel):
     line_ids: list[UUID] = Field(min_length=1, max_length=100)
-    received_by: str = Field(min_length=1, max_length=120)
-    note: str | None = Field(default=None, max_length=350)
+    note: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
-    def validate_pickup_confirmation(self):
+    def unique_line_ids(self):
         if len(set(self.line_ids)) != len(self.line_ids):
             raise ValueError("同一批次不可重複指定維修明細。")
-        self.received_by = self.received_by.strip()
-        if not self.received_by:
-            raise ValueError("請填寫實際領件人姓名。")
-        self.note = (self.note or "").strip() or None
         return self
 
 
@@ -176,8 +171,6 @@ class RepairOrderLineRead(BaseModel):
     sent_at: datetime | None
     returned_at: datetime | None
     completed_at: datetime | None
-    pickup_recipient_name: str | None
-    pickup_note: str | None
     cancelled_at: datetime | None
     note: str | None
     created_at: datetime
