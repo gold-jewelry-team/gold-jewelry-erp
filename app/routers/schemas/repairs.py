@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -196,3 +196,42 @@ class RepairOrderRead(BaseModel):
     status_counts: dict[str, int]
     lines: list[RepairOrderLineRead]
     events: list[RepairOrderEventRead] = Field(default_factory=list)
+
+
+
+class RepairAnalyticsMonthRead(BaseModel):
+    month: str
+    received_items: int
+    completed_items: int
+    cancelled_items: int
+    outstanding_items: int
+    completion_rate: Decimal | None = None
+
+
+class RepairAnalyticsVendorRead(BaseModel):
+    vendor_name: str
+    item_count: int
+    completed_items: int
+    cancelled_items: int
+    outstanding_items: int
+    quoted_fee_total: Decimal
+    agreed_fee_total: Decimal
+    agreed_fee_items: int
+    missing_agreed_fee_items: int
+
+
+class RepairAnalyticsRead(BaseModel):
+    period_months: int
+    period_start: date
+    period_end: date
+    received_items: int
+    completed_items: int
+    cancelled_items: int
+    outstanding_items: int
+    overdue_items: int
+    quoted_fee_total: Decimal
+    agreed_fee_total: Decimal
+    agreed_fee_items: int
+    missing_agreed_fee_items: int
+    monthly: list[RepairAnalyticsMonthRead]
+    vendors: list[RepairAnalyticsVendorRead]
