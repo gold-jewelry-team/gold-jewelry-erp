@@ -270,7 +270,7 @@ def install_api_routes(page, grants, initial_order=None):
                 ],
                 "vendors": [
                     {"vendor_name": "合作工坊甲", "item_count": 2, "completed_items": 1,
-                     "cancelled_items": 1, "outstanding_items": 0, "quoted_fee_total": "800.00",
+                     "cancelled_items": 1, "outstanding_items": 0, "quoted_fee_total": "500.00",
                      "agreed_fee_total": "450.00", "agreed_fee_items": 1, "missing_agreed_fee_items": 0},
                     {"vendor_name": "合作工坊乙", "item_count": 1, "completed_items": 0,
                      "cancelled_items": 0, "outstanding_items": 1, "quoted_fee_total": "800.00",
