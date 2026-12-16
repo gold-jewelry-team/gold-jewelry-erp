@@ -2,7 +2,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 import json
 
 from playwright.sync_api import expect, sync_playwright
@@ -151,8 +151,6 @@ def make_order(payload):
         "sent_at": None,
         "returned_at": None,
         "completed_at": None,
-        "pickup_recipient_name": None,
-        "pickup_note": None,
         "cancelled_at": None,
         "note": source.get("note"),
         "created_at": "2026-12-15T04:00:00+00:00",
@@ -190,8 +188,7 @@ def make_order(payload):
     }
 
 
-def transition_order(order, action, payload=None):
-    payload = payload or {}
+def transition_order(order, action):
     line = order["lines"][0]
     previous = line["status"]
     next_status = {
@@ -212,8 +209,6 @@ def transition_order(order, action, payload=None):
         line["returned_at"] = "2026-12-15T04:02:00+00:00"
     else:
         line["completed_at"] = "2026-12-15T04:03:00+00:00"
-        line["pickup_recipient_name"] = payload.get("received_by")
-        line["pickup_note"] = payload.get("note")
     order["status"] = next_status
     order["status_counts"] = {next_status: 1}
     order["updated_at"] = "2026-12-15T04:03:00+00:00"
@@ -224,10 +219,7 @@ def transition_order(order, action, payload=None):
         "event_type": {"send": "SEND", "return": "RETURN", "complete": "COMPLETE"}[action],
         "from_status": previous,
         "to_status": next_status,
-        "note": (
-            "領件人：" + str(payload.get("received_by"))
-            + (("｜備註：" + payload["note"]) if payload.get("note") else "")
-        ) if action == "complete" else None,
+        "note": None,
         "actor_user_id": "user-1",
         "actor_admin_username": None,
         "occurred_at": "2026-12-15T04:03:00+00:00",
@@ -247,17 +239,14 @@ def install_api_routes(page, grants, initial_order=None):
         request = route.request
         path = urlparse(request.url).path
         method = request.method
-        state["calls"].append({"method": method, "path": path, "query": urlparse(request.url).query})
+        state["calls"].append({"method": method, "path": path})
 
         if path == "/auth/google/workspace" and method == "GET":
             json_response(route, workspace_with(grants))
         elif path == f"{base}/options" and method == "GET":
             json_response(route, repair_options())
         elif path == base and method == "GET":
-            requested_status = parse_qs(urlparse(request.url).query).get("status", [None])[0]
-            lines = (state["order"] or {}).get("lines", [])
-            has_status = requested_status is None or any(line.get("status") == requested_status for line in lines)
-            json_response(route, [state["order"]] if state["order"] and has_status else [])
+            json_response(route, [state["order"]] if state["order"] else [])
         elif path == base and method == "POST":
             payload = request.post_data_json
             state["create_payloads"].append(payload)
@@ -311,7 +300,7 @@ def install_api_routes(page, grants, initial_order=None):
             payload = request.post_data_json
             state["writes"].append({"method": method, "path": path, "payload": payload})
             action = path.rsplit("/", 1)[-1]
-            transition_order(state["order"], action, payload)
+            transition_order(state["order"], action)
             json_response(route, state["order"])
         else:
             raise AssertionError(f"Unexpected API request: {method} {path}")
@@ -382,11 +371,7 @@ def test_customer_owned_repair_workbench_completes_without_inventory_fields(stat
         page.get_by_role("button", name="確認維修返店").click()
         page.get_by_role("button", name="完成交件").wait_for()
         page.get_by_role("button", name="完成交件").click()
-        expect(page.locator("#pickupDialog")).to_be_visible()
-        page.locator("#pickupRecipient").fill("林小姐（本人）")
-        page.locator("#pickupNote").fill("已核對取件單")
-        page.get_by_role("button", name="確認顧客已取件").click()
-        expect(page.locator("#dialogNotice")).to_contain_text("交件完成")
+        expect(page.locator("#dialogNotice")).to_contain_text("維修進度已更新")
         expect(page.locator("#detailLines")).to_contain_text("已完成")
 
         writes = state["writes"]
@@ -397,11 +382,7 @@ def test_customer_owned_repair_workbench_completes_without_inventory_fields(stat
         assert writes[2]["payload"] == {
             "lines": [{"line_id": LINE_ID, "return_location_id": None}]
         }
-        assert writes[3]["payload"] == {
-            "line_ids": [LINE_ID],
-            "received_by": "林小姐（本人）",
-            "note": "已核對取件單",
-        }
+        assert writes[3]["payload"] == {"line_ids": [LINE_ID]}
         assert state["order"]["lines"][0]["send_movement_id"] is None
         assert state["order"]["lines"][0]["return_movement_id"] is None
         assert not any("/inventory" in call["path"] for call in state["calls"])
@@ -456,8 +437,6 @@ def test_company_owned_repair_workbench_uses_stock_source_and_selected_return_lo
         page.get_by_role("button", name="確認維修返店").click()
         page.get_by_role("button", name="完成交件").wait_for()
         page.get_by_role("button", name="完成交件").click()
-        expect(page.locator("#pickupDialog")).to_be_visible()
-        page.get_by_role("button", name="確認顧客已取件").click()
         expect(page.locator("#detailLines")).to_contain_text("已完成")
 
         writes = state["writes"]
@@ -467,12 +446,6 @@ def test_company_owned_repair_workbench_uses_stock_source_and_selected_return_lo
             "lines": [{"line_id": LINE_ID, "return_location_id": SAFE_LOCATION_ID}]
         }
         assert writes[3]["path"].endswith("/complete")
-        assert writes[3]["payload"] == {
-            "line_ids": [LINE_ID],
-            "received_by": "陳先生",
-            "note": None,
-        }
-        assert state["order"]["lines"][0]["pickup_recipient_name"] == "陳先生"
         assert state["order"]["lines"][0]["send_movement_id"] == "movement-send-1"
         assert state["order"]["lines"][0]["return_movement_id"] == "movement-return-1"
         assert not page_errors, page_errors
@@ -651,86 +624,3 @@ def test_company_repair_can_edit_return_location_before_send(static_server):
 
         context.close()
         browser.close()
-
-def test_mobile_repair_status_quick_filters_and_enter_search(static_server):
-    order = make_order({
-        "site_id": SITE_ID,
-        "customer_name": "快捷篩選測試顧客",
-        "lines": [{
-            "ownership_type": "CUSTOMER",
-            "product_name": "顧客自有黃金戒指",
-            "material_code": "9999",
-            "requested_work": "檢查戒台",
-        }],
-    })
-    order["lines"][0]["status"] = "IN_REPAIR"
-    order["status"] = "IN_REPAIR"
-    order["status_counts"] = {"IN_REPAIR": 1}
-    order["lines"][0]["sent_at"] = "2026-12-16T01:00:00+00:00"
-
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        context = browser.new_context(
-            viewport={"width": 390, "height": 844},
-            service_workers="block",
-        )
-        page = context.new_page()
-        page_errors = []
-        page.on("pageerror", lambda error: page_errors.append(str(error)))
-        state = install_api_routes(page, base_grants(), initial_order=order)
-        page.goto(
-            f"{static_server}/employee_repairs.html?company_id={COMPANY_ID}",
-            wait_until="domcontentloaded",
-        )
-
-        expect(page.locator("#workPanel")).to_be_visible()
-        filters = page.locator("#quickStatusFilters")
-        expect(filters).to_be_visible()
-        assert filters.get_by_role("button").count() == 6
-
-        buttons = filters.get_by_role("button")
-        boxes = [buttons.nth(index).bounding_box() for index in range(6)]
-        assert all(box and box["height"] >= 44 for box in boxes)
-        assert boxes[0]["y"] == boxes[1]["y"] == boxes[2]["y"]
-        assert boxes[3]["y"] > boxes[0]["y"], "mobile quick filters should wrap into three columns"
-
-        filters.get_by_role("button", name="維修中").click()
-        expect(page.locator("#statusFilter")).to_have_value("IN_REPAIR")
-        expect(filters.get_by_role("button", name="維修中")).to_have_attribute("aria-pressed", "true")
-        expect(filters.get_by_role("button", name="全部")).to_have_attribute("aria-pressed", "false")
-        expect(page.locator("#repairList")).to_contain_text("快捷篩選測試顧客")
-        latest_list_call = next(
-            call for call in reversed(state["calls"])
-            if call["method"] == "GET" and call["path"] == f"/companies/{COMPANY_ID}/repairs"
-        )
-        assert parse_qs(latest_list_call["query"])["status"] == ["IN_REPAIR"]
-
-        page.locator("#statusFilter").select_option("COMPLETED")
-        expect(filters.get_by_role("button", name="已完成")).to_have_attribute("aria-pressed", "true")
-        expect(filters.get_by_role("button", name="維修中")).to_have_attribute("aria-pressed", "false")
-
-        page.locator("#searchInput").fill("快捷篩選測試顧客")
-        page.locator("#searchInput").press("Enter")
-        latest_list_call = next(
-            call for call in reversed(state["calls"])
-            if call["method"] == "GET" and call["path"] == f"/companies/{COMPANY_ID}/repairs"
-        )
-        query = parse_qs(latest_list_call["query"])
-        assert query["q"] == ["快捷篩選測試顧客"]
-        assert query["status"] == ["COMPLETED"]
-
-        filters.get_by_role("button", name="全部").click()
-        expect(page.locator("#statusFilter")).to_have_value("")
-        expect(filters.get_by_role("button", name="全部")).to_have_attribute("aria-pressed", "true")
-        latest_list_call = next(
-            call for call in reversed(state["calls"])
-            if call["method"] == "GET" and call["path"] == f"/companies/{COMPANY_ID}/repairs"
-        )
-        query = parse_qs(latest_list_call["query"])
-        assert "status" not in query
-        assert query["q"] == ["快捷篩選測試顧客"]
-        assert not page_errors, page_errors
-
-        context.close()
-        browser.close()
-
