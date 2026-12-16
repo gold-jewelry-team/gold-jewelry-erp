@@ -1,4 +1,6 @@
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -643,6 +645,142 @@ def test_repair_list_filters_and_company_scope_do_not_leak_orders():
         own_list = client.get(base)
         assert own_list.status_code == 200, own_list.text
         assert [item["id"] for item in own_list.json()] == [own_order["id"]]
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
+
+
+
+def test_repair_analytics_groups_intake_months_vendors_and_consented_fees_read_only():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    local_tz = ZoneInfo("Asia/Taipei")
+    now_local = datetime.now(local_tz)
+    current_month_start = datetime(
+        now_local.year, now_local.month, 1, tzinfo=local_tz
+    )
+    previous_month_end = current_month_start - timedelta(days=1)
+    previous_month_received = previous_month_end.replace(
+        day=10, hour=9, minute=0, second=0, microsecond=0
+    )
+    current_month_received = current_month_start.replace(hour=9)
+    yesterday = datetime.now(timezone.utc) - timedelta(days=1)
+    tomorrow = datetime.now(timezone.utc) + timedelta(days=1)
+
+    def create_order(customer_name, received_at, vendor, lines, expected=None):
+        response = client.post(base, json={
+            "site_id": str(ids["site"]),
+            "customer_name": customer_name,
+            "received_at": received_at.astimezone(timezone.utc).isoformat(),
+            "expected_completion_at": expected.isoformat() if expected else None,
+            "repair_vendor_name": vendor,
+            "lines": lines,
+        })
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    def customer_line(name, request, vendor=None, quoted="0", agreed=None):
+        return {
+            "ownership_type": "CUSTOMER",
+            "product_name": name,
+            "requested_work": request,
+            "repair_vendor_name": vendor,
+            "quoted_fee": quoted,
+            "agreed_fee": agreed,
+        }
+
+    try:
+        current_order = create_order(
+            "本月混合維修",
+            current_month_received,
+            "合作工坊乙",
+            [
+                customer_line("顧客戒指甲", "補強戒台", "合作工坊甲", "500", "450"),
+                customer_line("顧客項鍊乙", "更換鍊扣", None, "800", None),
+            ],
+            expected=tomorrow,
+        )
+        completed_line_id = current_order["lines"][0]["id"]
+        assert client.post(
+            f"{base}/{current_order['id']}/send",
+            json={"line_ids": [completed_line_id]},
+        ).status_code == 200
+        assert client.post(
+            f"{base}/{current_order['id']}/return",
+            json={"lines": [{"line_id": completed_line_id, "return_location_id": None}]},
+        ).status_code == 200
+        completed = client.post(
+            f"{base}/{current_order['id']}/complete",
+            json={"line_ids": [completed_line_id]},
+        )
+        assert completed.status_code == 200, completed.text
+
+        cancelled_order = create_order(
+            "上月取消維修",
+            previous_month_received,
+            "合作工坊甲",
+            [customer_line("顧客手環", "焊接手環", None, "300", "300")],
+        )
+        cancelled = client.post(f"{base}/{cancelled_order['id']}/cancel")
+        assert cancelled.status_code == 200, cancelled.text
+
+        overdue_order = create_order(
+            "上月逾期維修",
+            previous_month_received,
+            None,
+            [customer_line("顧客墜飾", "修補扣環", None, "200", None)],
+            expected=yesterday,
+        )
+
+        response = client.get(f"{base}/analytics", params={"months": 3})
+        assert response.status_code == 200, response.text
+        data = response.json()
+
+        assert data["period_months"] == 3
+        assert len(data["monthly"]) == 3
+        assert data["received_items"] == 4
+        assert data["completed_items"] == 1
+        assert data["cancelled_items"] == 1
+        assert data["outstanding_items"] == 2
+        assert data["overdue_items"] == 1
+        assert Decimal(data["quoted_fee_total"]) == Decimal("1500.00")
+        assert Decimal(data["agreed_fee_total"]) == Decimal("450.00")
+        assert data["agreed_fee_items"] == 1
+        assert data["missing_agreed_fee_items"] == 2
+
+        monthly = {item["month"]: item for item in data["monthly"]}
+        current_key = current_month_start.strftime("%Y-%m")
+        previous_key = previous_month_received.strftime("%Y-%m")
+        assert monthly[current_key]["received_items"] == 2
+        assert monthly[current_key]["completed_items"] == 1
+        assert monthly[current_key]["cancelled_items"] == 0
+        assert Decimal(monthly[current_key]["completion_rate"]) == Decimal("50.0")
+        assert monthly[previous_key]["received_items"] == 2
+        assert monthly[previous_key]["cancelled_items"] == 1
+        assert monthly[previous_key]["outstanding_items"] == 1
+        assert Decimal(monthly[previous_key]["completion_rate"]) == Decimal("0.0")
+
+        vendors = {item["vendor_name"]: item for item in data["vendors"]}
+        assert vendors["合作工坊甲"]["item_count"] == 2
+        assert vendors["合作工坊甲"]["completed_items"] == 1
+        assert vendors["合作工坊甲"]["cancelled_items"] == 1
+        assert Decimal(vendors["合作工坊甲"]["quoted_fee_total"]) == Decimal("500.00")
+        assert Decimal(vendors["合作工坊甲"]["agreed_fee_total"]) == Decimal("450.00")
+        assert vendors["合作工坊乙"]["item_count"] == 1
+        assert vendors["未指定廠商"]["item_count"] == 1
+        assert vendors["未指定廠商"]["missing_agreed_fee_items"] == 1
+
+        invalid_period = client.get(f"{base}/analytics", params={"months": 2})
+        assert invalid_period.status_code == 422
+
+        with TestSession() as db:
+            movement_count = len(list(db.scalars(select(InventoryMovement)).all()))
+            event_count = len(list(db.scalars(select(RepairOrderEvent)).all()))
+            assert movement_count == 1
+            assert event_count > 0
+            assert db.get(RepairOrder, UUID(overdue_order["id"])) is not None
     finally:
         app.dependency_overrides.clear()
         client.close()

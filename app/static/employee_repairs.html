@@ -113,6 +113,39 @@
     .next-step[data-step-kind="locked"] strong{color:#876428}
     .next-step[data-step-kind="done"]{background:#f4f5f1;border-color:#e5e8df}
     .next-step[data-step-kind="done"] strong{color:#72796e}
+    .analytics-panel{margin-top:12px;border:1px solid #e2e8dd;border-radius:12px;background:#fbfcf8;overflow:hidden}
+    .analytics-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:10px 12px;color:#536b55;font-size:13px;font-weight:800;cursor:pointer;list-style:none}
+    .analytics-panel>summary::-webkit-details-marker{display:none}
+    .analytics-panel>summary::after{content:"＋";color:#8a7954;font-size:16px}
+    .analytics-panel[open]>summary::after{content:"－"}
+    .analytics-summary-hint{margin-left:auto;color:#74796f;font-size:11px;font-weight:500;text-align:right}
+    .analytics-content{display:grid;gap:12px;padding:0 12px 12px}
+    .analytics-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+    .analytics-kpi{min-width:0;padding:10px;border:1px solid #e5e9df;border-radius:10px;background:#fff}
+    .analytics-kpi small{display:block;color:#737c70;font-size:11px;line-height:1.4}
+    .analytics-kpi strong{display:block;margin-top:4px;color:#405b45;font-size:18px;font-weight:850;overflow-wrap:anywhere}
+    .analytics-kpi span{display:block;margin-top:3px;color:#82877e;font-size:10px;line-height:1.4}
+    .analytics-section{display:grid;gap:7px}
+    .analytics-section h3{margin:0;color:#526451;font-size:13px}
+    .analytics-rows{display:grid;gap:6px}
+    .analytics-row{display:grid;grid-template-columns:minmax(70px,.7fr) minmax(0,1.8fr) auto;align-items:center;gap:8px;padding:8px 9px;border:1px solid #e8ece4;border-radius:9px;background:#fff;font-size:11px}
+    .analytics-row strong{color:#4d604b}
+    .analytics-row span{color:#71786e;line-height:1.5}
+    .analytics-row b{color:#876b32;font-size:12px;white-space:nowrap}
+    .analytics-vendor{padding:9px 10px;border:1px solid #e8ece4;border-radius:10px;background:#fff}
+    .analytics-vendor-head{display:flex;justify-content:space-between;gap:8px;align-items:center}
+    .analytics-vendor-head strong{font-size:12px;color:#465b48;overflow-wrap:anywhere}
+    .analytics-vendor-head span{font-size:11px;color:#7b806f;white-space:nowrap}
+    .analytics-vendor-meta{margin-top:5px;color:#70786d;font-size:11px;line-height:1.6;overflow-wrap:anywhere;white-space:pre-line}
+    .analytics-note{color:#7a7e72;font-size:10px;line-height:1.6}
+    .analytics-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .analytics-toolbar button{min-height:36px;padding:6px 10px;font-size:11px}
+    @media(max-width:640px){
+      .analytics-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .analytics-row{grid-template-columns:minmax(64px,.7fr) minmax(0,1.6fr) auto;gap:6px;padding:8px 7px}
+      .analytics-row span{font-size:10px}
+      .analytics-row b{font-size:11px}
+    }
     #detailDialog{overflow:hidden;max-height:92dvh}
     #detailDialog .dialog-body{max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
     #detailDialog .dialog-head{position:sticky;top:0;z-index:5;padding:4px 0 10px;background:#fff;border-bottom:1px solid #edf0e9}
@@ -189,6 +222,33 @@
           <button type="button" data-quick-status="COMPLETED" aria-pressed="false">已完成</button>
           <button type="button" data-quick-status="CANCELLED" aria-pressed="false">已取消</button>
         </div>
+        <details class="analytics-panel" id="repairAnalyticsPanel">
+          <summary>
+            <span>維修營運統計（近 6 個月）</span>
+            <span class="analytics-summary-hint" id="repairAnalyticsSummary">點選展開查看</span>
+          </summary>
+          <div class="analytics-content">
+            <div class="analytics-toolbar">
+              <span class="muted">依收件月份及維修物件統計</span>
+              <button type="button" class="secondary" id="refreshRepairAnalytics">更新統計</button>
+            </div>
+            <div class="analytics-kpis" id="repairAnalyticsKpis" aria-live="polite">
+              <div class="muted">展開後載入統計資料…</div>
+            </div>
+            <section class="analytics-section">
+              <h3>收件月份完成率</h3>
+              <div class="analytics-rows" id="repairAnalyticsMonths"></div>
+            </section>
+            <section class="analytics-section">
+              <h3>廠商處理量與費用</h3>
+              <div class="analytics-rows" id="repairAnalyticsVendors"></div>
+            </section>
+            <div class="analytics-note" id="repairAnalyticsNote">
+              完成率＝該收件月份目前已完成件數 ÷（該月收件件數－已取消件數）。
+              金額只統計未取消件的維修估價與顧客同意金額，不代表廠商實際請款、已付款或顧客已收款。
+            </div>
+          </div>
+        </details>
         <div class="muted" id="listCount" style="margin-top:9px">正在載入維修紀錄…</div>
         <div class="repair-list" id="repairList" aria-live="polite"></div>
       </section>
@@ -538,6 +598,81 @@
         card.append(button);list.append(card);
       });
     }
+    let repairAnalyticsLoaded=false;
+    let repairAnalyticsLoading=false;
+    function formatTwd(value){
+      const amount=Number(value||0);
+      if(!Number.isFinite(amount))return "—";
+      return "NT$ "+new Intl.NumberFormat("zh-TW",{maximumFractionDigits:0}).format(amount);
+    }
+    function analyticsKpi(label,value,note){
+      const card=document.createElement("div");card.className="analytics-kpi";
+      const title=document.createElement("small");title.textContent=label;
+      const amount=document.createElement("strong");amount.textContent=value;
+      card.append(title,amount);
+      if(note){const hint=document.createElement("span");hint.textContent=note;card.append(hint);}
+      return card;
+    }
+    function renderRepairAnalytics(data){
+      const summary=$("repairAnalyticsSummary");
+      summary.textContent="收件 "+data.received_items+" 件・未結 "+data.outstanding_items+" 件・逾期 "+data.overdue_items+" 件";
+      const kpis=$("repairAnalyticsKpis");kpis.replaceChildren();
+      kpis.append(
+        analyticsKpi("近 "+data.period_months+" 個月收件",data.received_items+" 件","依收件月份統計"),
+        analyticsKpi("尚未完成",data.outstanding_items+" 件","不含已取消"),
+        analyticsKpi("逾期未完成",data.overdue_items+" 件","超過預計完成日"),
+        analyticsKpi("顧客同意金額",formatTwd(data.agreed_fee_total),"估價總額 "+formatTwd(data.quoted_fee_total)+"｜"+data.agreed_fee_items+" 件已有同意金額")
+      );
+
+      const monthly=$("repairAnalyticsMonths");monthly.replaceChildren();
+      (data.monthly||[]).forEach(item=>{
+        const row=document.createElement("div");row.className="analytics-row";
+        const month=document.createElement("strong");month.textContent=item.month;
+        const detail=document.createElement("span");
+        detail.textContent="收件 "+item.received_items+"｜完成 "+item.completed_items+"｜取消 "+item.cancelled_items+"｜未結 "+item.outstanding_items;
+        const rate=document.createElement("b");rate.textContent=item.completion_rate===null?"—":Number(item.completion_rate).toFixed(1)+"%";
+        row.append(month,detail,rate);monthly.append(row);
+      });
+      if(!(data.monthly||[]).length)monthly.append(Object.assign(document.createElement("div"),{className:"muted",textContent:"這段期間沒有維修收件資料。"}));
+
+      const vendors=$("repairAnalyticsVendors");vendors.replaceChildren();
+      (data.vendors||[]).forEach(item=>{
+        const card=document.createElement("div");card.className="analytics-vendor";
+        const head=document.createElement("div");head.className="analytics-vendor-head";
+        const name=document.createElement("strong");name.textContent=item.vendor_name;
+        const count=document.createElement("span");count.textContent=item.item_count+" 件";
+        head.append(name,count);
+        const meta=document.createElement("div");meta.className="analytics-vendor-meta";
+        meta.textContent="完成 "+item.completed_items+"｜未結 "+item.outstanding_items+"｜取消 "+item.cancelled_items
+          +"\n估價 "+formatTwd(item.quoted_fee_total)+"｜同意 "+formatTwd(item.agreed_fee_total)
+          +"｜待取得同意 "+item.missing_agreed_fee_items+" 件";
+        card.append(head,meta);vendors.append(card);
+      });
+      if(!(data.vendors||[]).length)vendors.append(Object.assign(document.createElement("div"),{className:"muted",textContent:"這段期間沒有廠商統計資料。"}));
+
+      $("repairAnalyticsNote").textContent=
+        "期間："+data.period_start+" 起至 "+data.period_end+"。完成率＝該收件月份目前已完成件數 ÷（收件件數－已取消件數）。"
+        +"金額只統計未取消件的維修估價及顧客同意金額，不代表廠商實際請款、已付款或顧客已收款。";
+      repairAnalyticsLoaded=true;
+    }
+    async function loadRepairAnalytics(force=false){
+      if(repairAnalyticsLoading||(!force&&repairAnalyticsLoaded))return;
+      repairAnalyticsLoading=true;
+      $("repairAnalyticsSummary").textContent="正在載入統計…";
+      $("refreshRepairAnalytics").disabled=true;
+      try{
+        const data=await api(path("/analytics?months=6"));
+        renderRepairAnalytics(data);
+      }catch(error){
+        $("repairAnalyticsSummary").textContent="統計暫時無法載入";
+        $("repairAnalyticsKpis").replaceChildren(Object.assign(document.createElement("div"),{
+          className:"notice error",textContent:error.message||"讀取統計失敗，請稍後重試。"
+        }));
+      }finally{
+        repairAnalyticsLoading=false;
+        $("refreshRepairAnalytics").disabled=false;
+      }
+    }
     function syncQuickStatusFilters(){
       const selected=$("statusFilter").value;
       $("quickStatusFilters").querySelectorAll("[data-quick-status]").forEach(button=>{
@@ -859,6 +994,7 @@
       const order=await api(path("/"+encodeURIComponent(state.activeOrder.id)));
       renderDetail(order);
       await loadOrders();
+      if($("repairAnalyticsPanel").open)await loadRepairAnalytics(true);
     }
     async function runLineAction(line,action,returnLocationId=null){
       try{
@@ -964,6 +1100,10 @@
         await loadOrders();
       }catch(error){setNotice(error.message||"目前無法載入維修工作台。","error");}
     }
+    $("repairAnalyticsPanel").addEventListener("toggle",()=>{
+      if($("repairAnalyticsPanel").open)loadRepairAnalytics();
+    });
+    $("refreshRepairAnalytics").addEventListener("click",()=>loadRepairAnalytics(true));
     $("listTab").addEventListener("click",()=>switchTab("list"));
     $("newTab").addEventListener("click",()=>switchTab("new"));
     $("addLineButton").addEventListener("click",addDraftLine);
@@ -979,7 +1119,11 @@
       syncQuickStatusFilters();
       loadOrders();
     });
-    $("refreshButton").addEventListener("click",async()=>{await loadOrders();setNotice("維修紀錄已重新整理。");});
+    $("refreshButton").addEventListener("click",async()=>{
+      await loadOrders();
+      if($("repairAnalyticsPanel").open)await loadRepairAnalytics(true);
+      setNotice("維修紀錄已重新整理。");
+    });
     $("closeDialog").addEventListener("click",()=>$("detailDialog").close());
     $("editForm").addEventListener("submit",submitEdit);
     $("closeEditDialog").addEventListener("click",()=>$("editDialog").close());

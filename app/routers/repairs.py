@@ -21,6 +21,7 @@ from app.routers.schemas.repairs import (
     RepairBatchComplete,
     RepairBatchReturn,
     RepairBatchSend,
+    RepairAnalyticsRead,
     RepairOrderCreate,
     RepairOrderLineCreate,
     RepairOrderLineRead,
@@ -500,6 +501,171 @@ def create_repair_order(
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _shift_month(year: int, month: int, offset: int, tz: ZoneInfo) -> datetime:
+    month_index = year * 12 + (month - 1) + offset
+    return datetime(month_index // 12, month_index % 12 + 1, 1, tzinfo=tz)
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        # SQLite returns naive datetimes for timezone-aware columns; the repair
+        # API stores those values normalized to UTC before persistence.
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+@router.get("/analytics", response_model=RepairAnalyticsRead)
+def repair_analytics(
+    company_id: UUID,
+    months: int = Query(default=6, ge=3, le=12),
+    db: Session = Depends(get_db),
+):
+    """Read-only repair operations summary, grouped by intake month and vendor."""
+    if db.get(Company, company_id) is None:
+        raise HTTPException(status_code=404, detail="找不到指定公司。")
+
+    local_tz = ZoneInfo("Asia/Taipei")
+    now_utc = datetime.now(timezone.utc)
+    now_local = now_utc.astimezone(local_tz)
+    current_month = datetime(now_local.year, now_local.month, 1, tzinfo=local_tz)
+    month_starts = [
+        _shift_month(current_month.year, current_month.month, offset, local_tz)
+        for offset in range(-(months - 1), 1)
+    ]
+    period_start = month_starts[0]
+    start_utc = period_start.astimezone(timezone.utc)
+
+    rows = db.execute(
+        select(
+            RepairOrder.received_at.label("received_at"),
+            RepairOrder.expected_completion_at.label("expected_completion_at"),
+            RepairOrder.repair_vendor_name.label("order_vendor"),
+            RepairOrderLine.repair_vendor_name.label("line_vendor"),
+            RepairOrderLine.status.label("status"),
+            RepairOrderLine.quoted_fee.label("quoted_fee"),
+            RepairOrderLine.agreed_fee.label("agreed_fee"),
+        )
+        .join(
+            RepairOrderLine,
+            RepairOrderLine.repair_order_id == RepairOrder.id,
+        )
+        .where(
+            RepairOrder.company_id == company_id,
+            RepairOrderLine.company_id == company_id,
+            RepairOrder.received_at >= start_utc,
+            RepairOrder.received_at <= now_utc,
+        )
+    ).all()
+
+    monthly_counts = {
+        month.strftime("%Y-%m"): {
+            "month": month.strftime("%Y-%m"),
+            "received_items": 0,
+            "completed_items": 0,
+            "cancelled_items": 0,
+            "outstanding_items": 0,
+        }
+        for month in month_starts
+    }
+    vendor_counts: dict[str, dict] = {}
+    total_completed = 0
+    total_cancelled = 0
+    total_outstanding = 0
+    total_overdue = 0
+    quoted_total = Decimal("0")
+    agreed_total = Decimal("0")
+    agreed_items = 0
+    missing_agreed_items = 0
+
+    for row in rows:
+        received_local = _as_utc(row.received_at).astimezone(local_tz)
+        month_key = received_local.strftime("%Y-%m")
+        month_bucket = monthly_counts.get(month_key)
+        if month_bucket is None:
+            continue
+        month_bucket["received_items"] += 1
+
+        status = row.status
+        if status == "COMPLETED":
+            month_bucket["completed_items"] += 1
+            total_completed += 1
+        elif status == "CANCELLED":
+            month_bucket["cancelled_items"] += 1
+            total_cancelled += 1
+        else:
+            month_bucket["outstanding_items"] += 1
+            total_outstanding += 1
+            due_at = row.expected_completion_at
+            if due_at is not None and _as_utc(due_at) < now_utc:
+                total_overdue += 1
+
+        vendor_name = (row.line_vendor or "").strip() or (row.order_vendor or "").strip() or "未指定廠商"
+        bucket = vendor_counts.setdefault(vendor_name, {
+            "vendor_name": vendor_name,
+            "item_count": 0,
+            "completed_items": 0,
+            "cancelled_items": 0,
+            "outstanding_items": 0,
+            "quoted_fee_total": Decimal("0"),
+            "agreed_fee_total": Decimal("0"),
+            "agreed_fee_items": 0,
+            "missing_agreed_fee_items": 0,
+        })
+        bucket["item_count"] += 1
+        if status == "COMPLETED":
+            bucket["completed_items"] += 1
+        elif status == "CANCELLED":
+            bucket["cancelled_items"] += 1
+        else:
+            bucket["outstanding_items"] += 1
+
+        # Cancelled items remain visible in vendor workload counts, but their
+        # estimates and consented amounts are excluded from active fee totals.
+        if status != "CANCELLED":
+            quoted_fee = Decimal(row.quoted_fee or 0)
+            quoted_total += quoted_fee
+            bucket["quoted_fee_total"] += quoted_fee
+            if row.agreed_fee is None:
+                missing_agreed_items += 1
+                bucket["missing_agreed_fee_items"] += 1
+            else:
+                agreed_fee = Decimal(row.agreed_fee)
+                agreed_total += agreed_fee
+                agreed_items += 1
+                bucket["agreed_fee_items"] += 1
+                bucket["agreed_fee_total"] += agreed_fee
+
+    monthly = []
+    for bucket in monthly_counts.values():
+        eligible_items = bucket["received_items"] - bucket["cancelled_items"]
+        completion_rate = (
+            (Decimal(bucket["completed_items"]) * Decimal("100") / Decimal(eligible_items)).quantize(Decimal("0.1"))
+            if eligible_items > 0 else None
+        )
+        monthly.append({**bucket, "completion_rate": completion_rate})
+
+    vendors = sorted(
+        vendor_counts.values(),
+        key=lambda item: (-item["item_count"], item["vendor_name"]),
+    )
+    return {
+        "period_months": months,
+        "period_start": period_start.date(),
+        "period_end": now_local.date(),
+        "received_items": len(rows),
+        "completed_items": total_completed,
+        "cancelled_items": total_cancelled,
+        "outstanding_items": total_outstanding,
+        "overdue_items": total_overdue,
+        "quoted_fee_total": quoted_total,
+        "agreed_fee_total": agreed_total,
+        "agreed_fee_items": agreed_items,
+        "missing_agreed_fee_items": missing_agreed_items,
+        "monthly": monthly,
+        "vendors": vendors,
+    }
 
 
 @router.get("/{repair_id}", response_model=RepairOrderRead)
