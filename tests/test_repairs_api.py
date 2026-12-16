@@ -125,6 +125,8 @@ def test_customer_owned_repair_never_changes_inventory_and_can_complete():
 
         completed = client.post(f"{base}/{order['id']}/complete", json={
             "line_ids": [line["id"]],
+            "received_by": "顧客本人",
+            "note": None,
         })
         assert completed.status_code == 200, completed.text
         assert completed.json()["lines"][0]["status"] == "COMPLETED"
@@ -229,10 +231,14 @@ def test_company_inventory_repair_send_return_are_linked_exactly_and_idempotent(
 
         complete = client.post(f"{base}/{order['id']}/complete", json={
             "line_ids": [line["id"]],
+            "received_by": "顧客本人",
+            "note": None,
         })
         assert complete.status_code == 200, complete.text
         complete_retry = client.post(f"{base}/{order['id']}/complete", json={
             "line_ids": [line["id"]],
+            "received_by": "顧客本人",
+            "note": None,
         })
         assert complete_retry.status_code == 200, complete_retry.text
         assert complete_retry.json()["lines"][0]["status"] == "COMPLETED"
@@ -643,6 +649,79 @@ def test_repair_list_filters_and_company_scope_do_not_leak_orders():
         own_list = client.get(base)
         assert own_list.status_code == 200, own_list.text
         assert [item["id"] for item in own_list.json()] == [own_order["id"]]
+    finally:
+        app.dependency_overrides.clear()
+        client.close()
+        engine.dispose()
+
+
+
+def test_repair_pickup_confirmation_records_recipient_and_rejects_conflicting_retry():
+    engine, TestSession, ids = setup_repair_database(with_stock=True)
+    client = client_for_repair_db(TestSession)
+    base = f"/companies/{ids['company']}/repairs"
+    try:
+        order = _create_customer_repair_for_lifecycle(
+            client, company_id=ids["company"], site_id=ids["site"],
+            customer_name="王小姐",
+        )
+        line_id = order["lines"][0]["id"]
+        sent = client.post(f"{base}/{order['id']}/send", json={"line_ids": [line_id]})
+        assert sent.status_code == 200, sent.text
+        returned = client.post(f"{base}/{order['id']}/return", json={
+            "lines": [{"line_id": line_id, "return_location_id": None}],
+        })
+        assert returned.status_code == 200, returned.text
+
+        missing_recipient = client.post(
+            f"{base}/{order['id']}/complete",
+            json={"line_ids": [line_id]},
+        )
+        assert missing_recipient.status_code == 422
+
+        payload = {
+            "line_ids": [line_id],
+            "received_by": "王小姐（本人）",
+            "note": "已核對取件單，戒指外觀確認無誤",
+        }
+        completed = client.post(f"{base}/{order['id']}/complete", json=payload)
+        assert completed.status_code == 200, completed.text
+        completed_line = completed.json()["lines"][0]
+        assert completed_line["status"] == "COMPLETED"
+        assert completed_line["pickup_recipient_name"] == "王小姐（本人）"
+        assert completed_line["pickup_note"] == payload["note"]
+        complete_events = [
+            event for event in completed.json()["events"]
+            if event["event_type"] == "COMPLETE"
+        ]
+        assert len(complete_events) == 1
+        assert "王小姐（本人）" in complete_events[0]["note"]
+        assert payload["note"] in complete_events[0]["note"]
+
+        exact_retry = client.post(f"{base}/{order['id']}/complete", json=payload)
+        assert exact_retry.status_code == 200, exact_retry.text
+        assert exact_retry.json()["lines"][0]["pickup_recipient_name"] == "王小姐（本人）"
+        assert len([
+            event for event in exact_retry.json()["events"]
+            if event["event_type"] == "COMPLETE"
+        ]) == 1
+
+        conflicting_retry = client.post(
+            f"{base}/{order['id']}/complete",
+            json={**payload, "received_by": "其他代領人"},
+        )
+        assert conflicting_retry.status_code == 409
+
+        with TestSession() as db:
+            saved_line = db.get(RepairOrderLine, UUID(line_id))
+            assert saved_line.status == "COMPLETED"
+            assert saved_line.pickup_recipient_name == "王小姐（本人）"
+            assert saved_line.pickup_note == payload["note"]
+            events = list(db.scalars(select(RepairOrderEvent).where(
+                RepairOrderEvent.repair_order_id == UUID(order["id"]),
+                RepairOrderEvent.event_type == "COMPLETE",
+            )).all())
+            assert len(events) == 1
     finally:
         app.dependency_overrides.clear()
         client.close()
