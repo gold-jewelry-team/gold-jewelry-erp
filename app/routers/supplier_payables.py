@@ -68,6 +68,19 @@ def _load_bill(db: Session, company_id: UUID, bill_id: UUID) -> SupplierBill | N
     )
 
 
+def _bill_response(db: Session, bill: SupplierBill):
+    """Hide repair customer details from supplier-payables viewers without repair access."""
+    try:
+        require_current_actor_permission(db, "repairs.view")
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        return SupplierBillRead.model_validate(bill).model_copy(
+            update={"repair_allocations": []}
+        )
+    return bill
+
+
 def _load_payment(db: Session, company_id: UUID, payment_id: UUID) -> SupplierPayment | None:
     return db.scalar(
         select(SupplierPayment)
@@ -195,7 +208,7 @@ def post_supplier_bill(
         if not created:
             response.status_code = 200
         db.commit()
-        return _load_bill(db, company_id, bill_id)
+        return _bill_response(db, _load_bill(db, company_id, bill_id))
     except SupplierBillIdempotencyConflict as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -253,7 +266,7 @@ def list_supplier_bills(
     if bill_date_to:
         statement = statement.where(SupplierBill.bill_date <= bill_date_to)
     statement = statement.offset(offset).limit(limit)
-    return list(db.scalars(statement).all())
+    return [_bill_response(db, bill) for bill in db.scalars(statement).all()]
 
 
 @router.get("/bills/{bill_id}", response_model=SupplierBillRead)
@@ -261,7 +274,7 @@ def get_supplier_bill(company_id: UUID, bill_id: UUID, db: Session = Depends(get
     bill = _load_bill(db, company_id, bill_id)
     if bill is None:
         raise HTTPException(status_code=404, detail="找不到指定供應商帳單。")
-    return bill
+    return _bill_response(db, bill)
 
 
 @router.patch("/bills/{bill_id}", response_model=SupplierBillRead)
@@ -308,7 +321,7 @@ def patch_supplier_bill(
         setattr(bill, key, value)
     try:
         db.commit()
-        return _load_bill(db, company_id, bill_id)
+        return _bill_response(db, _load_bill(db, company_id, bill_id))
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="供應商帳單號碼重複或資料關聯衝突。") from exc
@@ -326,7 +339,7 @@ def void_supplier_bill(company_id: UUID, bill_id: UUID, db: Session = Depends(ge
     bill.status = "VOID"
     try:
         db.commit()
-        return _load_bill(db, company_id, bill_id)
+        return _bill_response(db, _load_bill(db, company_id, bill_id))
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="供應商帳單作廢失敗。") from exc
