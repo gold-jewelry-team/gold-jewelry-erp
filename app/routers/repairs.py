@@ -16,6 +16,7 @@ from app.models.inventory import InventoryMovement
 from app.models.product import Product
 from app.models.repair import RepairOrder, RepairOrderEvent, RepairOrderLine
 from app.models.site import Site
+from app.models.supplier import Supplier
 from app.models.storage_location import StorageLocation
 from app.routers.schemas.repairs import (
     RepairBatchComplete,
@@ -150,6 +151,24 @@ def _validate_location(
     return location
 
 
+def _require_active_supplier(
+    db: Session,
+    *,
+    company_id: UUID,
+    supplier_id: UUID | None,
+) -> Supplier | None:
+    if supplier_id is None:
+        return None
+    supplier = db.scalar(select(Supplier).where(
+        Supplier.id == supplier_id,
+        Supplier.company_id == company_id,
+        Supplier.is_active.is_(True),
+    ))
+    if supplier is None:
+        raise HTTPException(status_code=422, detail="選取的供應商不存在、已停用或不屬於目前公司。")
+    return supplier
+
+
 def _load_selected_lines(
     db: Session,
     *,
@@ -217,6 +236,18 @@ def _create_line(
     default_vendor_name: str | None,
     default_vendor_contact: str | None,
 ) -> RepairOrderLine:
+    supplier = _require_active_supplier(
+        db, company_id=company_id, supplier_id=item.supplier_id
+    )
+    vendor_name = supplier.name if supplier is not None else (
+        item.repair_vendor_name or default_vendor_name
+    )
+    vendor_contact = (
+        item.repair_vendor_contact
+        or (supplier.contact_name if supplier is not None else None)
+        or (supplier.phone if supplier is not None else None)
+        or default_vendor_contact
+    )
     if item.ownership_type == "CUSTOMER":
         product_name = (item.product_name or "").strip()
         line = RepairOrderLine(
@@ -234,8 +265,9 @@ def _create_line(
             damage_description=item.damage_description,
             requested_work=item.requested_work.strip(),
             accessories_received=item.accessories_received,
-            repair_vendor_name=item.repair_vendor_name or default_vendor_name,
-            repair_vendor_contact=item.repair_vendor_contact or default_vendor_contact,
+            repair_vendor_name=vendor_name,
+            repair_vendor_contact=vendor_contact,
+            supplier_id=item.supplier_id,
             quoted_fee=item.quoted_fee,
             agreed_fee=item.agreed_fee,
             source_location_id=None,
@@ -281,8 +313,9 @@ def _create_line(
             damage_description=item.damage_description,
             requested_work=item.requested_work.strip(),
             accessories_received=item.accessories_received,
-            repair_vendor_name=item.repair_vendor_name or default_vendor_name,
-            repair_vendor_contact=item.repair_vendor_contact or default_vendor_contact,
+            repair_vendor_name=vendor_name,
+            repair_vendor_contact=vendor_contact,
+            supplier_id=item.supplier_id,
             quoted_fee=item.quoted_fee,
             agreed_fee=item.agreed_fee,
             source_location_id=item.source_location_id,
@@ -374,6 +407,29 @@ def repair_workspace_options(
         } for product in products],
         "stock": stock,
     }
+
+
+@router.get("/supplier-options")
+def repair_supplier_options(
+    company_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Expose only the active supplier identity fields needed by repair intake."""
+    if db.get(Company, company_id) is None:
+        raise HTTPException(status_code=404, detail="找不到指定公司。")
+    suppliers = list(db.scalars(
+        select(Supplier).where(
+            Supplier.company_id == company_id,
+            Supplier.is_active.is_(True),
+        ).order_by(Supplier.code, Supplier.name).limit(500)
+    ).all())
+    return [{
+        "id": supplier.id,
+        "code": supplier.code,
+        "name": supplier.name,
+        "contact_name": supplier.contact_name,
+        "phone": supplier.phone,
+    } for supplier in suppliers]
 
 
 @router.get("", response_model=list[RepairOrderRead])
@@ -753,6 +809,32 @@ def update_repair_order_line(
             raise HTTPException(status_code=422, detail="維修需求不可只有空白。")
     if "quoted_fee" in changes and changes["quoted_fee"] is None:
         raise HTTPException(status_code=422, detail="維修估價不可為空；如需暫不估價，請填寫 0。")
+    supplier = None
+    if "supplier_id" in changes:
+        requested_supplier_id = changes["supplier_id"]
+        if requested_supplier_id is None:
+            # Clearing the master-data link keeps the existing vendor name snapshot.
+            pass
+        elif requested_supplier_id == line.supplier_id:
+            # Keep a historical link even if the supplier has since been deactivated.
+            supplier = db.scalar(select(Supplier).where(
+                Supplier.id == requested_supplier_id,
+                Supplier.company_id == company_id,
+            ))
+            if supplier is None:
+                raise HTTPException(status_code=422, detail="原供應商資料不存在，請先核對維修紀錄。")
+        else:
+            supplier = _require_active_supplier(
+                db, company_id=company_id, supplier_id=requested_supplier_id
+            )
+        if supplier is not None:
+            changes["repair_vendor_name"] = supplier.name
+            if not (changes.get("repair_vendor_contact") or "").strip():
+                changes["repair_vendor_contact"] = supplier.contact_name or supplier.phone
+    elif "repair_vendor_name" in changes:
+        # A manually edited free-text vendor must not retain a stale master link.
+        changes["supplier_id"] = None
+
     if "return_location_id" in changes:
         if line.ownership_type == "CUSTOMER" and changes["return_location_id"] is not None:
             raise HTTPException(status_code=422, detail="客戶自有物件不可指定店內返還儲位。")
