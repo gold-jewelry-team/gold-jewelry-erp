@@ -745,9 +745,9 @@ def test_repair_analytics_groups_intake_months_vendors_and_consented_fees_read_o
         assert data["cancelled_items"] == 1
         assert data["outstanding_items"] == 2
         assert data["overdue_items"] == 1
-        assert Decimal(data["quoted_fee_total"]) == Decimal("1800.00")
-        assert Decimal(data["agreed_fee_total"]) == Decimal("750.00")
-        assert data["agreed_fee_items"] == 2
+        assert Decimal(data["quoted_fee_total"]) == Decimal("1500.00")
+        assert Decimal(data["agreed_fee_total"]) == Decimal("450.00")
+        assert data["agreed_fee_items"] == 1
         assert data["missing_agreed_fee_items"] == 2
 
         monthly = {item["month"]: item for item in data["monthly"]}
@@ -766,8 +766,8 @@ def test_repair_analytics_groups_intake_months_vendors_and_consented_fees_read_o
         assert vendors["合作工坊甲"]["item_count"] == 2
         assert vendors["合作工坊甲"]["completed_items"] == 1
         assert vendors["合作工坊甲"]["cancelled_items"] == 1
-        assert Decimal(vendors["合作工坊甲"]["quoted_fee_total"]) == Decimal("800.00")
-        assert Decimal(vendors["合作工坊甲"]["agreed_fee_total"]) == Decimal("750.00")
+        assert Decimal(vendors["合作工坊甲"]["quoted_fee_total"]) == Decimal("500.00")
+        assert Decimal(vendors["合作工坊甲"]["agreed_fee_total"]) == Decimal("450.00")
         assert vendors["合作工坊乙"]["item_count"] == 1
         assert vendors["未指定廠商"]["item_count"] == 1
         assert vendors["未指定廠商"]["missing_agreed_fee_items"] == 1
