@@ -760,20 +760,45 @@ def complete_repair_lines(
     lines = _load_selected_lines(
         db, company_id=company_id, order=order, line_ids=payload.line_ids
     )
+    received_by = payload.received_by
+    pickup_note = payload.note
+
+    # An exact retry is safe; a different recipient or note must never rewrite
+    # an already-recorded handover.
     if all(line.status == "COMPLETED" for line in lines):
+        if any(
+            line.pickup_recipient_name != received_by
+            or line.pickup_note != pickup_note
+            for line in lines
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="此維修明細已完成交件，領件人與交件備註不可再次變更。",
+            )
         return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
     if any(line.status != "READY_FOR_PICKUP" for line in lines):
         raise HTTPException(status_code=409, detail="只有全部待取件的維修明細才能整批完成交件。")
+
+    completed_at = datetime.now(timezone.utc)
     for line in lines:
         previous_status = line.status
         line.status = "COMPLETED"
-        line.completed_at = datetime.now(timezone.utc)
+        line.completed_at = completed_at
+        line.pickup_recipient_name = received_by
+        line.pickup_note = pickup_note
+        event_note = f"領件人：{received_by}"
+        if pickup_note:
+            event_note += f"｜備註：{pickup_note}"
         _append_event(
             db, order=order, line=line, event_type="COMPLETE",
-            from_status=previous_status, to_status=line.status, note=payload.note,
+            from_status=previous_status, to_status=line.status, note=event_note,
         )
-    db.commit()
-    return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+    try:
+        db.commit()
+        return _order_payload(_load_order(db, company_id, repair_id), include_events=True)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="交件紀錄寫入衝突，請重新整理後核對維修狀態。") from exc
 
 
 @router.post("/{repair_id}/cancel", response_model=RepairOrderRead)
