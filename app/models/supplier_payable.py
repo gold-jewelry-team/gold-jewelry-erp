@@ -40,7 +40,9 @@ class SupplierBill(Base):
         back_populates="bill", order_by="GoldMaterialSettlementAllocation.created_at"
     )
     repair_allocations: Mapped[list["SupplierBillRepairAllocation"]] = relationship(
-        back_populates="bill", order_by="SupplierBillRepairAllocation.created_at"
+        back_populates="bill",
+        foreign_keys="SupplierBillRepairAllocation.bill_id",
+        order_by="SupplierBillRepairAllocation.created_at",
     )
 
     @property
@@ -221,9 +223,17 @@ class SupplierBillRepairAllocation(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
-    bill: Mapped["SupplierBill"] = relationship(back_populates="repair_allocations")
+    # The composite foreign keys retain company-scope integrity in PostgreSQL.
+    # ORM relationships synchronize only their globally unique row IDs so the
+    # shared company_id column is not written by two relationships.
+    bill: Mapped["SupplierBill"] = relationship(
+        back_populates="repair_allocations",
+        foreign_keys=[bill_id],
+    )
     repair_line: Mapped["RepairOrderLine"] = relationship(
-        "RepairOrderLine", back_populates="supplier_bill_allocations"
+        "RepairOrderLine",
+        back_populates="supplier_bill_allocations",
+        foreign_keys=[repair_order_line_id],
     )
 
     @property
