@@ -8,11 +8,13 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.models.purchase import Purchase
+from app.models.repair import RepairOrder, RepairOrderLine
 from app.models.site import Site
 from app.models.supplier import Supplier
 from app.models.supplier_payable import (
     SupplierBill, SupplierPayment, SupplierPaymentAllocation,
     SupplierPaymentReversal, SupplierPaymentReversalAllocation,
+    SupplierBillRepairAllocation,
 )
 from app.models.gold_material import GoldMaterialSettlementAllocation
 from app.services.daily_closing import assert_business_day_open
@@ -44,6 +46,7 @@ def create_supplier_bill(
     currency_code: str,
     total_amount: Decimal,
     purchase_id: UUID | None = None,
+    repair_allocations: list[dict] | None = None,
     note: str | None = None,
     return_created: bool = False,
 ) -> SupplierBill | tuple[SupplierBill, bool]:
@@ -69,6 +72,21 @@ def create_supplier_bill(
         raise ValueError("供應商不存在或不屬於指定公司。")
 
     normalized_currency = currency_code.upper()
+    normalized_repair_allocations: dict[UUID, Decimal] = {}
+    for item in repair_allocations or []:
+        line_id = item["repair_order_line_id"]
+        amount = item["amount"]
+        if line_id in normalized_repair_allocations:
+            raise ValueError("同一張供應商帳單不可重複指定同一件維修明細。")
+        _validate_money(amount, "維修明細請款分攤金額")
+        normalized_repair_allocations[line_id] = amount
+    if normalized_repair_allocations and purchase_id is not None:
+        raise ValueError("同一張供應商帳單不可同時連結採購單與維修明細。")
+    if normalized_repair_allocations and normalized_currency != "TWD":
+        raise ValueError("維修請款分攤目前僅支援新臺幣帳單。")
+    if sum(normalized_repair_allocations.values(), Decimal("0")) > total_amount:
+        raise ValueError("維修明細分攤合計不可高於供應商帳單總額。")
+
     existing = session.scalar(
         select(SupplierBill)
         .where(
@@ -79,6 +97,14 @@ def create_supplier_bill(
         .with_for_update()
     )
     if existing is not None:
+        existing_repair_allocations = {
+            row.repair_order_line_id: row.amount
+            for row in session.scalars(
+                select(SupplierBillRepairAllocation).where(
+                    SupplierBillRepairAllocation.bill_id == existing.id
+                )
+            ).all()
+        }
         same_request = (
             existing.site_id == site_id
             and existing.purchase_id == purchase_id
@@ -87,6 +113,7 @@ def create_supplier_bill(
             and existing.currency_code == normalized_currency
             and existing.total_amount == total_amount
             and existing.note == note
+            and existing_repair_allocations == normalized_repair_allocations
         )
         if not same_request:
             raise SupplierBillIdempotencyConflict(
@@ -107,6 +134,28 @@ def create_supplier_bill(
         if purchase.currency_code != normalized_currency:
             raise ValueError("帳單幣別必須與關聯採購單一致。")
 
+    if normalized_repair_allocations:
+        repair_rows = session.execute(
+            select(RepairOrderLine, RepairOrder)
+            .join(RepairOrder, RepairOrder.id == RepairOrderLine.repair_order_id)
+            .where(
+                RepairOrderLine.id.in_(list(normalized_repair_allocations)),
+                RepairOrderLine.company_id == company_id,
+                RepairOrder.company_id == company_id,
+            )
+            .order_by(RepairOrderLine.id)
+            .with_for_update()
+        ).all()
+        if len(repair_rows) != len(normalized_repair_allocations):
+            raise ValueError("部分維修明細不存在或不屬於目前公司。")
+        for repair_line, repair_order in repair_rows:
+            if repair_order.site_id != site_id:
+                raise ValueError("維修明細與供應商帳單必須屬於相同營業據點。")
+            if repair_line.supplier_id != supplier_id:
+                raise ValueError("維修明細的正式供應商必須與帳單供應商一致。")
+            if repair_line.status not in {"IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"}:
+                raise ValueError("只有已送修、維修返店或已完成的明細可以登記廠商請款。")
+
     bill = SupplierBill(
         company_id=company_id,
         site_id=site_id,
@@ -121,6 +170,14 @@ def create_supplier_bill(
         note=note,
     )
     session.add(bill)
+    session.flush()
+    for repair_line_id, amount in normalized_repair_allocations.items():
+        session.add(SupplierBillRepairAllocation(
+            company_id=company_id,
+            bill_id=bill.id,
+            repair_order_line_id=repair_line_id,
+            amount=amount,
+        ))
     session.flush()
     return (bill, True) if return_created else bill
 

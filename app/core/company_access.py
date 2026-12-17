@@ -237,6 +237,9 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
         else:
             required.add("payments.create")
 
+    if root == "supplier-payables" and endpoint == "repair-options" and verb in {"GET", "HEAD"}:
+        required.add("repairs.view")
+
     if root == "operating-expenses" and verb == "POST" and endpoint == "pay":
         required.add("payments.create")
 

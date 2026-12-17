@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, String, Uuid, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, String, Uuid, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -15,6 +15,7 @@ class SupplierBill(Base):
         CheckConstraint("total_amount > 0", name="ck_supplier_bills_total_positive"),
         CheckConstraint("status IN ('OPEN', 'PARTIALLY_PAID', 'PAID', 'VOID')", name="ck_supplier_bills_status"),
         UniqueConstraint("company_id", "supplier_id", "bill_no", name="uq_supplier_bills_supplier_bill_no"),
+        UniqueConstraint("id", "company_id", name="uq_supplier_bills_id_company"),
         Index("ix_supplier_bills_company_site_due", "company_id", "site_id", "due_date"),
     )
 
@@ -37,6 +38,9 @@ class SupplierBill(Base):
     )
     gold_allocations: Mapped[list["GoldMaterialSettlementAllocation"]] = relationship(
         back_populates="bill", order_by="GoldMaterialSettlementAllocation.created_at"
+    )
+    repair_allocations: Mapped[list["SupplierBillRepairAllocation"]] = relationship(
+        back_populates="bill", order_by="SupplierBillRepairAllocation.created_at"
     )
 
     @property
@@ -179,3 +183,69 @@ class SupplierPaymentReversalAllocation(Base):
 
     reversal: Mapped["SupplierPaymentReversal"] = relationship(back_populates="allocations")
     payment_allocation: Mapped["SupplierPaymentAllocation"] = relationship(back_populates="reversal_allocations")
+
+
+class SupplierBillRepairAllocation(Base):
+    """Actual supplier-invoice amount allocated to one repair item."""
+
+    __tablename__ = "supplier_bill_repair_allocations"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_supplier_bill_repair_allocations_amount_positive"),
+        UniqueConstraint(
+            "bill_id", "repair_order_line_id",
+            name="uq_supplier_bill_repair_allocations_bill_line",
+        ),
+        Index(
+            "ix_supplier_bill_repair_allocations_company_line",
+            "company_id", "repair_order_line_id",
+        ),
+        Index("ix_supplier_bill_repair_allocations_bill", "bill_id"),
+        ForeignKeyConstraint(
+            ["bill_id", "company_id"],
+            ["supplier_bills.id", "supplier_bills.company_id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["repair_order_line_id", "company_id"],
+            ["repair_order_lines.id", "repair_order_lines.company_id"],
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    bill_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    repair_order_line_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    bill: Mapped["SupplierBill"] = relationship(back_populates="repair_allocations")
+    repair_line: Mapped["RepairOrderLine"] = relationship(
+        "RepairOrderLine", back_populates="supplier_bill_allocations"
+    )
+
+    @property
+    def repair_no(self) -> str:
+        return self.repair_line.repair_order.repair_no
+
+    @property
+    def customer_name(self) -> str:
+        return self.repair_line.repair_order.customer_name
+
+    @property
+    def ownership_type(self) -> str:
+        return self.repair_line.ownership_type
+
+    @property
+    def product_name_snapshot(self) -> str:
+        return self.repair_line.product_name_snapshot
+
+    @property
+    def requested_work(self) -> str:
+        return self.repair_line.requested_work
+
+    @property
+    def repair_status(self) -> str:
+        return self.repair_line.status

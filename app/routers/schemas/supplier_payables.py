@@ -2,19 +2,52 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class SupplierBillRepairAllocationCreate(BaseModel):
+    repair_order_line_id: UUID
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+
+
+class SupplierBillRepairAllocationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    bill_id: UUID
+    repair_order_line_id: UUID
+    amount: Decimal
+    created_at: datetime
+    repair_no: str
+    customer_name: str
+    ownership_type: str
+    product_name_snapshot: str
+    requested_work: str
+    repair_status: str
 
 
 class SupplierBillCreate(BaseModel):
     site_id: UUID
     supplier_id: UUID
     purchase_id: UUID | None = None
+    repair_allocations: list[SupplierBillRepairAllocationCreate] = Field(default_factory=list, max_length=100)
     bill_no: str = Field(min_length=1, max_length=50)
     bill_date: date
     due_date: date | None = None
     currency_code: str = Field(default="TWD", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
     total_amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     note: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_repair_allocations(self):
+        line_ids = [item.repair_order_line_id for item in self.repair_allocations]
+        if len(line_ids) != len(set(line_ids)):
+            raise ValueError("同一張供應商帳單不可重複指定同一件維修明細。")
+        if self.repair_allocations and self.purchase_id is not None:
+            raise ValueError("同一張供應商帳單不可同時連結採購單與維修明細。")
+        allocated = sum((item.amount for item in self.repair_allocations), Decimal("0"))
+        if allocated > self.total_amount:
+            raise ValueError("維修明細分攤合計不可高於供應商帳單總額。")
+        return self
 
 
 class SupplierBillUpdate(BaseModel):
@@ -44,6 +77,7 @@ class SupplierBillRead(BaseModel):
     note: str | None
     created_at: datetime
     updated_at: datetime
+    repair_allocations: list[SupplierBillRepairAllocationRead] = Field(default_factory=list)
 
 
 class SupplierPaymentAllocationCreate(BaseModel):

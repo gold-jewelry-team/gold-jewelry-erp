@@ -1009,3 +1009,200 @@ def test_employee_payables_supplier_activity_ledger_loads_all_pages_and_filters_
         assert all(method == "GET" for method, _path, _query in calls)
         assert not page_errors, page_errors
         browser.close()
+
+
+def test_employee_payables_creates_supplier_invoice_with_actual_repair_line_allocations(static_server):
+    grants = [
+        "supplier_payables.view",
+        "supplier_payables.create",
+        "suppliers.view",
+        "company_settings.view",
+        "repairs.view",
+    ]
+    repair_options = [{
+        "id": "repair-line-1",
+        "repair_order_line_id": "repair-line-1",
+        "repair_order_id": "repair-order-1",
+        "repair_no": "RP-261216-000001",
+        "customer_name": "王小姐",
+        "ownership_type": "CUSTOMER",
+        "product_name": "客戶自有黃金戒指",
+        "requested_work": "補強戒台",
+        "status": "READY_FOR_PICKUP",
+        "already_billed_amount": "150.00",
+    }]
+    saved_bills = []
+    posted_payloads = []
+    repair_option_queries = []
+
+    def handle_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        method = request.method
+        if path == "/auth/google/workspace" and method == "GET":
+            json_response(route, workspace_with(*grants))
+        elif path == f"/companies/{COMPANY_ID}/suppliers" and method == "GET":
+            json_response(route, [{
+                "id": SUPPLIER_ID, "company_id": COMPANY_ID,
+                "code": "SUP-01", "name": "合作維修工坊", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/sites" and method == "GET":
+            json_response(route, [{
+                "id": SITE_ID, "company_id": COMPANY_ID,
+                "code": "MAIN", "name": "總店", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and method == "GET":
+            json_response(route, saved_bills)
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/repair-options" and method == "GET":
+            query = parse_qs(urlparse(request.url).query)
+            repair_option_queries.append(query)
+            assert query.get("site_id") == [SITE_ID]
+            assert query.get("supplier_id") == [SUPPLIER_ID]
+            json_response(route, repair_options)
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and method == "POST":
+            payload = request.post_data_json
+            posted_payloads.append(payload)
+            assert payload["purchase_id"] is None
+            allocation = payload["repair_allocations"][0]
+            saved = {
+                **base_bill(),
+                "id": "repair-bill-1",
+                "bill_no": payload["bill_no"],
+                "bill_date": payload["bill_date"],
+                "due_date": payload.get("due_date"),
+                "total_amount": payload["total_amount"],
+                "paid_amount": "0.00",
+                "outstanding_amount": payload["total_amount"],
+                "status": "OPEN",
+                "repair_allocations": [{
+                    "id": "repair-allocation-1",
+                    "bill_id": "repair-bill-1",
+                    "repair_order_line_id": allocation["repair_order_line_id"],
+                    "amount": allocation["amount"],
+                    "created_at": "2026-12-16T08:00:00+00:00",
+                    "repair_no": "RP-261216-000001",
+                    "customer_name": "王小姐",
+                    "ownership_type": "CUSTOMER",
+                    "product_name_snapshot": "客戶自有黃金戒指",
+                    "requested_work": "補強戒台",
+                    "repair_status": "READY_FOR_PICKUP",
+                }],
+            }
+            saved_bills[:] = [saved]
+            json_response(route, saved, status=201)
+        else:
+            raise AssertionError(f"Unexpected API request: {method} {path}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_api)
+        page.route("**/companies/**", handle_api)
+        page.goto(
+            f"{static_server}/employee_payables.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        page.get_by_role("button", name="＋ 新增帳單").wait_for()
+        page.get_by_text("目前尚無供應商帳單", exact=False).wait_for()
+        page.get_by_role("button", name="＋ 新增帳單").click()
+        page.locator("#repairAllocationSection").wait_for(state="visible")
+        page.locator("[data-repair-line-check]").check()
+        page.locator("[data-repair-line-amount]").fill("800.00")
+        page.locator("#billAmount").fill("1200.00")
+        summary = page.locator("#repairAllocationSummary").inner_text()
+        assert "800.00" in summary, summary
+        assert "400.00" in summary, summary
+
+        # The mobile allocation row remains within the viewport and provides touch-sized controls.
+        row = page.locator(".repair-bill-option").bounding_box()
+        amount = page.locator("[data-repair-line-amount]").bounding_box()
+        assert row and amount
+        assert row["x"] + row["width"] <= 390
+        assert amount["height"] >= 40
+
+        page.locator("#billConfirm").check()
+        page.get_by_role("button", name="儲存供應商帳單").click()
+        page.locator("#pendingArea").wait_for(state="hidden")
+
+        assert len(repair_option_queries) >= 1
+        assert len(posted_payloads) == 1
+        assert posted_payloads[0]["repair_allocations"] == [{
+            "repair_order_line_id": "repair-line-1",
+            "amount": "800.00",
+        }]
+        page.locator("#billsList").get_by_text("維修請款分攤：RP-261216-000001").wait_for()
+        page.locator("#billsList").get_by_text("800.00", exact=False).wait_for()
+        assert not page_errors, page_errors
+        browser.close()
+
+
+def test_employee_payables_hides_repair_allocation_when_bill_is_linked_to_purchase(static_server):
+    grants = [
+        "supplier_payables.view",
+        "supplier_payables.create",
+        "suppliers.view",
+        "company_settings.view",
+        "purchases.view",
+        "products.view",
+        "repairs.view",
+    ]
+    purchase = {
+        "id": "purchase-1",
+        "company_id": COMPANY_ID,
+        "site_id": SITE_ID,
+        "supplier_id": SUPPLIER_ID,
+        "purchase_no": "PO-2026-001",
+        "order_date": "2026-12-01",
+        "expected_date": None,
+        "status": "RECEIVED",
+        "currency_code": "TWD",
+        "note": None,
+        "created_at": "2026-12-01T00:00:00+00:00",
+        "updated_at": "2026-12-02T00:00:00+00:00",
+        "lines": [],
+    }
+
+    def handle_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        method = request.method
+        if path == "/auth/google/workspace" and method == "GET":
+            json_response(route, workspace_with(*grants))
+        elif path == f"/companies/{COMPANY_ID}/suppliers" and method == "GET":
+            json_response(route, [{
+                "id": SUPPLIER_ID, "company_id": COMPANY_ID,
+                "code": "SUP-01", "name": "測試供應商", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/sites" and method == "GET":
+            json_response(route, [{
+                "id": SITE_ID, "company_id": COMPANY_ID,
+                "code": "MAIN", "name": "總店", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/purchases" and method == "GET":
+            json_response(route, [purchase])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and method == "GET":
+            json_response(route, [])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/repair-options" and method == "GET":
+            json_response(route, [])
+        else:
+            raise AssertionError(f"Unexpected API request: {method} {path}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_api)
+        page.route("**/companies/**", handle_api)
+        page.goto(
+            f"{static_server}/employee_payables.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+        page.get_by_role("button", name="＋ 新增帳單").click()
+        page.locator("#billPurchase").select_option("purchase-1")
+        assert page.locator("#repairAllocationSection").is_hidden()
+        assert not page_errors, page_errors
+        browser.close()
