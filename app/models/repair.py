@@ -165,7 +165,9 @@ class RepairOrderLine(Base):
 
     repair_order: Mapped["RepairOrder"] = relationship(back_populates="lines")
     supplier_bill_allocations: Mapped[list["SupplierBillRepairAllocation"]] = relationship(
-        "SupplierBillRepairAllocation", back_populates="repair_line",
+        "SupplierBillRepairAllocation",
+        back_populates="repair_line",
+        foreign_keys="SupplierBillRepairAllocation.repair_order_line_id",
         order_by="SupplierBillRepairAllocation.created_at",
     )
 
