@@ -659,7 +659,7 @@
       const allocatedCents=Number(summary.dataset.totalCents||"0");
       const count=Number(summary.dataset.count||"0");
       const billValue=$("billAmount").value.trim();
-      if(!/^\\d+(\\.\\d{1,2})?$/.test(billValue)||numberValue(billValue)<=0){
+      if(!/^\d+(\.\d{1,2})?$/.test(billValue)||numberValue(billValue)<=0){
         summary.className="notice warning";
         summary.textContent="原始維修分攤 "+money(allocatedCents/100,"TWD")+" 已保留；請輸入有效的帳單總額。";
         return;
