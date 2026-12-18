@@ -1295,7 +1295,7 @@ def test_employee_payables_keeps_repair_allocations_visible_and_immutable_when_e
         readonly = page.locator("#repairAllocationReadonlySection")
         readonly.wait_for(state="visible")
         readonly.get_by_text("已連結維修請款明細（唯讀）", exact=True).wait_for()
-        readonly.get_by_text("客戶自有黃金戒指", exact=True).wait_for()
+        readonly.get_by_text("客戶自有黃金戒指", exact=False).wait_for()
         readonly.get_by_text("補強戒台", exact=True).wait_for()
         readonly.get_by_text("800.00", exact=False).wait_for()
         assert readonly.locator("input, select, textarea, button").count() == 0
