@@ -174,6 +174,29 @@ def test_supplier_invoice_allocations_link_actual_amounts_to_repair_lines_idempo
         conflict = client.post(f"{base}/bills", json=changed_payload)
         assert conflict.status_code == 409, conflict.text
 
+        # Editing may increase the bill total, but may not make it lower than the historic repair allocation.
+        lower_total = client.patch(f"{base}/bills/{bill['id']}", json={"total_amount": "799.99"})
+        assert lower_total.status_code == 422, lower_total.text
+        assert "低於已連結維修明細" in lower_total.json()["detail"]
+
+        foreign_currency = client.patch(f"{base}/bills/{bill['id']}", json={"currency_code": "USD"})
+        assert foreign_currency.status_code == 422, foreign_currency.text
+        assert "僅支援新臺幣" in foreign_currency.json()["detail"]
+
+        edited = client.patch(
+            f"{base}/bills/{bill['id']}",
+            json={"total_amount": "1300.00", "note": "廠商補開運費後更新總額"},
+        )
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["total_amount"] == "1300.00"
+        assert len(edited.json()["repair_allocations"]) == 1
+        assert edited.json()["repair_allocations"][0]["id"] == allocation["id"]
+        assert edited.json()["repair_allocations"][0]["amount"] == "800.00"
+
+        options_after_edit = client.get(options_url, params=params)
+        assert options_after_edit.status_code == 200, options_after_edit.text
+        assert Decimal(str(options_after_edit.json()[0]["already_billed_amount"])) == Decimal("800.00")
+
         # Voiding an unpaid supplier invoice removes its allocation from active billed totals.
         voided = client.post(f"{base}/bills/{bill['id']}/void")
         assert voided.status_code == 200, voided.text

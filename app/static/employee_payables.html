@@ -86,6 +86,7 @@
     .repair-bill-option-main strong{display:block;font-size:12px;overflow-wrap:anywhere}
     .repair-bill-option-main small{display:block;margin-top:3px;color:#6c776d;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
     .repair-bill-option-amount{min-height:40px;font-size:14px!important}
+    .repair-bill-checkmark{display:grid;place-items:center;color:#456348;font-weight:900}
     @media(max-width:420px){.repair-bill-option{grid-template-columns:1fr}.repair-bill-option-amount{margin-left:28px;width:calc(100% - 28px)}}
     .pending{border:1px solid #e8d5a6;background:#fff9e9;border-radius:12px;padding:12px;display:grid;gap:8px}
     .pending strong{font-size:13px;color:#74531e}
@@ -195,6 +196,12 @@
             <div class="subtle">若這張廠商發票包含維修費，請勾選對應維修明細並輸入發票上的實際分攤金額。這是廠商請款成本，不是顧客同意金額；分攤合計不可高於本張帳單總額。採購帳單與維修請款請分開建檔。</div>
             <div id="repairAllocationList" class="repair-bill-options"><div class="empty">請先選擇營業據點與供應商。</div></div>
             <div id="repairAllocationSummary" class="notice" style="margin-top:9px">尚未選擇維修明細。</div>
+          </section>
+          <section id="repairAllocationReadonlySection" class="repair-bill-panel" hidden>
+            <h3>已連結維修請款明細（唯讀）</h3>
+            <div class="subtle">以下是原始廠商帳單保存的維修分攤紀錄。修改帳單資料不會變更這些明細；若需更正原始請款對應，請依原始單據處理，不要直接覆寫歷史紀錄。</div>
+            <div id="repairAllocationReadonlyList" class="repair-bill-options"></div>
+            <div id="repairAllocationReadonlySummary" class="notice" style="margin-top:9px"></div>
           </section>
           <div id="billFormNotice" class="notice" role="status" aria-live="polite" style="margin-top:10px">請核對帳單號碼、供應商及金額。</div>
           <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="billConfirm" type="checkbox" style="width:20px;min-height:20px">我已核對帳單內容與金額</label>
@@ -644,6 +651,65 @@
         loadRepairOptions();
       }
     }
+
+    function updateRepairAllocationReadonlySummary(){
+      const section=$("repairAllocationReadonlySection");
+      const summary=$("repairAllocationReadonlySummary");
+      if(section.hidden)return;
+      const allocatedCents=Number(summary.dataset.totalCents||"0");
+      const count=Number(summary.dataset.count||"0");
+      const billValue=$("billAmount").value.trim();
+      if(!/^\d+(\.\d{1,2})?$/.test(billValue)||numberValue(billValue)<=0){
+        summary.className="notice warning";
+        summary.textContent="原始維修分攤 "+money(allocatedCents/100,"TWD")+" 已保留；請輸入有效的帳單總額。";
+        return;
+      }
+      const billCents=Math.round(numberValue(billValue)*100);
+      if(billCents<allocatedCents){
+        summary.className="notice error";
+        summary.textContent="帳單總額不可低於已連結維修分攤 "+money(allocatedCents/100,"TWD")+"（"+count+" 件）；請提高帳單總額。";
+        return;
+      }
+      summary.className="notice";
+      summary.textContent="已保留 "+count+" 件維修明細分攤｜合計 "+money(allocatedCents/100,"TWD")+"。本次修改不會變更原始分攤。";
+    }
+
+    function renderRepairAllocationReadonly(bill){
+      const section=$("repairAllocationReadonlySection");
+      const list=$("repairAllocationReadonlyList");
+      const summary=$("repairAllocationReadonlySummary");
+      list.replaceChildren();
+      const allocations=Array.isArray(bill?.repair_allocations)?bill.repair_allocations:[];
+      const visible=Boolean(bill&&editingBillId&&canViewRepairs&&allocations.length);
+      section.hidden=!visible;
+      summary.dataset.totalCents="0";
+      summary.dataset.count="0";
+      if(!visible){
+        summary.textContent="";
+        return;
+      }
+      let totalCents=0;
+      allocations.forEach(allocation=>{
+        const amountCents=Math.round(numberValue(allocation.amount)*100);
+        totalCents+=amountCents;
+        const row=node("div","repair-bill-option");
+        const main=node("div","repair-bill-option-main");
+        main.append(node("span","repair-bill-checkmark","✓"));
+        const copy=node("span","");
+        copy.append(node("strong","",
+          (allocation.repair_no||"維修單")+"｜"+(allocation.product_name_snapshot||"維修物件")
+        ));
+        copy.append(node("small","",
+          [allocation.requested_work,allocation.repair_status].filter(Boolean).join("｜")||"已保存的維修請款明細"
+        ));
+        main.append(copy);
+        row.append(main,node("strong","repair-bill-option-amount",money(amountCents/100,"TWD")));
+        list.append(row);
+      });
+      summary.dataset.totalCents=String(totalCents);
+      summary.dataset.count=String(allocations.length);
+      updateRepairAllocationReadonlySummary();
+    }
     function setBillEditorMode(bill){
       editingBillId=bill?.id||null;
       $("billEditorTitle").textContent=bill?"修改未付款帳單":"新增供應商帳單";
@@ -658,9 +724,13 @@
       $("billAmount").value=bill?.total_amount===undefined?"":Number(bill.total_amount).toFixed(2);
       $("billNote").value=bill?.note||"";
       $("billConfirm").checked=false;
+      $("billSite").disabled=Boolean(bill);
+      $("billSupplier").disabled=Boolean(bill);
       $("billPurchase").disabled=Boolean(bill);
+      $("billCurrency").disabled=Boolean(bill&&(bill.purchase_id||(bill.repair_allocations||[]).length));
       renderPurchaseAmountHint(bill?.purchase_id?purchases.find(p=>p.id===bill.purchase_id):null);
       updateRepairAllocationVisibility();
+      renderRepairAllocationReadonly(bill);
       $("billFormNotice").textContent=bill?"僅能修改尚未付款的帳單。":"若有對應採購單，可以選擇關聯；未連結採購單的帳單仍可正常記錄。";
       $("billEditor").hidden=false;
       $("billEditor").scrollIntoView({behavior:"smooth",block:"start"});
@@ -672,7 +742,15 @@
       $("repairAllocationSection").hidden=true;
       $("repairAllocationList").replaceChildren();
       $("repairAllocationSummary").textContent="尚未選擇維修明細。";
+      $("repairAllocationReadonlySection").hidden=true;
+      $("repairAllocationReadonlyList").replaceChildren();
+      $("repairAllocationReadonlySummary").textContent="";
+      $("repairAllocationReadonlySummary").dataset.totalCents="0";
+      $("repairAllocationReadonlySummary").dataset.count="0";
+      $("billSite").disabled=false;
+      $("billSupplier").disabled=false;
       $("billPurchase").disabled=false;
+      $("billCurrency").disabled=false;
       $("billConfirm").checked=false;
       clearPurchaseSelectionLocks();
       $("purchaseAmountHint").hidden=true;
@@ -1500,6 +1578,13 @@
       if(payload.due_date&&payload.due_date<payload.bill_date)throw new Error("到期日不可早於帳單日期。");
       if(!$("billConfirm").checked)throw new Error("請先勾選已核對帳單內容。");
       if(editingBillId){
+        const repairAllocatedCents=Number($("repairAllocationReadonlySummary").dataset.totalCents||"0");
+        if(repairAllocatedCents>0&&Math.round(numberValue(payload.total_amount)*100)<repairAllocatedCents){
+          throw new Error("帳單總額不可低於已連結維修請款分攤合計 "+money(repairAllocatedCents/100,"TWD")+"。");
+        }
+        if(repairAllocatedCents>0&&payload.currency_code!=="TWD"){
+          throw new Error("含有維修請款分攤的帳單僅支援新臺幣。");
+        }
         $("saveBillButton").disabled=true;
         try{
           const patch={bill_no:payload.bill_no,bill_date:payload.bill_date,due_date:payload.due_date,
@@ -2178,7 +2263,10 @@
     $("billSite").addEventListener("change",()=>{purchaseOptions();updateRepairAllocationVisibility();});
     $("billSupplier").addEventListener("change",()=>{purchaseOptions();updateRepairAllocationVisibility();});
     $("billPurchase").addEventListener("change",applyPurchaseSelection);
-    $("billAmount").addEventListener("input",updateRepairAllocationSummary);
+    $("billAmount").addEventListener("input",()=>{
+      updateRepairAllocationSummary();
+      updateRepairAllocationReadonlySummary();
+    });
     $("applyPurchaseEstimateButton").addEventListener("click",()=>{
       const selected=purchases.find(p=>p.id===$("billPurchase").value);
       if(!selected)return;

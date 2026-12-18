@@ -1206,3 +1206,122 @@ def test_employee_payables_hides_repair_allocation_when_bill_is_linked_to_purcha
         assert page.locator("#repairAllocationSection").is_hidden()
         assert not page_errors, page_errors
         browser.close()
+
+
+
+def test_employee_payables_keeps_repair_allocations_visible_and_immutable_when_editing_bill(static_server):
+    grants = [
+        "supplier_payables.view",
+        "supplier_payables.update",
+        "suppliers.view",
+        "company_settings.view",
+        "repairs.view",
+    ]
+    original_bill = {
+        **base_bill(outstanding="1200.00"),
+        "total_amount": "1200.00",
+        "repair_allocations": [{
+            "id": "repair-allocation-1",
+            "bill_id": BILL_ID,
+            "repair_order_line_id": "repair-line-1",
+            "amount": "800.00",
+            "created_at": "2026-12-16T08:00:00+00:00",
+            "repair_no": "RP-261216-000001",
+            "customer_name": "王小姐",
+            "ownership_type": "CUSTOMER",
+            "product_name_snapshot": "客戶自有黃金戒指",
+            "requested_work": "補強戒台",
+            "repair_status": "READY_FOR_PICKUP",
+        }],
+    }
+    saved_bill = dict(original_bill)
+    patch_payloads = []
+    calls = []
+
+    def handle_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        method = request.method
+        calls.append((method, path))
+        if path == "/auth/google/workspace" and method == "GET":
+            json_response(route, workspace_with(*grants))
+        elif path == f"/companies/{COMPANY_ID}/suppliers" and method == "GET":
+            json_response(route, [{
+                "id": SUPPLIER_ID, "company_id": COMPANY_ID,
+                "code": "SUP-01", "name": "合作維修工坊", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/sites" and method == "GET":
+            json_response(route, [{
+                "id": SITE_ID, "company_id": COMPANY_ID,
+                "code": "MAIN", "name": "總店", "is_active": True,
+            }])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills" and method == "GET":
+            json_response(route, [saved_bill])
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/bills/{BILL_ID}" and method == "PATCH":
+            payload = request.post_data_json
+            patch_payloads.append(payload)
+            saved_bill.update({
+                "bill_no": payload["bill_no"],
+                "bill_date": payload["bill_date"],
+                "due_date": payload.get("due_date"),
+                "currency_code": payload["currency_code"],
+                "total_amount": payload["total_amount"],
+                "outstanding_amount": payload["total_amount"],
+                "note": payload.get("note"),
+            })
+            json_response(route, saved_bill)
+        elif path == f"/companies/{COMPANY_ID}/supplier-payables/aging" and method == "GET":
+            json_response(route, {"as_of_date": "2026-12-18", "rows": []})
+        else:
+            raise AssertionError(f"Unexpected API request: {method} {path}")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/auth/google/workspace", handle_api)
+        page.route("**/companies/**", handle_api)
+        page.goto(
+            f"{static_server}/employee_payables.html?company_id={COMPANY_ID}",
+            wait_until="domcontentloaded",
+        )
+
+        card = page.locator("#billsList").get_by_text("INV-TEST-001", exact=True)
+        card.wait_for()
+        page.locator("#billsList").get_by_text("維修請款分攤：RP-261216-000001", exact=False).wait_for()
+        page.locator("#billsList").get_by_role("button", name="修改帳單").click()
+
+        readonly = page.locator("#repairAllocationReadonlySection")
+        readonly.wait_for(state="visible")
+        readonly.get_by_text("已連結維修請款明細（唯讀）", exact=True).wait_for()
+        readonly.get_by_text("客戶自有黃金戒指", exact=False).wait_for()
+        readonly.get_by_text("補強戒台", exact=False).wait_for()
+        readonly.locator(".repair-bill-option-amount").wait_for()
+        assert readonly.locator("input, select, textarea, button").count() == 0
+        assert page.locator("#repairAllocationSection").is_hidden()
+        assert page.locator("#billSite").is_disabled()
+        assert page.locator("#billSupplier").is_disabled()
+        assert page.locator("#billCurrency").is_disabled()
+
+        # A lower bill total is rejected locally before any PATCH is sent.
+        page.locator("#billAmount").fill("700.00")
+        assert "不可低於" in readonly.locator("#repairAllocationReadonlySummary").inner_text()
+        page.locator("#billConfirm").check()
+        page.get_by_role("button", name="儲存帳單修改").click()
+        page.get_by_text("帳單總額不可低於已連結維修請款分攤合計", exact=False).wait_for()
+        assert patch_payloads == []
+
+        # Raising the bill total keeps the historic item allocation untouched.
+        page.locator("#billAmount").fill("1300.00")
+        assert "800.00" in readonly.locator("#repairAllocationReadonlySummary").inner_text()
+        page.get_by_role("button", name="儲存帳單修改").click()
+        page.locator("#billEditor").wait_for(state="hidden")
+        assert len(patch_payloads) == 1
+        assert "repair_allocations" not in patch_payloads[0]
+        assert patch_payloads[0]["total_amount"] == "1300.00"
+        assert saved_bill["repair_allocations"] == original_bill["repair_allocations"]
+        assert page.locator("#billsList").get_by_text("維修請款分攤：RP-261216-000001", exact=False).count() == 1
+        assert not page_errors, page_errors
+        assert all(method in {"GET", "PATCH"} for method, _path in calls)
+        browser.close()
