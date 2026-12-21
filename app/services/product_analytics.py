@@ -57,6 +57,396 @@ def _taipei_date(value: datetime | None) -> date | None:
     return value.astimezone(BUSINESS_TIMEZONE).date()
 
 
+def _inventory_quantity_delta_expression():
+    """Return company-wide ledger quantity effect; transfers net to zero."""
+    return case(
+        (InventoryMovement.movement_type.in_(("RECEIPT", "RETURN", "REPAIR_RETURN")), InventoryMovement.quantity),
+        (InventoryMovement.movement_type.in_(("SALE", "REPAIR_SEND")), -InventoryMovement.quantity),
+        (
+            (InventoryMovement.movement_type == "ADJUSTMENT")
+            & InventoryMovement.to_location_id.is_not(None),
+            InventoryMovement.quantity,
+        ),
+        (
+            (InventoryMovement.movement_type == "ADJUSTMENT")
+            & InventoryMovement.from_location_id.is_not(None),
+            -InventoryMovement.quantity,
+        ),
+        else_=Decimal("0"),
+    )
+
+
+def _inventory_movement_delta(
+    movement_type: str,
+    quantity: Decimal,
+    from_location_id,
+    to_location_id,
+) -> Decimal:
+    if movement_type in {"RECEIPT", "RETURN", "REPAIR_RETURN"}:
+        return quantity
+    if movement_type in {"SALE", "REPAIR_SEND"}:
+        return -quantity
+    if movement_type == "ADJUSTMENT":
+        return quantity if to_location_id is not None else -quantity
+    # A company-wide transfer moves the same item between two company locations.
+    return ZERO
+
+
+def _month_keys(period_start: date, period_end: date) -> list[str]:
+    keys = []
+    year, month = period_start.year, period_start.month
+    while (year, month) <= (period_end.year, period_end.month):
+        keys.append(f"{year:04d}-{month:02d}")
+        if month == 12:
+            year, month = year + 1, 1
+        else:
+            month += 1
+    return keys
+
+
+def _build_turnover_and_replenishment(
+    session: Session,
+    *,
+    company_id: UUID,
+    products: dict,
+    period_start: date,
+    period_end: date,
+    start_at: datetime,
+    end_at: datetime,
+) -> tuple[dict, dict]:
+    """Calculate time-weighted average stock and source-specific monthly flows.
+
+    Turnover uses gross SALE ledger outflow, while customer RETURN is reported
+    separately. This avoids incorrectly subtracting returns of items sold before
+    the selected period. Transfers are visible in the trend but never change
+    company-wide quantity or average stock.
+    """
+    total_seconds = Decimal(str((end_at - start_at).total_seconds()))
+    if total_seconds <= 0:
+        raise ValueError("商品週轉統計區間無效。")
+    period_days = total_seconds / Decimal("86400")
+
+    quantity_delta = _inventory_quantity_delta_expression()
+    opening_rows = session.execute(
+        select(
+            InventoryMovement.product_id,
+            func.coalesce(func.sum(quantity_delta), 0),
+        )
+        .where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.occurred_at < start_at,
+        )
+        .group_by(InventoryMovement.product_id)
+    ).all()
+    opening_balances = {
+        product_id: Decimal(str(quantity or 0))
+        for product_id, quantity in opening_rows
+        if product_id in products
+    }
+
+    movement_rows = session.execute(
+        select(
+            InventoryMovement.product_id,
+            InventoryMovement.movement_type,
+            InventoryMovement.quantity,
+            InventoryMovement.from_location_id,
+            InventoryMovement.to_location_id,
+            InventoryMovement.occurred_at,
+        )
+        .where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.occurred_at >= start_at,
+            InventoryMovement.occurred_at < end_at,
+        )
+        .order_by(
+            InventoryMovement.occurred_at.asc(),
+            InventoryMovement.created_at.asc(),
+            InventoryMovement.id.asc(),
+        )
+    ).all()
+
+    month_trends = {
+        key: {
+            "month": key,
+            "receipt_quantity": ZERO,
+            "receipt_event_count": 0,
+            "sales_out_quantity": ZERO,
+            "sales_return_quantity": ZERO,
+            "repair_send_quantity": ZERO,
+            "repair_return_quantity": ZERO,
+            "transfer_quantity": ZERO,
+            "transfer_event_count": 0,
+            "adjustment_in_quantity": ZERO,
+            "adjustment_out_quantity": ZERO,
+        }
+        for key in _month_keys(period_start, period_end)
+    }
+
+    events_by_product: dict[UUID, list[tuple]] = {}
+    for row in movement_rows:
+        product_id, movement_type, quantity, from_location_id, to_location_id, occurred_at = row
+        if product_id not in products:
+            continue
+        events_by_product.setdefault(product_id, []).append(row)
+
+        month = _taipei_date(occurred_at).strftime("%Y-%m")
+        trend = month_trends.get(month)
+        if trend is None:
+            continue
+        amount = Decimal(quantity or 0)
+        if movement_type == "RECEIPT":
+            trend["receipt_quantity"] += amount
+            trend["receipt_event_count"] += 1
+        elif movement_type == "SALE":
+            trend["sales_out_quantity"] += amount
+        elif movement_type == "RETURN":
+            trend["sales_return_quantity"] += amount
+        elif movement_type == "REPAIR_SEND":
+            trend["repair_send_quantity"] += amount
+        elif movement_type == "REPAIR_RETURN":
+            trend["repair_return_quantity"] += amount
+        elif movement_type == "TRANSFER":
+            trend["transfer_quantity"] += amount
+            trend["transfer_event_count"] += 1
+        elif movement_type == "ADJUSTMENT":
+            if to_location_id is not None:
+                trend["adjustment_in_quantity"] += amount
+            else:
+                trend["adjustment_out_quantity"] += amount
+
+    metrics_by_product = {}
+    average_stock_total = ZERO
+    period_end_stock_total = ZERO
+    period_end_available_stock_total = ZERO
+    sales_out_total = ZERO
+    sales_return_total = ZERO
+    receipt_total = ZERO
+    receipt_event_total = 0
+    repair_send_total = ZERO
+    repair_return_total = ZERO
+    transfer_total = ZERO
+    transfer_event_total = 0
+    adjustment_in_total = ZERO
+    adjustment_out_total = ZERO
+    no_sales_stock_product_count = 0
+    negative_balance_anomaly_product_count = 0
+
+    for product_id, product in products.items():
+        balance = opening_balances.get(product_id, ZERO)
+        cursor = start_at
+        area = ZERO
+        product_sales_out = ZERO
+        product_sales_return = ZERO
+        product_receipt = ZERO
+        product_receipt_events = 0
+        product_repair_send = ZERO
+        product_repair_return = ZERO
+        product_transfer = ZERO
+        product_transfer_events = 0
+        product_adjustment_in = ZERO
+        product_adjustment_out = ZERO
+        negative_balance_seen = balance < 0
+
+        for row in events_by_product.get(product_id, []):
+            (
+                _event_product_id,
+                movement_type,
+                raw_quantity,
+                from_location_id,
+                to_location_id,
+                occurred_at,
+            ) = row
+            occurred = _utc_datetime(occurred_at)
+            elapsed = max(ZERO, Decimal(str((occurred - cursor).total_seconds())))
+            # Negative ledger balances are surfaced as a separate anomaly and
+            # never make average physical stock negative.
+            area += max(balance, ZERO) * elapsed
+            cursor = occurred
+
+            amount = Decimal(raw_quantity or 0)
+            balance += _inventory_movement_delta(
+                movement_type, amount, from_location_id, to_location_id
+            )
+            if balance < 0:
+                negative_balance_seen = True
+            if movement_type == "SALE":
+                product_sales_out += amount
+            elif movement_type == "RETURN":
+                product_sales_return += amount
+            elif movement_type == "RECEIPT":
+                product_receipt += amount
+                product_receipt_events += 1
+            elif movement_type == "REPAIR_SEND":
+                product_repair_send += amount
+            elif movement_type == "REPAIR_RETURN":
+                product_repair_return += amount
+            elif movement_type == "TRANSFER":
+                product_transfer += amount
+                product_transfer_events += 1
+            elif movement_type == "ADJUSTMENT":
+                if to_location_id is not None:
+                    product_adjustment_in += amount
+                else:
+                    product_adjustment_out += amount
+
+        remaining = max(ZERO, Decimal(str((end_at - cursor).total_seconds())))
+        area += max(balance, ZERO) * remaining
+        average_stock = area / total_seconds
+        period_end_balance = balance
+        if negative_balance_seen:
+            negative_balance_anomaly_product_count += 1
+        if average_stock > 0 and product_sales_out == 0 and product["is_active"]:
+            no_sales_stock_product_count += 1
+
+        turnover_days = (
+            period_days * average_stock / product_sales_out
+            if average_stock > 0 and product_sales_out > 0
+            else None
+        )
+        daily_sales_out = product_sales_out / period_days if period_days > 0 else ZERO
+        stock_cover_days = (
+            max(period_end_balance, ZERO) / daily_sales_out
+            if daily_sales_out > 0
+            else None
+        )
+
+        average_stock_total += average_stock
+        period_end_stock_total += period_end_balance
+        period_end_available_stock_total += max(period_end_balance, ZERO)
+        sales_out_total += product_sales_out
+        sales_return_total += product_sales_return
+        receipt_total += product_receipt
+        receipt_event_total += product_receipt_events
+        repair_send_total += product_repair_send
+        repair_return_total += product_repair_return
+        transfer_total += product_transfer
+        transfer_event_total += product_transfer_events
+        adjustment_in_total += product_adjustment_in
+        adjustment_out_total += product_adjustment_out
+
+        if average_stock > 0 or product_sales_out > 0:
+            metrics_by_product[product_id] = {
+                "product_code": product["product_code"],
+                "name": product["name"],
+                "category_name": product["category_name"],
+                "average_stock_quantity": average_stock,
+                "period_end_stock_quantity": period_end_balance,
+                "sales_out_quantity": product_sales_out,
+                "sales_return_quantity": product_sales_return,
+                "receipt_quantity": product_receipt,
+                "receipt_event_count": product_receipt_events,
+                "turnover_days": turnover_days,
+                "stock_cover_days": stock_cover_days,
+            }
+
+    def _metric_row(item: dict) -> dict:
+        return {
+            "product_code": item["product_code"],
+            "name": item["name"],
+            "category_name": item["category_name"],
+            "average_stock_quantity": _decimal_text(item["average_stock_quantity"]),
+            "period_end_stock_quantity": _decimal_text(item["period_end_stock_quantity"]),
+            "sales_out_quantity": _decimal_text(item["sales_out_quantity"]),
+            "sales_return_quantity": _decimal_text(item["sales_return_quantity"]),
+            "receipt_quantity": _decimal_text(item["receipt_quantity"]),
+            "receipt_event_count": item["receipt_event_count"],
+            "turnover_days": (
+                _decimal_text(item["turnover_days"])
+                if item["turnover_days"] is not None else None
+            ),
+            "stock_cover_days": (
+                _decimal_text(item["stock_cover_days"])
+                if item["stock_cover_days"] is not None else None
+            ),
+        }
+
+    turnover_candidates = list(metrics_by_product.values())
+    slow_items = sorted(
+        [
+            item for item in turnover_candidates
+            if item["average_stock_quantity"] > 0
+        ],
+        key=lambda item: (
+            item["turnover_days"] is not None,
+            -item["turnover_days"] if item["turnover_days"] is not None else ZERO,
+            item["product_code"],
+        ),
+    )[:20]
+    fast_items = sorted(
+        [
+            item for item in turnover_candidates
+            if item["turnover_days"] is not None
+        ],
+        key=lambda item: (item["turnover_days"], item["product_code"]),
+    )[:10]
+
+    company_turnover_days = (
+        period_days * average_stock_total / sales_out_total
+        if average_stock_total > 0 and sales_out_total > 0
+        else None
+    )
+    company_daily_sales = sales_out_total / period_days if period_days > 0 else ZERO
+    company_stock_cover_days = (
+        period_end_available_stock_total / company_daily_sales
+        if company_daily_sales > 0
+        else None
+    )
+
+    trend_rows = []
+    for key, row in month_trends.items():
+        trend_rows.append({
+            field: (
+                _decimal_text(value)
+                if isinstance(value, Decimal) else value
+            )
+            for field, value in row.items()
+        })
+
+    turnover = {
+        "period_days": _decimal_text(period_days),
+        "average_stock_quantity": _decimal_text(average_stock_total),
+        "period_end_stock_quantity": _decimal_text(period_end_stock_total),
+        "period_end_available_stock_quantity": _decimal_text(period_end_available_stock_total),
+        "sales_out_quantity": _decimal_text(sales_out_total),
+        "sales_return_quantity": _decimal_text(sales_return_total),
+        "turnover_days": (
+            _decimal_text(company_turnover_days)
+            if company_turnover_days is not None else None
+        ),
+        "stock_cover_days": (
+            _decimal_text(company_stock_cover_days)
+            if company_stock_cover_days is not None else None
+        ),
+        "no_sales_stock_product_count": no_sales_stock_product_count,
+        "negative_balance_anomaly_product_count": negative_balance_anomaly_product_count,
+        "slow_items": [_metric_row(item) for item in slow_items],
+        "fast_items": [_metric_row(item) for item in fast_items],
+        "method_note": (
+            "以期初庫存及期間內每筆庫存流水重建時間加權平均庫存；件數週轉天數 = "
+            "統計日數 × 平均庫存件數 ÷ 銷售出庫件數。銷售出庫採總量，退貨回庫另列，"
+            "不扣除可能來自統計期間以前的退貨。沒有銷售出庫時不推算週轉天數。"
+        ),
+    }
+    replenishment = {
+        "receipt_quantity": _decimal_text(receipt_total),
+        "receipt_event_count": receipt_event_total,
+        "sales_out_quantity": _decimal_text(sales_out_total),
+        "sales_return_quantity": _decimal_text(sales_return_total),
+        "repair_send_quantity": _decimal_text(repair_send_total),
+        "repair_return_quantity": _decimal_text(repair_return_total),
+        "transfer_quantity": _decimal_text(transfer_total),
+        "transfer_event_count": transfer_event_total,
+        "adjustment_in_quantity": _decimal_text(adjustment_in_total),
+        "adjustment_out_quantity": _decimal_text(adjustment_out_total),
+        "monthly_trend": trend_rows,
+        "method_note": (
+            "補貨只計入 RECEIPT 入庫流水；櫃位調撥不計補貨且不改變全公司庫存。"
+            "入庫異動筆數是庫存流水筆數，不等同採購單張數。"
+        ),
+    }
+    return turnover, replenishment
+
+
 def build_company_product_analytics(
     session: Session,
     *,
@@ -100,21 +490,7 @@ def build_company_product_analytics(
     # Total company stock is the signed sum of the immutable movement ledger.
     # Transfers have zero net effect at company level; adjustments use their
     # actual from/to location to determine direction.
-    quantity_delta = case(
-        (InventoryMovement.movement_type.in_(("RECEIPT", "RETURN", "REPAIR_RETURN")), InventoryMovement.quantity),
-        (InventoryMovement.movement_type.in_(("SALE", "REPAIR_SEND")), -InventoryMovement.quantity),
-        (
-            (InventoryMovement.movement_type == "ADJUSTMENT")
-            & InventoryMovement.to_location_id.is_not(None),
-            InventoryMovement.quantity,
-        ),
-        (
-            (InventoryMovement.movement_type == "ADJUSTMENT")
-            & InventoryMovement.from_location_id.is_not(None),
-            -InventoryMovement.quantity,
-        ),
-        else_=Decimal("0"),
-    )
+    quantity_delta = _inventory_quantity_delta_expression()
     balance_rows = session.execute(
         select(
             InventoryMovement.product_id,
@@ -381,6 +757,15 @@ def build_company_product_analytics(
     all_sold_item_count = sum(row["sold_item_count"] for row in sales_by_currency)
     all_return_count = sum(row["return_count"] for row in returns_by_currency)
     all_returned_item_count = sum(row["returned_item_count"] for row in returns_by_currency)
+    turnover_analysis, replenishment_trend = _build_turnover_and_replenishment(
+        session,
+        company_id=company_id,
+        products=products,
+        period_start=period_start,
+        period_end=period_end,
+        start_at=start_at,
+        end_at=end_at,
+    )
 
     return {
         "company_id": str(company_id),
@@ -420,6 +805,8 @@ def build_company_product_analytics(
             "by_currency": repair_cost_by_currency,
             "top_products_by_currency": repair_cost_top_products,
         },
+        "turnover_analysis": turnover_analysis,
+        "replenishment_trend": replenishment_trend,
         "valuation_note": (
             "本頁不計算庫存總值或全公司商品毛利：目前沒有可安全套用到所有現存庫存的 FIFO／"
             "移動平均成本政策，且多批進貨、舊金折抵與部分歷史來源仍需逐件核對。"

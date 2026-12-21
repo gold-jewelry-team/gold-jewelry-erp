@@ -97,6 +97,15 @@ def _product_analytics_context():
         ),
     ])
 
+    db.add_all([
+        InventoryMovement(
+            company_id=company.id, site_id=site.id, product_id=current_product.id,
+            movement_type="TRANSFER", from_location_id=showcase.id,
+            to_location_id=warehouse.id, quantity=Decimal("1"),
+            occurred_at=now - timedelta(days=4),
+        ),
+    ])
+
     sale = Sale(
         company_id=company.id,
         site_id=site.id,
@@ -307,6 +316,31 @@ def test_product_analytics_api_calculates_stock_age_sales_and_company_owned_repa
         assert repairs["allocation_count"] == 1
         assert repairs["by_currency"] == [{"currency_code": "TWD", "allocated_amount": "250"}]
         assert repairs["top_products_by_currency"][0]["items"][0]["product_code"] == "AN-OLD-001"
+
+        turnover = result["turnover_analysis"]
+        assert Decimal(turnover["average_stock_quantity"]) > Decimal("3")
+        assert Decimal(turnover["average_stock_quantity"]) < Decimal("4")
+        assert turnover["period_end_stock_quantity"] == "5"
+        assert turnover["period_end_available_stock_quantity"] == "5"
+        assert turnover["negative_balance_anomaly_product_count"] == 0
+        assert turnover["sales_out_quantity"] == "1"
+        assert turnover["sales_return_quantity"] == "1"
+        assert turnover["turnover_days"] is not None
+        assert turnover["no_sales_stock_product_count"] == 1
+        assert turnover["slow_items"][0]["product_code"] == "AN-OLD-001"
+        assert turnover["slow_items"][0]["turnover_days"] is None
+        assert turnover["fast_items"][0]["product_code"] == "AN-NEW-001"
+
+        replenishment = result["replenishment_trend"]
+        assert replenishment["receipt_quantity"] == "2"
+        assert replenishment["receipt_event_count"] == 1
+        assert replenishment["sales_out_quantity"] == "1"
+        assert replenishment["sales_return_quantity"] == "1"
+        assert replenishment["transfer_quantity"] == "1"
+        assert replenishment["transfer_event_count"] == 1
+        assert sum(Decimal(item["receipt_quantity"]) for item in replenishment["monthly_trend"]) == Decimal("2")
+        assert sum(Decimal(item["sales_out_quantity"]) for item in replenishment["monthly_trend"]) == Decimal("1")
+        assert sum(Decimal(item["transfer_quantity"]) for item in replenishment["monthly_trend"]) == Decimal("1")
 
         assert "不計算庫存總值" in result["valuation_note"]
         assert result["timezone"] == "Asia/Taipei"
