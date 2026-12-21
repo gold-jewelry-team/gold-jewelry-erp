@@ -169,7 +169,7 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
     required: set[str] = set()
 
     if root == "products" and endpoint == "cost-trace" and verb in {"GET", "HEAD"}:
-        # Cost trace combines sensitive records from six modules. Every source
+        # Lifecycle trace combines sensitive records from seven modules. Every source
         # must be visible at full-company scope; OWN-scoped access is not enough.
         required.update({
             "purchases.view",
