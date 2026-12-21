@@ -487,8 +487,11 @@ def test_smart_replenishment_blocks_quantity_suggestion_for_negative_stock():
         )
         assert item["status_code"] == "NEGATIVE_STOCK"
         assert item["current_on_hand_quantity"] == "-1"
+        assert item["estimated_stock_cover_days"] is None
         assert item["suggested_replenishment_quantity"] is None
         assert smart["summary"]["negative_stock_count"] == 1
+        assert smart["summary"]["low_coverage_count"] == 0
+        assert smart["summary"]["below_reorder_point_count"] == 0
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
