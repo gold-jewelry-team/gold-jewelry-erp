@@ -198,6 +198,7 @@ def build_cost_trace_context(*, second_purchase=False, include_return=False, inc
         site_id=site.id,
         repair_no="RP-COST-001",
         customer_name="測試客戶",
+        received_at=datetime(2026, 12, 16, 4, 0, tzinfo=timezone.utc),
     )
     db.add(repair_order)
     db.flush()
