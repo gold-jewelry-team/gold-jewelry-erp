@@ -220,7 +220,7 @@ def test_purchase_effectiveness_api_tracks_deliveries_and_excludes_drafts_and_ca
         draft_replenishment = replenishment["drafts"]
         assert draft_replenishment["purchase_count"] == 1
         assert draft_replenishment["line_count"] == 1
-        assert draft_replenishment["lines"][0]["product_code"] == "AN-OLD-001"
+        assert draft_replenishment["lines"][0]["product_code"] == "BUY-001"
         assert Decimal(draft_replenishment["suggested_quantity"]) == Decimal("2")
     finally:
         app.dependency_overrides.clear()
