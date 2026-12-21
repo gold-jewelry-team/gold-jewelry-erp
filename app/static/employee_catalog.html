@@ -187,6 +187,23 @@
       const date=new Date(value);
       return Number.isNaN(date.getTime())?String(value):date.toLocaleString("zh-TW",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});
     }
+    function repairStatusLabel(status){
+      return ({
+        PENDING_SEND:"待送修",
+        IN_REPAIR:"維修中",
+        READY_FOR_PICKUP:"待取回",
+        COMPLETED:"已完成",
+        CANCELLED:"已取消"
+      })[status]||status||"未設定";
+    }
+    function billStatusLabel(status){
+      return ({
+        OPEN:"未付款",
+        PARTIALLY_PAID:"部分付款",
+        PAID:"已付清",
+        VOID:"已作廢"
+      })[status]||status||"未設定";
+    }
     function traceMetric(parent,label,value){
       const box=node("div","trace-metric");
       box.append(node("small","",label));
@@ -242,7 +259,7 @@
         item.repair_no+" · "+(item.requested_work||"維修項目"),
         [
           "供應商："+(item.supplier_name||"—")+"｜帳單："+(item.bill_no||"—")+"｜日期："+(item.bill_date||"—"),
-          "維修狀態："+(item.repair_status||"—")+"｜帳單狀態："+(item.bill_status||"—"),
+          "維修狀態："+repairStatusLabel(item.repair_status)+"｜帳單狀態："+billStatusLabel(item.bill_status),
           item.margin_treatment||(item.included_in_active_cost?"已列入有效維修成本":"作廢帳單，保留歷史但不列入成本")
         ],
         moneyLabel(item.allocated_amount,item.currency_code),
