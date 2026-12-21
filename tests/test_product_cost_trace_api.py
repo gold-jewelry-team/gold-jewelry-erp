@@ -679,7 +679,8 @@ def test_product_lifecycle_timeline_includes_inventory_and_repair_history_read_o
         assert "採購入庫" in titles
         assert "銷售出庫" in titles
         assert "櫃位調撥" in titles
-        assert "盤點／庫存調整" in titles
+        assert "人工庫存調整" in titles
+        assert "盤點差異調整" in titles
         assert "送修出庫" in titles
         assert "維修返還入庫" in titles
         assert "建立維修單" in titles
@@ -693,7 +694,7 @@ def test_product_lifecycle_timeline_includes_inventory_and_repair_history_read_o
         assert "展示櫃" in transfer["from_location"]
         assert "保險櫃" in transfer["to_location"]
 
-        stocktake = next(item for item in timeline if item["title"] == "盤點／庫存調整")
+        stocktake = next(item for item in timeline if item["title"] == "盤點差異調整")
         assert stocktake["source_resolved"] is True
         assert "盤點批次" in stocktake["document_no"]
 
