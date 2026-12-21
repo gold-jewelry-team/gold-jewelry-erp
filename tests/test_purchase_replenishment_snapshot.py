@@ -17,6 +17,7 @@ from app.models.site import Site
 from app.models.storage_location import StorageLocation
 from app.models.supplier import Supplier
 from app.models.purchase import PurchaseLine
+from app.routers.schemas.purchasing import PurchaseLineCreate
 from app.services.purchasing import create_purchase, update_purchase
 
 
@@ -237,3 +238,23 @@ def test_purchase_replenishment_source_rejects_products_without_positive_reorder
     finally:
         db.close()
         engine.dispose()
+
+
+def test_purchase_line_input_accepts_only_source_marker_not_client_snapshot_values():
+    product_id = uuid4()
+    payload = PurchaseLineCreate.model_validate({
+        "product_id": product_id,
+        "quantity": "2",
+        "unit_cost": "1000",
+        "replenishment_source": "SITE_REORDER_POINT",
+        "replenishment_suggested_quantity": "999",
+        "replenishment_stock_quantity": "999",
+        "replenishment_reorder_point": "999",
+        "replenishment_snapshot_at": "2026-12-21T00:00:00Z",
+    })
+    saved_input = payload.model_dump()
+    assert payload.replenishment_source == "SITE_REORDER_POINT"
+    assert "replenishment_suggested_quantity" not in saved_input
+    assert "replenishment_stock_quantity" not in saved_input
+    assert "replenishment_reorder_point" not in saved_input
+    assert "replenishment_snapshot_at" not in saved_input
