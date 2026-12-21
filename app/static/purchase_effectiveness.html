@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#315b46">
+<title>採購到貨追蹤｜黃金珠寶進銷存</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#25332b;background:#f4f2ec;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;padding:0 0 env(safe-area-inset-bottom)}
+header{background:linear-gradient(135deg,#315b46,#234232);color:#fff;padding:18px max(14px,calc((100vw - 1120px)/2))}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:21px;margin:0}
+header p{font-size:12px;color:#e0e9e1;margin:5px 0 0;line-height:1.55}
+a.back{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 13px;border:1px solid #ffffff4d;border-radius:999px;color:#fff;text-decoration:none;font-size:13px;font-weight:700;background:#ffffff14}
+main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:13px}
+.panel{background:#fffefa;border:1px solid #e8e2d5;border-radius:16px;padding:15px;box-shadow:0 3px 14px #2f392d0e;min-width:0}
+h2{font-size:16px;margin:0 0 11px;color:#354b3c}
+.sub{font-size:12px;color:#707a72;margin:-4px 0 12px;line-height:1.65}
+.filters{display:grid;grid-template-columns:minmax(180px,1.4fr) repeat(2,minmax(140px,1fr)) auto;gap:9px;align-items:end}
+label{display:block;font-size:12px;font-weight:750;color:#536158;margin:0 0 5px}
+select,input{width:100%;min-height:44px;border:1px solid #d8ded6;border-radius:10px;padding:8px 10px;background:#fffefa;color:#25332b;font:inherit;font-size:15px}
+.actions{display:flex;gap:7px;flex-wrap:wrap}
+button{min-height:44px;border:0;border-radius:10px;padding:9px 13px;background:#315b46;color:#fff;font:inherit;font-weight:750;cursor:pointer}
+button.secondary{background:#edf2ed;color:#294b39;border:1px solid #dce6dc}
+button:disabled{opacity:.55;cursor:wait}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9ab99f;outline-offset:2px}
+.status{font-size:13px;color:#526257;min-height:22px;margin-top:9px;line-height:1.6}
+.status.error{color:#a42b22}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.metric{border:1px solid #e9e3d7;border-radius:13px;background:#fff;padding:12px;min-width:0}
+.metric span{display:block;color:#6c766e;font-size:12px}
+.metric strong{display:block;font-size:25px;line-height:1.25;margin-top:5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:#294b39}
+.metric small{display:block;font-size:11px;color:#8a806e;margin-top:4px;line-height:1.5}
+.notice{border:1px solid #e8d9b8;background:#fbf7ed;color:#6c5428;border-radius:12px;padding:11px 12px;font-size:12px;line-height:1.7}
+.notice.neutral{border-color:#dfe7dc;background:#f7faf6;color:#4d6251}
+.notice.warning{border-color:#f0d6b3;background:#fff8ed;color:#84551f}
+.table-wrap{overflow:auto;border:1px solid #ece8de;border-radius:11px}
+table{width:100%;border-collapse:collapse;min-width:650px;font-size:13px}
+th,td{padding:10px 11px;border-bottom:1px solid #eeeae1;text-align:left;vertical-align:top}
+th{background:#f8f6ef;color:#695b3d;font-size:12px;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td strong{color:#294b39}
+.muted{font-size:11px;color:#7a827b;line-height:1.55}
+.pill{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;background:#edf2ed;color:#405c48;font-size:11px;font-weight:800;white-space:nowrap}
+.pill.overdue{background:#fff0e9;color:#a14a32}
+.pill.delayed{background:#fff5dc;color:#826020}
+.pill.partial{background:#edf2fa;color:#425f86}
+.pill.draft{background:#f1f0ec;color:#687168}
+.supplier-list{display:grid;gap:9px}
+.supplier-card{border:1px solid #e9e4da;border-radius:12px;background:#fff;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:center}
+.supplier-card h3{font-size:14px;margin:0;color:#344c3b;overflow-wrap:anywhere}
+.supplier-meta{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:11px;color:#6b766d;margin-top:7px;line-height:1.5}
+.supplier-rate{text-align:right;white-space:nowrap}
+.supplier-rate strong{display:block;font-size:19px;color:#315b46;font-variant-numeric:tabular-nums}
+.supplier-rate span{font-size:10px;color:#737b73}
+.order-list{display:grid;gap:10px}
+.order-card{border:1px solid #e8e3d9;border-radius:13px;background:#fff;padding:13px;min-width:0}
+.order-head{display:flex;justify-content:space-between;align-items:flex-start;gap:9px;flex-wrap:wrap}
+.order-title{font-size:15px;font-weight:850;color:#304a39;overflow-wrap:anywhere}
+.order-badges{display:flex;gap:5px;flex-wrap:wrap}
+.order-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.meta-cell{min-width:0;border-radius:9px;background:#f7f8f3;padding:8px}
+.meta-cell span{display:block;font-size:10px;color:#758075}
+.meta-cell strong{display:block;font-size:12px;color:#405545;margin-top:3px;overflow-wrap:anywhere}
+.progress{height:7px;border-radius:99px;background:#edf0e9;overflow:hidden;margin-top:9px}
+.progress>span{display:block;height:100%;background:#7d9e7d;border-radius:99px}
+.line-list{display:grid;gap:7px;margin-top:10px;padding-top:10px;border-top:1px solid #f0eee8}
+.line-item{background:#fafaf6;border:1px solid #eeeae1;border-radius:10px;padding:9px;display:grid;gap:4px}
+.line-item strong{font-size:13px;color:#344c3b;overflow-wrap:anywhere}
+.line-detail{font-size:11px;color:#69766c;line-height:1.65;overflow-wrap:anywhere}
+.empty{padding:20px 12px;text-align:center;color:#788178;font-size:13px;background:#fafaf6;border:1px dashed #e1e5dd;border-radius:11px;line-height:1.7}
+.footnote{font-size:11px;color:#7b837b;line-height:1.7;margin:10px 1px 0}
+@media(max-width:760px){
+ main{padding:11px;gap:11px}
+ .panel{padding:13px;border-radius:14px}
+ .filters{grid-template-columns:1fr 1fr}
+ .filters .company-field,.filters .actions{grid-column:1/-1}
+ .filters .actions button{flex:1}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .metric{padding:10px}
+ .metric strong{font-size:22px}
+ .supplier-card{grid-template-columns:minmax(0,1fr) auto}
+ .order-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+ header{padding:15px 13px}
+ h1{font-size:19px}
+}
+@media(max-width:380px){.order-meta{grid-template-columns:1fr 1fr}.metric strong{font-size:20px}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+<link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/pwa-icon-192.png">
+</head>
+<body>
+<header>
+ <div class="head">
+  <div><h1>📦 採購到貨追蹤</h1><p>已下單數量・逾期追蹤・供應商實際交期</p></div>
+  <a class="back" href="/app">← 回門市工作區</a>
+ </div>
+</header>
+<aside class="bunny-page-guide" data-scene="purchase-effectiveness" role="note" aria-label="道奇兔店長小提醒"><span class="bunny-page-guide-art"><svg viewBox="0 0 100 100" role="img" aria-label="黑白道奇兔店長"><ellipse cx="38" cy="24" rx="11" ry="24" fill="#252729" transform="rotate(-13 38 24)"/><ellipse cx="64" cy="23" rx="10" ry="23" fill="#fff" stroke="#d7d8d2" stroke-width="2" transform="rotate(12 64 23)"/><path d="M29 24q8-5 15 1" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="62" rx="34" ry="29" fill="#fff" stroke="#d7d8d2" stroke-width="2"/><path d="M22 51q2-19 25-18 14 0 20 13 3 8-3 14-11 9-26 5-14-3-16-14Z" fill="#252729"/><path d="M58 38q16-9 28 6 9 11 0 22-9 10-22 3-9-5-7-17Z" fill="#252729"/><ellipse cx="40" cy="60" rx="5" ry="6" fill="#252729"/><ellipse cx="69" cy="60" rx="5" ry="6" fill="#252729"/><circle cx="41.5" cy="58" r="1.8" fill="#fff"/><circle cx="70.5" cy="58" r="1.8" fill="#fff"/><ellipse cx="55" cy="72" rx="5" ry="3.5" fill="#e8a9a4"/><path d="M55 75q-5 6-10 1m10-1q5 6 10 1" fill="none" stroke="#8b7771" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="27" cy="78" rx="10" ry="5" fill="#fff" stroke="#d7d8d2" stroke-width="1.5"/><ellipse cx="75" cy="78" rx="10" ry="5" fill="#fff" stroke="#d7d8d2" stroke-width="1.5"/><path d="m83 17 3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#e4c16e"/></svg><svg class="bunny-page-guide-prop" viewBox="0 0 32 32" aria-hidden="true"><path d="m4 10 12-6 12 6v16l-12 4-12-4z" fill="#fff8ea" stroke="#6e8c72" stroke-width="1.7" stroke-linejoin="round"/><path d="m4 10 12 6 12-6M16 16v14M11 7l12 6" fill="none" stroke="#c6a25a" stroke-width="1.6"/><path d="M13 4 16 2l3 2" fill="none" stroke="#6e8c72" stroke-width="1.4"/></svg></span><span class="bunny-page-guide-copy"><strong>採購追蹤小管家陪你看交期</strong><span>先確認預計到貨日與實際驗收紀錄，交期數據對得上才列入平均。</span></span><span class="bunny-page-guide-sparkle" aria-hidden="true">✦</span></aside>
+<main>
+ <section class="panel">
+  <h2>查詢條件</h2>
+  <div class="filters">
+   <div class="company-field"><label for="company">公司</label><select id="company"><option value="">載入公司中…</option></select></div>
+   <div><label for="start">下單開始日</label><input id="start" type="date"></div>
+   <div><label for="end">下單結束日</label><input id="end" type="date"></div>
+   <div class="actions"><button class="secondary" id="last12" type="button">近 12 個月</button><button id="query" type="button">查詢追蹤</button></div>
+  </div>
+  <div id="status" class="status" role="status" aria-live="polite">正在確認登入與公司權限…</div>
+ </section>
+
+ <section class="panel">
+  <h2>採購交貨總覽</h2>
+  <div id="summaryCards" class="cards"><div class="empty">選擇公司並查詢後顯示統計</div></div>
+  <div id="methodNote" class="notice neutral" style="margin-top:11px">統計只讀取已送出的採購單與實際驗收入庫流水，不會修改採購、庫存或帳務。</div>
+  <p id="reportAsOf" class="footnote"></p>
+ </section>
+
+ <section class="panel">
+  <h2>供應商到貨表現</h2>
+  <p class="sub">到貨完成率依商品件數計算；平均交期只採「整張採購單所有明細均完成入庫」且入庫流水可核對的紀錄。</p>
+  <div id="supplierList" class="supplier-list"><div class="empty">查詢後顯示供應商表現</div></div>
+ </section>
+
+ <section class="panel">
+  <h2>採購單與到貨明細</h2>
+  <p class="sub">優先顯示逾期及尚未到齊的採購單；沒有預計到貨日的單據不會被判定為逾期。</p>
+  <div id="purchaseList" class="order-list"><div class="empty">查詢後顯示採購單追蹤資料</div></div>
+ </section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api=async path=>{const r=await fetch(path,{headers:{Accept:"application/json"},cache:"no-store"});const d=await r.json().catch(()=>({detail:"伺服器回應格式錯誤"}));if(!r.ok){const e=new Error(d.detail||"讀取失敗（HTTP "+r.status+"）");e.status=r.status;throw e;}return d;};
+const taipeiToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).format(new Date());
+const addDays=(value,days)=>{const d=new Date(value+"T12:00:00+08:00");d.setDate(d.getDate()+days);return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).format(d);};
+const number=value=>{const n=Number(value??0);return Number.isFinite(n)?n.toLocaleString("zh-TW",{maximumFractionDigits:3}):"—";};
+const state={companies:[],report:null,requestToken:0};
+const statusLabels={ORDERED:"已下單",PARTIALLY_RECEIVED:"部分入庫",RECEIVED:"已入庫"};
+function setStatus(message,error=false){$("status").textContent=message;$("status").className="status"+(error?" error":"");}
+function last12(){const today=taipeiToday();$("end").value=today;$("start").value=addDays(today,-364);}
+function metric(title,value,note){return '<div class="metric"><span>'+esc(title)+'</span><strong>'+esc(value)+'</strong><small>'+esc(note||"")+'</small></div>';}
+function dateText(value){return value?esc(value):"未提供";}
+function percent(value){return number(value)+"%";}
+async function loadCompanies(){
+ try{
+  state.companies=(await api("/companies")).map(c=>({id:c.id,code:c.code,name:c.name}));
+ }catch(adminError){
+  try{
+   const workspace=await api("/auth/google/workspace");
+   const required=["purchases.view","suppliers.view","products.view","inventory.view"];
+   state.companies=(workspace.memberships||[])
+    .filter(m=>m.status==="ACTIVE"&&m.company_is_active&&required.every(code=>(m.permissions||[]).some(p=>p.code===code&&p.data_scope==="ALL")))
+    .map(m=>({id:m.company_id,code:m.company_code,name:m.company_name}));
+  }catch(memberError){
+   throw new Error(memberError.message||adminError.message||"無法讀取公司清單。");
+  }
+ }
+ $("company").innerHTML='<option value="">請選擇公司</option>'+state.companies.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.code+" · "+c.name)+'</option>').join("");
+ if(state.companies.length===1)$("company").value=state.companies[0].id;
+ if(!state.companies.length){
+  $("company").innerHTML='<option value="">沒有符合權限的公司</option>';
+  setStatus("目前帳號尚未取得採購、供應商、商品及庫存的全公司檢視權限，請聯絡公司管理者。",true);
+ }
+}
+function renderSummary(data){
+ const s=data.summary||{};
+ $("summaryCards").innerHTML=[
+  metric("已送出採購單",number(s.purchase_count)+" 張","排除草稿與取消單"),
+  metric("待到貨採購單",number(s.open_purchase_count)+" 張",number(s.remaining_quantity)+" 件尚未入庫"),
+  metric("已逾期未到齊",number(s.overdue_purchase_count)+" 張","有預計到貨日且仍有欠貨"),
+  metric("整體到貨完成率",percent(s.fill_rate_percent),"已入庫件數 ÷ 訂購件數"),
+  metric("平均完整交期",s.average_completed_lead_days===null?"—":number(s.average_completed_lead_days)+" 天","可核對完整到貨的 "+number(s.tracked_completed_purchase_count)+" 張單"),
+  metric("晚於預計到貨",number(s.delayed_completed_purchase_count)+" 張","已完整入庫且晚於預計日期"),
+ ].join("");
+ $("methodNote").textContent=data.method_note||"";
+ $("reportAsOf").textContent="報表讀取時間："+new Date(data.as_of).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})+"；日期以台北時區呈現。"+(Number(s.receipt_trace_gap_line_count||0)>0?" 另有 "+number(s.receipt_trace_gap_line_count)+" 筆明細的已收數量與入庫流水不一致，已排除在交期平均之外。":"");
+}
+function renderSuppliers(rows){
+ if(!rows.length){$("supplierList").innerHTML='<div class="empty">此期間沒有已送出的採購單。</div>';return;}
+ $("supplierList").innerHTML=rows.map(item=>{
+  const badges=[];
+  if(Number(item.overdue_purchase_count)>0)badges.push('<span class="pill overdue">逾期 '+number(item.overdue_purchase_count)+' 張</span>');
+  if(Number(item.open_purchase_count)>0)badges.push('<span class="pill partial">未到齊 '+number(item.open_purchase_count)+' 張</span>');
+  if(Number(item.delayed_completed_purchase_count)>0)badges.push('<span class="pill delayed">晚到 '+number(item.delayed_completed_purchase_count)+' 張</span>');
+  const lead=item.average_completed_lead_days===null?"無可核對完整交期":number(item.average_completed_lead_days)+" 天平均完整交期";
+  return '<article class="supplier-card"><div><h3>'+esc(item.supplier_name)+'</h3><div class="supplier-meta"><span>採購 '+number(item.purchase_count)+' 張</span><span>已收 '+number(item.received_quantity)+' 件</span><span>尚欠 '+number(item.remaining_quantity)+' 件</span><span>'+esc(lead)+'</span>'+badges.join("")+'</div></div><div class="supplier-rate"><strong>'+percent(item.fill_rate_percent)+'</strong><span>到貨完成率</span></div></article>';
+ }).join("");
+}
+function renderOrders(rows){
+ if(!rows.length){$("purchaseList").innerHTML='<div class="empty">此日期區間沒有已送出的採購單。可調整下單日期再查詢。</div>';return;}
+ $("purchaseList").innerHTML=rows.map(order=>{
+  const badges=['<span class="pill">'+esc(statusLabels[order.status]||order.status)+'</span>'];
+  if(order.is_overdue)badges.push('<span class="pill overdue">已逾期</span>');
+  if(order.is_delayed)badges.push('<span class="pill delayed">實際晚到</span>');
+  const quantity=Number(order.ordered_quantity||0);
+  const received=Number(order.received_quantity||0);
+  const progress=quantity>0?Math.max(0,Math.min(100,received/quantity*100)):0;
+  const lead=order.actual_lead_days===null?"尚無完整交期":number(order.actual_lead_days)+" 天完成";
+  const complete=order.actual_completed_date?order.actual_completed_date+"（"+lead+"）":lead;
+  const lineHtml=(order.lines||[]).map(line=>{
+   const traceNote=line.receipt_trace_note?'<div class="line-detail">⚠ '+esc(line.receipt_trace_note)+'</div>':"";
+   return '<div class="line-item"><strong>'+esc(line.product_code+" · "+line.product_name)+'</strong><div class="line-detail">訂購 '+number(line.ordered_quantity)+' 件・已入庫 '+number(line.received_quantity)+' 件・尚欠 '+number(line.remaining_quantity)+' 件</div><div class="line-detail">首次入庫：'+dateText(line.first_receipt_date)+'；最近入庫：'+dateText(line.last_receipt_date)+'</div>'+traceNote+'</div>';
+  }).join("");
+  const traceWarning=order.status==="RECEIVED"&&!order.receipt_trace_complete?'<div class="line-detail" style="margin-top:8px;color:#9a5730">此單已標示入庫完成，但部分驗收流水未能完整核對，因此不計入平均交期。</div>':"";
+  return '<article class="order-card"><div class="order-head"><div class="order-title">'+esc(order.purchase_no)+'　'+esc(order.supplier_name)+'</div><div class="order-badges">'+badges.join("")+'</div></div><div class="order-meta"><div class="meta-cell"><span>下單日／據點</span><strong>'+dateText(order.order_date)+'／'+esc(order.site_name)+'</strong></div><div class="meta-cell"><span>預計到貨日</span><strong>'+dateText(order.expected_date)+'</strong></div><div class="meta-cell"><span>實際完整到貨</span><strong>'+esc(complete)+'</strong></div><div class="meta-cell"><span>訂購數量</span><strong>'+number(order.ordered_quantity)+' 件</strong></div><div class="meta-cell"><span>已入庫</span><strong>'+number(order.received_quantity)+' 件</strong></div><div class="meta-cell"><span>尚欠數量</span><strong>'+number(order.remaining_quantity)+' 件</strong></div></div><div class="progress" role="img" aria-label="到貨完成 '+Math.round(progress)+'%"><span style="width:'+progress.toFixed(1)+'%"></span></div><div class="line-list">'+lineHtml+'</div>'+traceWarning+'</article>';
+ }).join("");
+}
+async function queryReport(){
+ const company=$("company").value,start=$("start").value,end=$("end").value;
+ if(!company||!start||!end){setStatus("請選擇公司及完整下單日期區間。",true);return;}
+ if(end<start){setStatus("結束日期不可早於開始日期。",true);return;}
+ const button=$("query");button.disabled=true;const token=++state.requestToken;
+ setStatus("正在整理採購單、供應商與驗收入庫流水…");
+ try{
+  const q=new URLSearchParams({period_start:start,period_end:end});
+  const data=await api("/companies/"+encodeURIComponent(company)+"/purchases/effectiveness?"+q.toString());
+  if(token!==state.requestToken||company!==$("company").value)return;
+  state.report=data;renderSummary(data);renderSuppliers(data.supplier_performance||[]);renderOrders(data.purchase_orders||[]);
+  setStatus("查詢完成。資料截至 "+new Date(data.as_of).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})+"；本頁為唯讀報表，不會下單、驗收或修改庫存。");
+ }catch(error){if(token===state.requestToken)setStatus(error.message,true);}
+ finally{if(token===state.requestToken)button.disabled=false;}
+}
+$("query").addEventListener("click",queryReport);
+$("last12").addEventListener("click",()=>{last12();queryReport();});
+$("company").addEventListener("change",()=>{state.report=null;state.requestToken++;$("summaryCards").innerHTML='<div class="empty">重新查詢後顯示統計</div>';$("supplierList").innerHTML='<div class="empty">重新查詢後顯示供應商表現</div>';$("purchaseList").innerHTML='<div class="empty">重新查詢後顯示採購單</div>';});
+(async()=>{try{last12();await loadCompanies();if($("company").value)await queryReport();}catch(error){setStatus(error.message,true);}})();
+</script>
+<script src="/pwa.js" defer></script>
+</body>
+</html>

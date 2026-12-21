@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,6 +10,7 @@ from app.db.session import SessionLocal
 from app.models.company import Company
 from app.models.purchase import Purchase
 from app.routers.schemas.purchasing import PurchaseActionResult, PurchaseCreate, PurchaseRead, PurchaseReceive
+from app.services.purchase_effectiveness import build_purchase_effectiveness
 from app.services.purchasing import (
     PurchaseReceiptIdempotencyConflict,
     cancel_purchase,
@@ -69,6 +71,25 @@ def post_purchase(company_id: UUID, payload: PurchaseCreate, db: Session = Depen
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="採購單號或資料關聯重複／不合法。") from exc
+
+
+@router.get("/effectiveness")
+def get_purchase_effectiveness(
+    company_id: UUID,
+    period_start: date = Query(...),
+    period_end: date = Query(...),
+    db: Session = Depends(get_db),
+):
+    """Read-only purchase delivery and supplier performance report."""
+    if db.get(Company, company_id) is None:
+        raise HTTPException(status_code=404, detail="找不到指定公司。")
+    if period_end < period_start:
+        raise HTTPException(status_code=422, detail="結束日期不可早於開始日期。")
+    if (period_end - period_start).days > 1825:
+        raise HTTPException(status_code=422, detail="查詢期間不可超過五年，請縮小日期範圍。")
+    return build_purchase_effectiveness(
+        db, company_id=company_id, period_start=period_start, period_end=period_end
+    )
 
 
 @router.get("/{purchase_id}", response_model=PurchaseRead)

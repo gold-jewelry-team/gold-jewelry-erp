@@ -236,6 +236,11 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
             # These operations may append a real repair send/return inventory movement.
             required.add("inventory.create")
 
+    if root == "purchases" and endpoint == "effectiveness" and verb in {"GET", "HEAD"}:
+        # This report aggregates every order, supplier, product and receipt in the
+        # company; require explicit ALL scope on every contributing source.
+        required.update({"purchases.view", "suppliers.view", "products.view", "inventory.view"})
+
     if root == "purchases":
         if verb in {"POST", "PATCH"} and len(tail) <= 2:
             # Purchase drafts reference a supplier and existing product records.
