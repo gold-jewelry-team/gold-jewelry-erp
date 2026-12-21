@@ -45,7 +45,7 @@ def _average_days(values: list[int]) -> str | None:
 
 
 
-def _replenishment_bucket(purchases: list[Purchase]) -> dict:
+def _replenishment_bucket(purchases: list[Purchase], products: dict[UUID, Product]) -> dict:
     """Compare immutable site-reorder snapshots with draft, ordered and received quantities."""
     purchase_ids = set()
     lines = []
@@ -102,13 +102,14 @@ def _replenishment_bucket(purchases: list[Purchase]) -> dict:
             elif stock is not None and stock < ZERO:
                 negative_stock_count += 1
 
+            product = products.get(line.product_id)
             lines.append({
                 "purchase_id": str(purchase.id),
                 "purchase_no": purchase.purchase_no,
                 "purchase_status": purchase.status,
                 "product_id": str(line.product_id),
-                "product_code": None,
-                "product_name": None,
+                "product_code": product.product_code if product else "—",
+                "product_name": product.name if product else "商品資料不存在",
                 "snapshot_at": line.replenishment_snapshot_at.isoformat()
                     if line.replenishment_snapshot_at else None,
                 "stock_quantity": _decimal_text(stock) if stock is not None else None,
@@ -186,7 +187,11 @@ def build_purchase_effectiveness(
     line_ids = [line.id for purchase in purchases for line in purchase.lines]
     supplier_ids = {purchase.supplier_id for purchase in purchases}
     site_ids = {purchase.site_id for purchase in purchases}
-    product_ids = {line.product_id for purchase in purchases for line in purchase.lines}
+    product_ids = {
+        line.product_id
+        for purchase in [*purchases, *draft_purchases]
+        for line in purchase.lines
+    }
 
     suppliers = {
         row.id: row
@@ -481,8 +486,8 @@ def build_purchase_effectiveness(
         )
     )
 
-    submitted_replenishment = _replenishment_bucket(purchases)
-    draft_replenishment = _replenishment_bucket(draft_purchases)
+    submitted_replenishment = _replenishment_bucket(purchases, products)
+    draft_replenishment = _replenishment_bucket(draft_purchases, products)
 
     return {
         "company_id": str(company_id),
