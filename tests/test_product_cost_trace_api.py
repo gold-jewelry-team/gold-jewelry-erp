@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -85,7 +85,7 @@ def build_cost_trace_context(*, second_purchase=False, include_return=False, inc
     )
     db.add(purchase_line)
     db.flush()
-    receipt = InventoryMovement(
+    db.add(InventoryMovement(
         company_id=company.id,
         site_id=site.id,
         product_id=product.id,
@@ -94,8 +94,7 @@ def build_cost_trace_context(*, second_purchase=False, include_return=False, inc
         quantity=Decimal("1"),
         reference_type="PURCHASE_LINE",
         reference_id=purchase_line.id,
-    )
-    db.add(receipt)
+    ))
 
     if second_purchase:
         another_purchase = Purchase(
