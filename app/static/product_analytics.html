@@ -203,9 +203,24 @@ function renderRepairs(data){
  if(groups.allocation_count!==undefined)$("repairCosts").insertAdjacentHTML("afterbegin",'<p class="muted">有效逐件分攤 '+esc(groups.allocation_count)+' 筆。</p>');
 }
 async function loadCompanies(){
- state.companies=await api("/companies");
+ try{
+  // Administrator sessions can select any company they administer.
+  state.companies=await api("/companies");
+ }catch(adminError){
+  // Google members only receive their own memberships. Offer only active
+  // companies where every dashboard source is explicitly ALL-scoped.
+  const workspace=await api("/auth/google/workspace");
+  const required=["reports.view","products.view","inventory.view","sales.view","sales_returns.view","repairs.view","supplier_payables.view"];
+  state.companies=(workspace.memberships||[])
+   .filter(m=>m.status==="ACTIVE"&&m.company_is_active&&required.every(code=>(m.permissions||[]).some(p=>p.code===code&&p.data_scope==="ALL")))
+   .map(m=>({id:m.company_id,code:m.company_code,name:m.company_name}));
+ }
  $("company").innerHTML='<option value="">請選擇公司</option>'+state.companies.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.code+" · "+c.name)+'</option>').join("");
  if(state.companies.length===1)$("company").value=state.companies[0].id;
+ if(!state.companies.length){
+  $("company").innerHTML='<option value="">沒有符合權限的公司</option>';
+  setStatus("目前登入帳號尚未取得此分析所需的全公司檢視權限，請聯絡公司管理者。",true);
+ }
 }
 async function queryReport(){
  const company=$("company").value,start=$("start").value,end=$("end").value;
