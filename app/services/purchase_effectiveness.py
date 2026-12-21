@@ -139,7 +139,7 @@ def build_purchase_effectiveness(
             dates = receipt_dates.get(line.id, [])
             ledger_received = receipt_quantities.get(line.id, ZERO)
             trace_complete = ledger_received == received
-            if received > ZERO and not trace_complete:
+            if not trace_complete:
                 trace_gap_line_count += 1
             if not trace_complete:
                 all_lines_traced = False
@@ -172,7 +172,7 @@ def build_purchase_effectiveness(
                 "receipt_trace_complete": trace_complete,
                 "receipt_trace_note": (
                     "已收數量與入庫流水不一致，交期不納入平均"
-                    if not trace_complete and received > ZERO else None
+                    if not trace_complete else None
                 ),
                 "is_overdue": line_overdue,
             })
