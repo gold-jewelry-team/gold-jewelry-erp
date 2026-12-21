@@ -180,7 +180,7 @@ td strong{color:#294b39}
  <details class="panel" id="replenishmentSettingsPanel">
   <summary>補貨基準管理 <span id="replenishmentSettingsCount" class="pill">尚未載入</span></summary>
   <div class="details-body">
-   <p class="sub">設定啟用商品的最低補貨基準。正數代表最低存量；0 代表停用補貨警戒；空白代表未設定。可搜尋及分頁，每頁 100 件。只更新商品主檔，不會異動庫存或自動建立採購單。</p>
+   <p class="sub">設定啟用商品的最低補貨基準。正數代表最低存量；0 代表停用補貨警戒；空白代表未設定。可搜尋及分頁，每頁 200 件，最多一次儲存 200 件。只更新商品主檔，不會異動庫存或自動建立採購單。</p>
    <div class="replenishment-toolbar">
     <div><label for="replenishmentSearch">搜尋商品編號／名稱／條碼</label><input id="replenishmentSearch" type="search" maxlength="100" placeholder="輸入商品關鍵字"></div>
     <button id="replenishmentSearchButton" class="secondary" type="button">搜尋商品</button>
@@ -232,7 +232,7 @@ const taipeiToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).
 const addDays=(value,days)=>{const d=new Date(value+"T12:00:00+08:00");d.setDate(d.getDate()+days);return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).format(d);};
 const qty=value=>{const n=Number(value??0);return Number.isFinite(n)?n.toLocaleString("zh-TW",{maximumFractionDigits:3}):"—";};
 const money=(value,currency)=>{const n=Number(value??0);return (currency?currency+" ":"")+ (Number.isFinite(n)?n.toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2}):"—");};
-const state={companies:[],report:null,replenishment:{items:[],total:0,offset:0,limit:100,query:"",dirty:new Map(),invalidIds:new Set(),loaded:false,loadedCompanyId:null,loading:false,saving:false,requestToken:0}};
+const state={companies:[],report:null,replenishment:{items:[],total:0,offset:0,limit:200,query:"",dirty:new Map(),invalidIds:new Set(),loaded:false,loadedCompanyId:null,loading:false,saving:false,requestToken:0}};
 function setStatus(message,error=false){$("status").textContent=message;$("status").className="status"+(error?" error":"");}
 function last30(){const today=taipeiToday();$("end").value=today;$("start").value=addDays(today,-29);}
 function renderInventory(data){
@@ -329,7 +329,7 @@ function renderSmartReplenishment(data){
 
 function currentReplenishmentCompany(){return state.companies.find(c=>c.id===$("company").value)||null;}
 function setReplenishmentStatus(message,error=false){const el=$("replenishmentSettingsStatus");el.textContent=message;el.className="replenishment-status"+(error?" error":"");}
-function normalizeBaseline(value){if(value===null||value===undefined||value==="")return null;const p=String(value).split(".");const whole=p[0].replace(/^0+(?=\\d)/,"");const fraction=(p[1]||"").replace(/0+$/,"");return fraction?whole+"."+fraction:whole;}
+function normalizeBaseline(value){if(value===null||value===undefined||value==="")return null;const p=String(value).split(".");const whole=p[0].replace(/^0+(?=\d)/,"");const fraction=(p[1]||"").replace(/0+$/,"");return fraction?whole+"."+fraction:whole;}
 function updateReplenishmentControls(){
  const r=state.replenishment,canEdit=Boolean(currentReplenishmentCompany()?.canManageReplenishment),hasChanges=r.dirty.size>0;
  $("replenishmentPrevious").disabled=r.loading||r.saving||hasChanges||r.offset<=0;
@@ -375,7 +375,7 @@ function handleReplenishmentInput(event){
  const r=state.replenishment,id=input.dataset.reorderPoint,item=r.items.find(row=>row.id===id);if(!item)return;
  const raw=input.value.trim();
  if(raw){
-  const valid=/^\\d+(?:\\.\\d{1,3})?$/.test(raw),integer=raw.split(".")[0].replace(/^0+(?=\\d)/,"");
+  const valid=/^\d+(?:\\.\d{1,3})?$/.test(raw),integer=raw.split(".")[0].replace(/^0+(?=\d)/,"");
   if(!valid||integer.length>15){r.invalidIds.add(id);input.setAttribute("aria-invalid","true");setReplenishmentStatus("請輸入有效數字，最多 3 位小數、整數最多 15 位。",true);updateReplenishmentControls();return;}
  }
  r.invalidIds.delete(id);input.removeAttribute("aria-invalid");
