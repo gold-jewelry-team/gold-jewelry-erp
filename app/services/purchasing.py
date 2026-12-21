@@ -191,7 +191,6 @@ def update_purchase(
     purchase.note = note
     # Recreate editable draft lines while carrying forward the immutable snapshot
     # for the same product. A draft edit cannot manufacture or rewrite a snapshot.
-    snapshot_captured_at = datetime.now(timezone.utc)
     new_lines = []
     for item in lines:
         line_data = dict(item)
@@ -218,7 +217,6 @@ def update_purchase(
         session.delete(old_line)
     session.flush()
     session.add_all(new_lines)
-    session.flush()
     session.flush()
     return purchase
 
