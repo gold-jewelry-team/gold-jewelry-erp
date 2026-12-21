@@ -712,8 +712,14 @@ def get_product_cost_trace(
     single_sale = completed_sales[0] if len(completed_sales) == 1 else None
     eligible_repair_cost = Decimal("0.00")
     eligible_repair_currencies: set[str] = set()
+    eligible_repair_indexes: set[int] = set()
     repair_completion_unknown = False
-    if single_sale and single_sale[0].completed_at is not None:
+    if (
+        single_sale
+        and not single_sale[2]
+        and Decimal(single_sale[1].old_gold_weight or 0) == 0
+        and single_sale[0].completed_at is not None
+    ):
         sale_completed_at = as_utc(single_sale[0].completed_at)
         for index, component in enumerate(repair_cost_components):
             if not component["is_active"]:
@@ -726,8 +732,8 @@ def get_product_cost_trace(
             if repair_completed_at <= sale_completed_at:
                 eligible_repair_cost += component["amount"]
                 eligible_repair_currencies.add(component["currency_code"])
-                repair_costs[index]["included_in_margin_reference"] = True
-                repair_costs[index]["margin_treatment"] = "維修於銷售完成前，已列入毛利參考"
+                eligible_repair_indexes.add(index)
+                repair_costs[index]["margin_treatment"] = "銷售前維修，待確認毛利計算條件"
             else:
                 repair_costs[index]["margin_treatment"] = "維修於銷售完成後，不列入本次銷售毛利"
 
@@ -768,6 +774,9 @@ def get_product_cost_trace(
         estimated_margin = sales_amount - acquisition_cost - repair_cost_for_margin
         margin_currency = "TWD"
         margin_available = True
+        for index in eligible_repair_indexes:
+            repair_costs[index]["included_in_margin_reference"] = True
+            repair_costs[index]["margin_treatment"] = "維修於銷售完成前，已列入毛利參考"
         margin_reason = (
             "以唯一可追溯進貨成本、唯一完成銷售及銷售前有效維修供應商帳單分攤估算；"
             "採用銷售明細小計，不含刷卡費及舊金折抵，未扣除其他營運費用，僅供商品毛利參考。"
