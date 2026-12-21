@@ -525,7 +525,7 @@ def _build_smart_replenishment_recommendations(
         daily_sales_90 = sales_90 / Decimal("90")
         cover_days = (
             max(balance, ZERO) / daily_sales_90
-            if daily_sales_90 > 0
+            if balance >= ZERO and daily_sales_90 > 0
             else None
         )
         return {
@@ -571,7 +571,7 @@ def _build_smart_replenishment_recommendations(
         )
         is_negative = balance < 0
         below_reorder_point = (
-            reorder_point is not None and balance <= reorder_point
+            not is_negative and reorder_point is not None and balance <= reorder_point
         )
         low_coverage = cover_days is not None and cover_days <= Decimal(
             warning_cover_days
