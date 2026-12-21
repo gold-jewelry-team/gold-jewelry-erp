@@ -22,6 +22,7 @@ test("product analytics exposes a searchable, paginated replenishment baseline e
   assert.match(html, /limit:String\(r\.limit\)/);
   assert.match(html, /最多一次儲存 200 件/);
   assert.match(html, /r\.dirty\.size\|\|r\.invalidIds\.size/);
+  assert.match(html, /input\.disabled=!canEdit\|\|r\.loading\|\|r\.saving/);
 });
 
 test("baseline edits are explicit, permission-gated, and conflict-safe", () => {

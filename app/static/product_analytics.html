@@ -338,6 +338,7 @@ function updateReplenishmentControls(){
  $("replenishmentSearch").disabled=r.loading||r.saving||r.invalidIds.size>0;
  $("replenishmentSave").disabled=!canEdit||r.loading||r.saving||r.invalidIds.size>0||!hasChanges;
  $("replenishmentSave").textContent=r.saving?"儲存中…":(hasChanges?"儲存補貨基準（"+r.dirty.size+"）":"儲存補貨基準");
+ $("replenishmentSettingsTable").querySelectorAll("[data-reorder-point]").forEach(input=>{input.disabled=!canEdit||r.loading||r.saving;});
 }
 function renderReplenishmentSettings(){
  const r=state.replenishment,canEdit=Boolean(currentReplenishmentCompany()?.canManageReplenishment);
