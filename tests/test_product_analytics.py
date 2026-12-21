@@ -264,7 +264,7 @@ def _product_analytics_context():
 
 
 def test_product_analytics_api_calculates_stock_age_sales_and_company_owned_repair_costs():
-    engine, (company_id, period_start, period_end) = _product_analytics_context()
+    engine, (company_id, period_start, period_end, old_product_id) = _product_analytics_context()
     try:
         client = TestClient(app)
         response = client.get(
@@ -344,7 +344,7 @@ def test_product_analytics_api_calculates_stock_age_sales_and_company_owned_repa
         assert smart["summary"]["below_reorder_point_count"] == 1
         assert smart["summary"]["unconfigured_reorder_point_count"] == 1
         assert smart["recommendation_items"][0]["product_code"] == "AN-OLD-001"
-        assert smart["recommendation_items"][0]["product_id"] == str(old_product.id)
+        assert smart["recommendation_items"][0]["product_id"] == str(old_product_id)
         assert smart["recommendation_items"][0]["suggested_replenishment_quantity"] == "1"
         assert smart["unconfigured_items"][0]["product_code"] == "AN-NEW-001"
         assert smart["unconfigured_items"][0]["recent_30d_sales_out_quantity"] == "1"
@@ -361,7 +361,7 @@ def test_product_analytics_api_calculates_stock_age_sales_and_company_owned_repa
 
 
 def test_product_analytics_validates_range_and_requires_company_scope_permissions():
-    engine, (company_id, period_start, period_end) = _product_analytics_context()
+    engine, (company_id, period_start, period_end, _old_product_id) = _product_analytics_context()
     try:
         client = TestClient(app)
         invalid = client.get(
@@ -399,7 +399,7 @@ def test_product_analytics_permissions_are_full_company_and_not_own_scoped():
     assert len(required) == 6
 
 def test_smart_replenishment_warns_on_short_cover_without_inventing_order_quantity():
-    engine, (company_id, period_start, period_end) = _product_analytics_context()
+    engine, (company_id, period_start, period_end, _old_product_id) = _product_analytics_context()
     try:
         TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
         db = TestSession()
@@ -449,7 +449,7 @@ def test_smart_replenishment_warns_on_short_cover_without_inventing_order_quanti
 
 
 def test_smart_replenishment_blocks_quantity_suggestion_for_negative_stock():
-    engine, (company_id, period_start, period_end) = _product_analytics_context()
+    engine, (company_id, period_start, period_end, _old_product_id) = _product_analytics_context()
     try:
         TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
         db = TestSession()
