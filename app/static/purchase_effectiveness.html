@@ -125,6 +125,15 @@ td strong{color:#294b39}
  </section>
 
  <section class="panel">
+  <h2>補貨建議實際執行</h2>
+  <p class="sub">比較草稿建立時保存的補貨建議、實際訂購及驗收入庫。草稿尚未送出前不算正式採購承諾。</p>
+  <div id="replenishmentCards" class="cards"><div class="empty">查詢後顯示補貨建議追蹤</div></div>
+  <div id="replenishmentDraftNote" class="notice neutral" style="margin-top:11px">尚未查詢補貨草稿追蹤。</div>
+  <div id="replenishmentDraftList" class="order-list" style="margin-top:10px"><div class="empty">查詢後顯示未送出草稿</div></div>
+  <p id="replenishmentMethodNote" class="footnote"></p>
+ </section>
+
+ <section class="panel">
   <h2>供應商到貨表現</h2>
   <p class="sub">到貨完成率依商品件數計算；平均交期只採「整張採購單所有明細均完成入庫」且入庫流水可核對的紀錄。</p>
   <div id="supplierList" class="supplier-list"><div class="empty">查詢後顯示供應商表現</div></div>
@@ -185,6 +194,24 @@ function renderSummary(data){
  $("methodNote").textContent=data.method_note||"";
  $("reportAsOf").textContent="報表讀取時間："+new Date(data.as_of).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})+"；日期以台北時區呈現。"+(Number(s.receipt_trace_gap_line_count||0)>0?" 另有 "+number(s.receipt_trace_gap_line_count)+" 筆明細的已收數量與入庫流水不一致，已排除在交期平均之外。":"");
 }
+function renderReplenishmentEffectiveness(report){
+ const data=report||{},submitted=data.submitted||{},drafts=data.drafts||{};
+ $("replenishmentCards").innerHTML=[
+  metric("已送出補貨明細",number(submitted.line_count)+" 項",number(submitted.purchase_count)+" 張採購單"),
+  metric("原始建議補貨量",number(submitted.suggested_quantity)+" 件","僅加總可量化的正庫存建議"),
+  metric("實際下單量",number(submitted.comparable_ordered_quantity)+" 件","與原建議快照可直接比較"),
+  metric("下單量偏差",number(submitted.order_vs_suggested_delta)+" 件","正數代表多訂；負數代表少訂"),
+  metric("已實際入庫",number(submitted.received_quantity)+" 件","所有已追蹤補貨明細"),
+  metric("補貨明細到貨完成率",percent(submitted.receipt_fill_rate_percent),"已入庫 ÷ 實際訂購"),
+ ].join("");
+ $("replenishmentDraftNote").textContent="尚未送出的補貨草稿："+number(drafts.purchase_count)+" 張、"+number(drafts.line_count)+" 項；草稿目前訂購 "+number(drafts.ordered_quantity)+" 件，原始可量化建議 "+number(drafts.suggested_quantity)+" 件。這些數量尚未列入正式下單及到貨完成率。";
+ const lines=drafts.lines||[];
+ $("replenishmentDraftList").innerHTML=lines.length?lines.map(line=>{
+  const suggestion=line.suggested_quantity===null?"負庫存，未自動給量":number(line.suggested_quantity)+" 件";
+  return '<article class="order-card"><div class="order-head"><div class="order-title">'+esc(line.purchase_no)+'　'+esc(line.product_code||"商品")+' · '+esc(line.product_name||"")+'</div><span class="pill draft">草稿未送出</span></div><div class="order-meta"><div class="meta-cell"><span>快照時本據點庫存</span><strong>'+number(line.stock_quantity)+' 件</strong></div><div class="meta-cell"><span>當時最低補貨基準</span><strong>'+number(line.reorder_point)+' 件</strong></div><div class="meta-cell"><span>當時建議補貨量</span><strong>'+esc(suggestion)+'</strong></div><div class="meta-cell"><span>草稿訂購數量</span><strong>'+number(line.ordered_quantity)+' 件</strong></div></div><div class="line-detail">快照時間：'+dateText(line.snapshot_at)+'；正式送出前仍可編輯訂購數量。</div></article>';
+ }).join(""):'<div class="empty">此區間沒有含補貨快照的未送出草稿。</div>';
+ $("replenishmentMethodNote").textContent=data.method_note||"";
+}
 function renderSuppliers(rows){
  if(!rows.length){$("supplierList").innerHTML='<div class="empty">此期間沒有已送出的採購單。</div>';return;}
  $("supplierList").innerHTML=rows.map(item=>{
@@ -209,7 +236,8 @@ function renderOrders(rows){
   const complete=order.actual_completed_date?order.actual_completed_date+"（"+lead+"）":lead;
   const lineHtml=(order.lines||[]).map(line=>{
    const traceNote=line.receipt_trace_note?'<div class="line-detail">⚠ '+esc(line.receipt_trace_note)+'</div>':"";
-   return '<div class="line-item"><strong>'+esc(line.product_code+" · "+line.product_name)+'</strong><div class="line-detail">訂購 '+number(line.ordered_quantity)+' 件・已入庫 '+number(line.received_quantity)+' 件・尚欠 '+number(line.remaining_quantity)+' 件</div><div class="line-detail">首次入庫：'+dateText(line.first_receipt_date)+'；最近入庫：'+dateText(line.last_receipt_date)+'</div>'+traceNote+'</div>';
+   const replenishmentNote=line.replenishment_source==="SITE_REORDER_POINT"?'<div class="line-detail">補貨快照：當時庫存 '+number(line.replenishment_stock_quantity)+' 件／最低基準 '+number(line.replenishment_reorder_point)+' 件／原建議 '+(line.replenishment_suggested_quantity===null?"負庫存未自動給量":number(line.replenishment_suggested_quantity)+" 件")+'；實際下單 '+number(line.ordered_quantity)+' 件／已入庫 '+number(line.received_quantity)+' 件／下單差異 '+(line.replenishment_order_delta===null?"無法比較":number(line.replenishment_order_delta)+" 件")+'。快照時間：'+dateText(line.replenishment_snapshot_at)+'</div>':"";
+   return '<div class="line-item"><strong>'+esc(line.product_code+" · "+line.product_name)+'</strong><div class="line-detail">訂購 '+number(line.ordered_quantity)+' 件・已入庫 '+number(line.received_quantity)+' 件・尚欠 '+number(line.remaining_quantity)+' 件</div>'+replenishmentNote+'<div class="line-detail">首次入庫：'+dateText(line.first_receipt_date)+'；最近入庫：'+dateText(line.last_receipt_date)+'</div>'+traceNote+'</div>';
   }).join("");
   const traceWarning=order.status==="RECEIVED"&&!order.receipt_trace_complete?'<div class="line-detail" style="margin-top:8px;color:#9a5730">此單已標示入庫完成，但部分驗收流水未能完整核對，因此不計入平均交期。</div>':"";
   return '<article class="order-card"><div class="order-head"><div class="order-title">'+esc(order.purchase_no)+'　'+esc(order.supplier_name)+'</div><div class="order-badges">'+badges.join("")+'</div></div><div class="order-meta"><div class="meta-cell"><span>下單日／據點</span><strong>'+dateText(order.order_date)+'／'+esc(order.site_name)+'</strong></div><div class="meta-cell"><span>預計到貨日</span><strong>'+dateText(order.expected_date)+'</strong></div><div class="meta-cell"><span>實際完整到貨</span><strong>'+esc(complete)+'</strong></div><div class="meta-cell"><span>訂購數量</span><strong>'+number(order.ordered_quantity)+' 件</strong></div><div class="meta-cell"><span>已入庫</span><strong>'+number(order.received_quantity)+' 件</strong></div><div class="meta-cell"><span>尚欠數量</span><strong>'+number(order.remaining_quantity)+' 件</strong></div></div><div class="progress" role="img" aria-label="到貨完成 '+Math.round(progress)+'%"><span style="width:'+progress.toFixed(1)+'%"></span></div><div class="line-list">'+lineHtml+'</div>'+traceWarning+'</article>';
@@ -225,14 +253,14 @@ async function queryReport(){
   const q=new URLSearchParams({period_start:start,period_end:end});
   const data=await api("/companies/"+encodeURIComponent(company)+"/purchases/effectiveness?"+q.toString());
   if(token!==state.requestToken||company!==$("company").value)return;
-  state.report=data;renderSummary(data);renderSuppliers(data.supplier_performance||[]);renderOrders(data.purchase_orders||[]);
+  state.report=data;renderSummary(data);renderReplenishmentEffectiveness(data.replenishment_effectiveness||{});renderSuppliers(data.supplier_performance||[]);renderOrders(data.purchase_orders||[]);
   setStatus("查詢完成。資料截至 "+new Date(data.as_of).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})+"；本頁為唯讀報表，不會下單、驗收或修改庫存。");
  }catch(error){if(token===state.requestToken)setStatus(error.message,true);}
  finally{if(token===state.requestToken)button.disabled=false;}
 }
 $("query").addEventListener("click",queryReport);
 $("last12").addEventListener("click",()=>{last12();queryReport();});
-$("company").addEventListener("change",()=>{state.report=null;state.requestToken++;$("summaryCards").innerHTML='<div class="empty">重新查詢後顯示統計</div>';$("supplierList").innerHTML='<div class="empty">重新查詢後顯示供應商表現</div>';$("purchaseList").innerHTML='<div class="empty">重新查詢後顯示採購單</div>';});
+$("company").addEventListener("change",()=>{state.report=null;state.requestToken++;$("summaryCards").innerHTML='<div class="empty">重新查詢後顯示統計</div>';$("replenishmentCards").innerHTML='<div class="empty">重新查詢後顯示補貨建議追蹤</div>';$("replenishmentDraftNote").textContent="重新查詢後顯示草稿追蹤。";$("replenishmentDraftList").innerHTML='<div class="empty">重新查詢後顯示未送出草稿</div>';$("supplierList").innerHTML='<div class="empty">重新查詢後顯示供應商表現</div>';$("purchaseList").innerHTML='<div class="empty">重新查詢後顯示採購單</div>';});
 (async()=>{try{last12();await loadCompanies();if($("company").value)await queryReport();}catch(error){setStatus(error.message,true);}})();
 </script>
 <script src="/pwa.js" defer></script>
