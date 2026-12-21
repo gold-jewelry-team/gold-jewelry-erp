@@ -1172,6 +1172,7 @@ def get_product_cost_trace(
                 stocktake = stocktake_by_movement_id.get(movement.id)
                 if stocktake is not None:
                     batch, line = stocktake
+                    title = "盤點差異調整"
                     document_no = f"盤點批次 {str(batch.id)[:8]}"
                     detail = (
                         f"{line.location_code_snapshot}｜帳面 {money(line.expected_quantity)}，"
@@ -1182,6 +1183,7 @@ def get_product_cost_trace(
                     title = "盤點調整（批次來源待核對）"
                     detail = "找到盤點調整流水，但沒有找到完全相符的盤點批次明細。"
             elif reference_type == "MANUAL_ADJUSTMENT":
+                title = "人工庫存調整"
                 detail = "人工庫存調整流水。"
                 source_resolved = True
             else:
