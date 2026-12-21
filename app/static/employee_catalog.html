@@ -161,7 +161,7 @@
     }
     function hasAllView(membership,code){
       const grant=(membership.permissions||[]).find(item=>item.code===code);
-      return Boolean(grant&&grant.data_scope==="ALL");
+      return Boolean(grant&&grant.is_allowed===true&&grant.data_scope==="ALL");
     }
     function formatNumber(value){
       const number=Number(value);
@@ -219,7 +219,10 @@
       const metrics=node("div","trace-metrics");
       traceMetric(metrics,"可追溯進貨來源",String(summary.purchase_source_count||0)+" 筆");
       traceMetric(metrics,"進貨單位成本",summary.acquisition_cost_per_item===null?"多筆／未建立":moneyLabel(summary.acquisition_cost_per_item,summary.acquisition_currency_code));
-      traceMetric(metrics,"有效維修委外成本",moneyLabel(summary.active_repair_cost_total,summary.repair_currency_code||"TWD"));
+      const repairCostLabel=summary.active_repair_cost_total===null
+        ?"幣別混合，請查看各筆帳單"
+        :moneyLabel(summary.active_repair_cost_total,summary.repair_currency_code||"TWD");
+      traceMetric(metrics,"有效維修委外成本",repairCostLabel);
       traceMetric(metrics,"完成銷售／退貨",String(summary.completed_sale_count||0)+" 筆／"+String(summary.return_count||0)+" 筆");
       content.append(metrics);
       const note=node("div","trace-note"+(margin.available?"":" warning"),margin.available
@@ -240,7 +243,7 @@
         [
           "供應商："+(item.supplier_name||"—")+"｜帳單："+(item.bill_no||"—")+"｜日期："+(item.bill_date||"—"),
           "維修狀態："+(item.repair_status||"—")+"｜帳單狀態："+(item.bill_status||"—"),
-          item.included_in_active_cost?"已列入有效維修成本":"作廢帳單，保留歷史但不列入成本"
+          item.margin_treatment||(item.included_in_active_cost?"已列入有效維修成本":"作廢帳單，保留歷史但不列入成本")
         ],
         moneyLabel(item.allocated_amount,item.currency_code),
         !item.included_in_active_cost
