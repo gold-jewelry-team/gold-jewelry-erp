@@ -16,6 +16,8 @@ function loadBuilder(){
 test("same-currency active supplier quote is prefilled with last-quote disclosure",()=>{
  const line=loadBuilder()({productId:"p1",suggestedFillQuantity:3,isNegativeStock:false},{id:"p1",weight_unit_code:"QIAN"},{status:"ACTIVE",quoted_unit_cost:"1250.00",currency_code:"TWD",last_quoted_at:"2026-12-20T05:00:00Z"},"supplier-1","TWD",null);
  assert.equal(line.quantity,"3");
+ assert.equal(line.replenishment_source,"SITE_REORDER_POINT");
+ assert.equal(line.replenishmentSuggestedQuantity,"3");
  assert.equal(line.unit_cost,"1250.00");
  assert.equal(line.cost_labor_fee,"0");
  assert.equal(line.isAutoQuoted,true);
@@ -50,6 +52,9 @@ test("import handler only populates the local cart and strips UI metadata before
  assert.match(html,/供應商已變更；原供應商報價不再適用/);
  assert.match(html,/採購幣別已變更；原報價幣別不符/);
  assert.match(html,/lines:purchaseCartLines\.map\(line=>\(\{product_id:line\.product_id/);
+ assert.match(html,/replenishment_source:line\.replenishment_source\|\|null/);
+ assert.match(html,/replenishment_snapshot_at:line\.replenishment_snapshot_at\|\|null/);
+ assert.match(html,/儲存草稿時，伺服器會重新核對帳面庫存/);
 });
 
 test("zero baseline disables alerts and the fill suggestion uses only the selected site's stock",()=>{
