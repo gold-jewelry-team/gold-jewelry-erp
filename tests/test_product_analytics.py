@@ -321,6 +321,8 @@ def test_product_analytics_api_calculates_stock_age_sales_and_company_owned_repa
         assert Decimal(turnover["average_stock_quantity"]) > Decimal("3")
         assert Decimal(turnover["average_stock_quantity"]) < Decimal("4")
         assert turnover["period_end_stock_quantity"] == "5"
+        assert turnover["period_end_available_stock_quantity"] == "5"
+        assert turnover["negative_balance_anomaly_product_count"] == 0
         assert turnover["sales_out_quantity"] == "1"
         assert turnover["sales_return_quantity"] == "1"
         assert turnover["turnover_days"] is not None
