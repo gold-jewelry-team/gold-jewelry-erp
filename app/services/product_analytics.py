@@ -244,6 +244,7 @@ def _build_turnover_and_replenishment(
         product_transfer_events = 0
         product_adjustment_in = ZERO
         product_adjustment_out = ZERO
+        negative_balance_seen = balance < 0
 
         for row in events_by_product.get(product_id, []):
             (
@@ -265,6 +266,8 @@ def _build_turnover_and_replenishment(
             balance += _inventory_movement_delta(
                 movement_type, amount, from_location_id, to_location_id
             )
+            if balance < 0:
+                negative_balance_seen = True
             if movement_type == "SALE":
                 product_sales_out += amount
             elif movement_type == "RETURN":
@@ -289,7 +292,7 @@ def _build_turnover_and_replenishment(
         area += max(balance, ZERO) * remaining
         average_stock = area / total_seconds
         period_end_balance = balance
-        if average_stock < 0:
+        if negative_balance_seen:
             negative_average_stock_product_count += 1
         if average_stock > 0 and product_sales_out == 0 and product["is_active"]:
             no_sales_stock_product_count += 1
