@@ -3455,7 +3455,7 @@ function productNeedsRestock(productId,productMap,siteQuantityMilliByProduct){
  const product=productMap&&typeof productMap.get==="function"?productMap.get(productId):null;
  if(!product||product.reorder_point===null||product.reorder_point===undefined||product.reorder_point==="")return false;
  const threshold=Number(product.reorder_point);
- if(!Number.isFinite(threshold)||threshold<0)return false;
+ if(!Number.isFinite(threshold)||threshold<=0)return false;
  const siteQuantityMilli=(siteQuantityMilliByProduct&&typeof siteQuantityMilliByProduct.get==="function"?siteQuantityMilliByProduct.get(productId):undefined)||0;
  return siteQuantityMilli<=Math.round(threshold*1000);
 }
@@ -3471,14 +3471,14 @@ function enrichInventoryStockGroups(groups,products,siteQuantityMilliByProduct,s
   const product=productMap.get(group.product_id);
   const threshold=product&&product.reorder_point!==null&&product.reorder_point!==undefined&&product.reorder_point!==""?Number(product.reorder_point):null;
   const siteQuantityMilli=(siteQuantityMilliByProduct&&typeof siteQuantityMilliByProduct.get==="function"?siteQuantityMilliByProduct.get(group.product_id):undefined)||0;
-  const thresholdMilli=threshold!==null&&Number.isFinite(threshold)?Math.round(threshold*1000):null;
+  const thresholdMilli=threshold!==null&&Number.isFinite(threshold)&&threshold>0?Math.round(threshold*1000):null;
   const disposition=stockDispositionByProduct&&typeof stockDispositionByProduct.get==="function"
    ?stockDispositionByProduct.get(String(group.product_id)):null;
   const fallbackDisposition={totalMilli:siteQuantityMilli,saleableMilli:siteQuantityMilli,repairMilli:0,transitMilli:0,otherRestrictedMilli:0};
   const stock=disposition||fallbackDisposition;
   return {
    ...group,siteQuantityMilli,siteTotalQuantity:siteQuantityMilli/1000,reorderPoint:threshold,
-   needsRestock:thresholdMilli!==null&&siteQuantityMilli<=thresholdMilli,
+   needsRestock:thresholdMilli!==null&&threshold>0&&siteQuantityMilli<=thresholdMilli,
    saleableQuantity:stock.saleableMilli/1000,repairQuantity:stock.repairMilli/1000,
    transitQuantity:stock.transitMilli/1000,otherRestrictedQuantity:stock.otherRestrictedMilli/1000
   };
@@ -3489,45 +3489,24 @@ function buildInventoryReplenishmentRows(products,stockRows,locations){
  const locationLookup=new Map((Array.isArray(locations)?locations:[]).map(location=>[String(location.id),location]));
  const perProductLocations=new Map();
  (Array.isArray(stockRows)?stockRows:[]).forEach(row=>{
-  const productId=String(row.product_id||"");
-  const locationId=String(row.location_id||"");
+  const productId=String(row.product_id||""),locationId=String(row.location_id||"");
   if(!productId||!locationId)return;
   if(!perProductLocations.has(productId))perProductLocations.set(productId,new Map());
-  const productLocations=perProductLocations.get(productId);
-  const location=locationLookup.get(locationId);
-  const existing=productLocations.get(locationId)||{
-   locationId,
-   locationName:String(row.location_name||location?.name||"未命名位置"),
-   locationCode:String(row.location_code||location?.code||"—"),
-   isActive:location?location.is_active!==false:true,
-   quantityMilli:0
-  };
+  const productLocations=perProductLocations.get(productId),location=locationLookup.get(locationId);
+  const existing=productLocations.get(locationId)||{locationId,locationName:String(row.location_name||location?.name||"未命名位置"),locationCode:String(row.location_code||location?.code||"—"),isActive:location?location.is_active!==false:true,quantityMilli:0};
   const quantity=Number(row.quantity||0);
   if(Number.isFinite(quantity))existing.quantityMilli+=Math.round(quantity*1000);
   productLocations.set(locationId,existing);
  });
- return (Array.isArray(products)?products:[]).filter(product=>
-  product&&product.is_active===true&&product.reorder_point!==null&&product.reorder_point!==undefined&&product.reorder_point!==""
- ).map(product=>{
-  const threshold=Number(product.reorder_point);
-  const thresholdMilli=Number.isFinite(threshold)&&threshold>=0?Math.round(threshold*1000):null;
+ return (Array.isArray(products)?products:[]).filter(product=>{
+  const threshold=Number(product?.reorder_point);
+  return product&&product.is_active===true&&product.reorder_point!==null&&product.reorder_point!==undefined&&product.reorder_point!==""&&Number.isFinite(threshold)&&threshold>0;
+ }).map(product=>{
+  const threshold=Number(product.reorder_point),thresholdMilli=Math.round(threshold*1000);
   const siteQuantityMilli=siteTotals.get(String(product.id))||0;
-  const locationRows=Array.from((perProductLocations.get(String(product.id))||new Map()).values())
-   .map(location=>({...location,quantity:location.quantityMilli/1000}))
-   .sort((a,b)=>String(a.locationName||"").localeCompare(String(b.locationName||""),"zh-TW"));
-  return {
-   productId:product.id,
-   productCode:product.product_code,
-   productName:product.name,
-   barcode:product.barcode||"",
-   reorderPoint:threshold,
-   thresholdMilli,
-   siteQuantityMilli,
-   siteQuantity:siteQuantityMilli/1000,
-   locationRows,
-   hasMovementHistory:locationRows.length>0
-  };
- }).filter(row=>row.thresholdMilli!==null&&row.siteQuantityMilli<=row.thresholdMilli);
+  const locationRows=Array.from((perProductLocations.get(String(product.id))||new Map()).values()).map(location=>({...location,quantity:location.quantityMilli/1000})).sort((a,b)=>String(a.locationName||"").localeCompare(String(b.locationName||""),"zh-TW"));
+  return {productId:product.id,productCode:product.product_code,productName:product.name,barcode:product.barcode||"",reorderPoint:threshold,thresholdMilli,siteQuantityMilli,siteQuantity:siteQuantityMilli/1000,isNegativeStock:siteQuantityMilli<0,suggestedFillQuantity:siteQuantityMilli<0?null:Math.max(thresholdMilli-siteQuantityMilli,0)/1000,locationRows,hasMovementHistory:locationRows.length>0};
+ }).filter(row=>row.siteQuantityMilli<=row.thresholdMilli);
 }
 function sortInventoryReplenishmentRows(rows,mode){
  const sorted=(Array.isArray(rows)?rows:[]).slice();

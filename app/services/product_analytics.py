@@ -529,6 +529,7 @@ def _build_smart_replenishment_recommendations(
             else None
         )
         return {
+            "product_id": str(product_id),
             "product_code": product["product_code"],
             "name": product["name"],
             "category_name": product["category_name"],

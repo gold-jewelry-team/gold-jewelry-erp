@@ -344,6 +344,7 @@ def test_product_analytics_api_calculates_stock_age_sales_and_company_owned_repa
         assert smart["summary"]["below_reorder_point_count"] == 1
         assert smart["summary"]["unconfigured_reorder_point_count"] == 1
         assert smart["recommendation_items"][0]["product_code"] == "AN-OLD-001"
+        assert smart["recommendation_items"][0]["product_id"] == str(old_product.id)
         assert smart["recommendation_items"][0]["suggested_replenishment_quantity"] == "1"
         assert smart["unconfigured_items"][0]["product_code"] == "AN-NEW-001"
         assert smart["unconfigured_items"][0]["recent_30d_sales_out_quantity"] == "1"
