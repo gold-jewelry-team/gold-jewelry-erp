@@ -1,4 +1,5 @@
 from datetime import date
+from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
@@ -157,7 +158,7 @@ def test_purchase_draft_captures_authoritative_site_stock_and_replenishment_quan
             site_id=site.id,
             supplier_id=supplier.id,
             purchase_no="PO-RPL-SNAPSHOT",
-            order_date=__import__("datetime").date.today(),
+            order_date=date.today(),
             expected_date=None,
             currency_code="TWD",
             note="修改數量但保留建議快照",
