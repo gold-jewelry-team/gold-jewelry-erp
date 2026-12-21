@@ -60,6 +60,7 @@ RESOURCE_ROOTS = {
     "operational-report": "reports",
     "reports": "reports",
     "product-analytics": "reports",
+    "replenishment-settings": "products",
 }
 
 
@@ -181,6 +182,10 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
             "supplier_payables.view",
             "suppliers.view",
         })
+
+    if root == "replenishment-settings" and verb == "PATCH":
+        # Baselines are shared product master data and require full-company view.
+        required.add("products.view")
 
     if root == "product-analytics" and verb in {"GET", "HEAD"}:
         # Company-wide product analytics combines stock, sales, returns, repairs

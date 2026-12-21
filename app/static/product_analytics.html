@@ -79,6 +79,20 @@ td strong{color:#294b39}
  header{padding:15px 13px}
  h1{font-size:19px}
 }
+.replenishment-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin:12px 0}
+.replenishment-toolbar input{width:100%;min-height:44px}
+.replenishment-page-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.replenishment-settings-table input{width:min(100%,140px);min-height:42px;text-align:right}
+.replenishment-status{min-height:22px;margin:8px 0;color:#68756a;font-size:12px;line-height:1.55}
+.replenishment-status.error{color:#a64236}
+.replenishment-toolbar button,.replenishment-page-actions button{min-height:44px}
+@media(max-width:760px){
+ .replenishment-toolbar{grid-template-columns:1fr}
+ .replenishment-toolbar button{width:100%}
+ .replenishment-page-actions>*{flex:1 1 auto}
+ .replenishment-page-actions span{order:-1;flex-basis:100%;text-align:center}
+ .replenishment-settings-table input{max-width:100%}
+}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 </style>
 <link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">
@@ -163,6 +177,26 @@ td strong{color:#294b39}
   </div>
  </details>
 
+ <details class="panel" id="replenishmentSettingsPanel">
+  <summary>補貨基準管理 <span id="replenishmentSettingsCount" class="pill">尚未載入</span></summary>
+  <div class="details-body">
+   <p class="sub">設定啟用商品的最低補貨基準。正數代表最低存量；0 代表停用補貨警戒；空白代表未設定。可搜尋及分頁，每頁 50 件；未儲存修改可跨頁累積，最多一次儲存 200 件。只更新商品主檔，不會異動庫存或自動建立採購單。</p>
+   <div class="replenishment-toolbar">
+    <div><label for="replenishmentSearch">搜尋商品編號／名稱／條碼</label><input id="replenishmentSearch" type="search" maxlength="100" placeholder="輸入商品關鍵字"></div>
+    <button id="replenishmentSearchButton" class="secondary" type="button">搜尋商品</button>
+   </div>
+   <div id="replenishmentSettingsPermission" class="replenishment-status">展開後載入商品補貨基準。</div>
+   <div id="replenishmentSettingsTable"><div class="empty">展開此區塊後載入商品。</div></div>
+   <div class="replenishment-page-actions">
+    <button id="replenishmentPrevious" class="secondary" type="button">上一頁</button>
+    <span id="replenishmentPageLabel" class="muted">尚未載入</span>
+    <button id="replenishmentNext" class="secondary" type="button">下一頁</button>
+    <button id="replenishmentSave" type="button">儲存補貨基準</button>
+   </div>
+   <div id="replenishmentSettingsStatus" class="replenishment-status" role="status" aria-live="polite"></div>
+  </div>
+ </details>
+
  <details class="panel">
   <summary>久未銷售庫存 <span id="slowCount" class="pill">尚未查詢</span></summary>
   <div class="details-body">
@@ -198,7 +232,7 @@ const taipeiToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).
 const addDays=(value,days)=>{const d=new Date(value+"T12:00:00+08:00");d.setDate(d.getDate()+days);return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).format(d);};
 const qty=value=>{const n=Number(value??0);return Number.isFinite(n)?n.toLocaleString("zh-TW",{maximumFractionDigits:3}):"—";};
 const money=(value,currency)=>{const n=Number(value??0);return (currency?currency+" ":"")+ (Number.isFinite(n)?n.toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2}):"—");};
-const state={companies:[],report:null};
+const state={companies:[],report:null,replenishment:{items:[],total:0,offset:0,limit:50,query:"",dirty:new Map(),invalidIds:new Set(),loaded:false,loadedCompanyId:null,loading:false,saving:false,requestToken:0}};
 function setStatus(message,error=false){$("status").textContent=message;$("status").className="status"+(error?" error":"");}
 function last30(){const today=taipeiToday();$("end").value=today;$("start").value=addDays(today,-29);}
 function renderInventory(data){
@@ -292,6 +326,88 @@ function renderSmartReplenishment(data){
  );
  $("smartReplenishmentMethodNote").textContent=smart.method_note||"";
 }
+
+function currentReplenishmentCompany(){return state.companies.find(c=>c.id===$("company").value)||null;}
+function setReplenishmentStatus(message,error=false){const el=$("replenishmentSettingsStatus");el.textContent=message;el.className="replenishment-status"+(error?" error":"");}
+function normalizeBaseline(value){if(value===null||value===undefined||value==="")return null;const p=String(value).split(".");const whole=p[0].replace(/^0+(?=\d)/,"");const fraction=(p[1]||"").replace(/0+$/,"");return fraction?whole+"."+fraction:whole;}
+function updateReplenishmentControls(){
+ const r=state.replenishment,canEdit=Boolean(currentReplenishmentCompany()?.canManageReplenishment),hasChanges=r.dirty.size>0;
+ $("replenishmentPrevious").disabled=r.loading||r.saving||r.invalidIds.size>0||r.offset<=0;
+ $("replenishmentNext").disabled=r.loading||r.saving||r.invalidIds.size>0||r.offset+r.limit>=r.total;
+ $("replenishmentSearchButton").disabled=r.loading||r.saving||r.invalidIds.size>0;
+ $("replenishmentSearch").disabled=r.loading||r.saving||r.invalidIds.size>0;
+ $("replenishmentSave").disabled=!canEdit||r.loading||r.saving||r.invalidIds.size>0||!hasChanges;
+ $("replenishmentSave").textContent=r.saving?"儲存中…":(hasChanges?"儲存補貨基準（"+r.dirty.size+"）":"儲存補貨基準");
+ $("replenishmentSettingsTable").querySelectorAll("[data-reorder-point]").forEach(input=>{input.disabled=!canEdit||r.loading||r.saving;});
+}
+function renderReplenishmentSettings(){
+ const r=state.replenishment,canEdit=Boolean(currentReplenishmentCompany()?.canManageReplenishment);
+ $("replenishmentSettingsCount").textContent=r.loaded?qty(r.total)+" 件商品":"尚未載入";
+ $("replenishmentSettingsPermission").textContent=canEdit
+  ?"已具備補貨基準管理權限；修改先暫存，按「儲存」後才更新。"
+  :"目前只有商品檢視權限；如需修改，請由管理者授予 products.update 全公司權限。";
+ const rows=r.items.map(item=>{
+  const dirty=r.dirty.get(item.id),value=dirty?dirty.reorder_point:(item.reorder_point??"");
+  return '<tr><td><strong>'+esc(item.product_code)+'</strong><br>'+esc(item.name)+'<div class="muted">'+esc(item.category_name||"未分類")+'</div></td><td><input type="text" inputmode="decimal" autocomplete="off" data-reorder-point="'+esc(item.id)+'" aria-label="'+esc(item.product_code)+' 最低補貨基準" value="'+esc(value??"")+'" '+(canEdit?'':'disabled')+'> 件</td></tr>';
+ });
+ $("replenishmentSettingsTable").innerHTML=table(["商品","最低補貨基準（件）"],rows);
+ $("replenishmentSettingsTable").querySelector("table")?.classList.add("replenishment-settings-table");
+ const pages=Math.ceil(r.total/r.limit),current=r.total?Math.floor(r.offset/r.limit)+1:0;
+ $("replenishmentPageLabel").textContent=r.total?"第 "+current+"／"+pages+" 頁 · 共 "+qty(r.total)+" 件":"目前沒有符合條件的啟用商品";
+ updateReplenishmentControls();
+}
+async function loadReplenishmentSettings(){
+ const r=state.replenishment,companyId=$("company").value;
+ if(!companyId){setReplenishmentStatus("請先選擇公司。",true);return;}
+ const token=++r.requestToken;r.loading=true;setReplenishmentStatus("正在載入商品補貨基準…");updateReplenishmentControls();
+ try{
+  const params=new URLSearchParams({limit:String(r.limit),offset:String(r.offset)});
+  if(r.query)params.set("q",r.query);
+  const data=await api("/companies/"+encodeURIComponent(companyId)+"/replenishment-settings?"+params.toString());
+  if(token!==r.requestToken||companyId!==$("company").value)return;
+  r.items=data.items||[];r.total=Number(data.total||0);r.loaded=true;r.loadedCompanyId=companyId;
+  renderReplenishmentSettings();setReplenishmentStatus("已載入 "+qty(r.items.length)+" 件商品；未儲存修改 "+r.dirty.size+" 件。");
+ }catch(error){if(token===r.requestToken)setReplenishmentStatus(error.message,true);}
+ finally{if(token===r.requestToken){r.loading=false;updateReplenishmentControls();}}
+}
+function handleReplenishmentInput(event){
+ const input=event.target.closest("[data-reorder-point]");if(!input)return;
+ const r=state.replenishment,id=input.dataset.reorderPoint,item=r.items.find(row=>row.id===id);if(!item)return;
+ const raw=input.value.trim();
+ if(raw){
+  const valid=/^\d+(?:\\.\d{1,3})?$/.test(raw),integer=raw.split(".")[0].replace(/^0+(?=\d)/,"");
+  if(!valid||integer.length>15){r.invalidIds.add(id);input.setAttribute("aria-invalid","true");setReplenishmentStatus("請輸入有效數字，最多 3 位小數、整數最多 15 位。",true);updateReplenishmentControls();return;}
+ }
+ r.invalidIds.delete(id);input.removeAttribute("aria-invalid");
+ const next=raw===""?null:normalizeBaseline(raw);
+ if(normalizeBaseline(next)===normalizeBaseline(item.reorder_point))r.dirty.delete(id);
+ else{
+  if(!r.dirty.has(id)&&r.dirty.size>=200){input.value=String(item.reorder_point??"");setReplenishmentStatus("單次最多累積 200 件，請先儲存目前修改。",true);updateReplenishmentControls();return;}
+  r.dirty.set(id,{product_id:id,expected_reorder_point:item.reorder_point,reorder_point:next});
+ }
+ setReplenishmentStatus("目前有 "+r.dirty.size+" 件修改尚未儲存。");updateReplenishmentControls();
+}
+async function saveReplenishmentSettings(){
+ const r=state.replenishment,company=currentReplenishmentCompany();
+ if(!company?.canManageReplenishment){setReplenishmentStatus("目前帳號沒有商品補貨基準更新權限。",true);return;}
+ if(r.invalidIds.size){setReplenishmentStatus("請先修正格式錯誤的補貨基準。",true);return;}
+ const changes=Array.from(r.dirty.values());if(!changes.length){setReplenishmentStatus("目前沒有需要儲存的修改。");return;}
+ r.saving=true;updateReplenishmentControls();
+ try{
+  const response=await fetch("/companies/"+encodeURIComponent(company.id)+"/replenishment-settings",{method:"PATCH",headers:{Accept:"application/json","Content-Type":"application/json"},cache:"no-store",body:JSON.stringify({items:changes})});
+  const data=await response.json().catch(()=>({detail:"伺服器回應格式錯誤"}));
+  if(!response.ok){
+   if(response.status===409||response.status===404){r.dirty.clear();r.invalidIds.clear();await loadReplenishmentSettings();setReplenishmentStatus("商品資料已被修改或停用；本批次未儲存，請以最新資料重新輸入。",true);}
+   else throw new Error(data.detail||"儲存失敗（HTTP "+response.status+"）");
+   return;
+  }
+  const saved=Number(data.updated_count||0);r.dirty.clear();r.invalidIds.clear();
+  await loadReplenishmentSettings();setReplenishmentStatus("已儲存 "+saved+" 件商品的補貨基準。");
+  if(state.report)await queryReport();
+ }catch(error){setReplenishmentStatus(error.message,true);}
+ finally{r.saving=false;updateReplenishmentControls();}
+}
+
 function renderSlow(rows){
  $("slowStock").innerHTML=table(["商品","目前存量","最近銷售","最近入庫","距最近活動"],rows.map(r=>'<tr><td><strong>'+esc(r.product_code)+'</strong><br>'+esc(r.name)+'<div class="muted">'+esc(r.category_name)+'</div></td><td>'+qty(r.on_hand_quantity)+'</td><td>'+esc(r.last_sale_date||"尚無銷售")+'</td><td>'+esc(r.last_stock_in_date||"無入庫紀錄")+'</td><td><span class="pill">'+qty(r.inactive_days)+' 天</span></td></tr>'));
 }
@@ -309,7 +425,7 @@ function renderRepairs(data){
 async function loadCompanies(){
  try{
   // Administrator sessions can select any company they administer.
-  state.companies=await api("/companies");
+  state.companies=(await api("/companies")).map(c=>({...c,canManageReplenishment:true}));
  }catch(adminError){
   // Google members only receive their own memberships. Offer only active
   // companies where every dashboard source is explicitly ALL-scoped.
@@ -317,7 +433,7 @@ async function loadCompanies(){
   const required=["reports.view","products.view","inventory.view","sales.view","sales_returns.view","repairs.view","supplier_payables.view"];
   state.companies=(workspace.memberships||[])
    .filter(m=>m.status==="ACTIVE"&&m.company_is_active&&required.every(code=>(m.permissions||[]).some(p=>p.code===code&&p.data_scope==="ALL")))
-   .map(m=>({id:m.company_id,code:m.company_code,name:m.company_name}));
+   .map(m=>({id:m.company_id,code:m.company_code,name:m.company_name,canManageReplenishment:(m.permissions||[]).some(p=>p.code==="products.update"&&p.data_scope==="ALL")}));
  }
  $("company").innerHTML='<option value="">請選擇公司</option>'+state.companies.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.code+" · "+c.name)+'</option>').join("");
  if(state.companies.length===1)$("company").value=state.companies[0].id;
@@ -345,12 +461,36 @@ async function queryReport(){
   renderSlow(data.slow_moving_items||[]);
   renderTopSales((data.sales_summary||{}).top_products||[]);
   renderRepairs(data);
-  setStatus("查詢完成。資料截至 "+new Date(data.as_of).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})+"；本頁只讀取資料，不會修改庫存或帳務。");
+  setStatus("查詢完成。資料截至 "+new Date(data.as_of).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})+"；分析資料為唯讀，補貨基準只會在手動儲存時更新商品主檔，不會修改庫存或帳務。");
  }catch(e){setStatus(e.message,true);}finally{button.disabled=false;}
 }
 $("query").addEventListener("click",queryReport);
 $("last30").addEventListener("click",()=>{last30();queryReport();});
-$("company").addEventListener("change",()=>{if(state.report)queryReport();});
+$("company").addEventListener("change",()=>{
+ const r=state.replenishment;
+ if(r.dirty.size||r.invalidIds.size){$("company").value=r.loadedCompanyId;setReplenishmentStatus("請先修正欄位並儲存目前修改，再切換公司。",true);return;}
+ r.items=[];r.total=0;r.offset=0;r.query="";r.loaded=false;r.loadedCompanyId=null;
+ $("replenishmentSearch").value="";$("replenishmentSettingsTable").innerHTML='<div class="empty">選擇公司後載入商品。</div>';
+ renderReplenishmentSettings();
+ if($("replenishmentSettingsPanel").open)loadReplenishmentSettings();
+ if(state.report)queryReport();
+ });
+$("replenishmentSettingsPanel").addEventListener("toggle",()=>{
+ const r=state.replenishment;if($("replenishmentSettingsPanel").open&&(!r.loaded||r.loadedCompanyId!==$("company").value))loadReplenishmentSettings();
+});
+$("replenishmentSettingsTable").addEventListener("input",handleReplenishmentInput);
+$("replenishmentSearchButton").addEventListener("click",()=>{
+ const r=state.replenishment;
+ r.query=$("replenishmentSearch").value.trim();r.offset=0;loadReplenishmentSettings();
+});
+$("replenishmentSearch").addEventListener("keydown",event=>{if(event.key==="Enter")$("replenishmentSearchButton").click();});
+$("replenishmentPrevious").addEventListener("click",()=>{
+ const r=state.replenishment;if(r.offset>0){r.offset=Math.max(0,r.offset-r.limit);loadReplenishmentSettings();}
+});
+$("replenishmentNext").addEventListener("click",()=>{
+ const r=state.replenishment;if(r.offset+r.limit<r.total){r.offset+=r.limit;loadReplenishmentSettings();}
+});
+$("replenishmentSave").addEventListener("click",saveReplenishmentSettings);
 last30();
 loadCompanies().then(()=>{if($("company").value)queryReport();else setStatus("請先選擇要分析的公司。");}).catch(e=>setStatus(e.message,true));
 function labelResponsiveTables(){document.querySelectorAll(".table-wrap table").forEach(t=>{const labels=Array.from(t.querySelectorAll("thead th")).map(x=>x.textContent.trim());t.querySelectorAll("tbody tr").forEach(row=>Array.from(row.children).forEach((cell,i)=>cell.setAttribute("data-label",labels[i]||"內容")));});}
