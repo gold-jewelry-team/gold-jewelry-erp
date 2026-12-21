@@ -41,6 +41,7 @@ from app.routers.bank_reconciliation import router as bank_reconciliation_router
 from app.routers.bank_reconciliation_snapshots import router as bank_reconciliation_snapshots_router
 from app.routers.bank_reconciliation_reports import router as bank_reconciliation_reports_router
 from app.routers.operational_reports import router as operational_reports_router
+from app.routers.product_analytics import router as product_analytics_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -77,6 +78,7 @@ app.include_router(bank_reconciliation_router)
 app.include_router(bank_reconciliation_snapshots_router)
 app.include_router(bank_reconciliation_reports_router)
 app.include_router(operational_reports_router)
+app.include_router(product_analytics_router)
 
 
 @app.middleware("http")
@@ -98,7 +100,7 @@ async def security_middleware(request: Request, call_next):
     if path in health_paths:
         return await call_next(request)
 
-    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/repairs", "/employee/checkout", "/role-management"}:
+    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/repairs", "/employee/checkout", "/role-management", "/product-analytics"}:
         # /employee serves only a static onboarding shell; its API independently
         # validates the HttpOnly Google session and returns only the current user's data.
         return await call_next(request)
@@ -349,6 +351,12 @@ def mobile_workspace() -> FileResponse:
 def banking_workspace() -> FileResponse:
     """Serve the bank account and reconciliation workspace."""
     return FileResponse(Path(__file__).parent / "static" / "banking.html")
+
+
+@app.get("/product-analytics", tags=["workspace"], include_in_schema=False)
+def product_analytics_workspace() -> FileResponse:
+    """Serve the company-wide product analytics dashboard; data APIs enforce company permissions."""
+    return FileResponse(Path(__file__).parent / "static" / "product_analytics.html")
 
 
 @app.get("/reports", tags=["workspace"], include_in_schema=False)
