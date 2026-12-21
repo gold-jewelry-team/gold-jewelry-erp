@@ -251,7 +251,10 @@
       traceSection(content,"銷售與退貨紀錄",data.sales||[],"目前沒有連結此商品的銷售明細。",item=>{
         const lines=[
           "銷售狀態："+(item.sale_status==="COMPLETED"?"已完成":item.sale_status==="VOID"?"已作廢":"草稿")+"｜日期："+dateLabel(item.completed_at),
-          "銷售小計："+moneyLabel(item.subtotal,item.currency_code)+"｜刷卡費："+moneyLabel(item.card_fee,item.currency_code)+"｜結帳金額："+moneyLabel(item.final_amount,item.currency_code)
+          "銷售小計："+moneyLabel(item.subtotal,item.currency_code)+"｜刷卡費："+moneyLabel(item.card_fee,item.currency_code)+"｜結帳金額："+moneyLabel(item.final_amount,item.currency_code),
+          Number(item.old_gold_weight||0)>0
+            ?"舊金折抵重量："+formatNumber(item.old_gold_weight)+"（調整後 "+formatNumber(item.adjusted_old_gold_weight)+"）｜來源："+(item.trade_in_source||"未註明")
+            :"無舊金折抵"
         ];
         (item.returns||[]).forEach(returned=>lines.push("退貨："+returned.return_no+"｜"+dateLabel(returned.returned_at)+"｜沖回 "+moneyLabel(returned.reversed_amount,returned.currency_code)));
         return traceRow(item.sale_no+" · 明細 "+item.line_no,lines);
