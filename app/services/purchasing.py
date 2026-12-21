@@ -167,6 +167,13 @@ def update_purchase(
         .where(PurchaseLine.purchase_id == purchase_id)
         .order_by(PurchaseLine.created_at, PurchaseLine.id)
     ).all())
+    if site_id != purchase.site_id and any(
+        line.replenishment_source == "SITE_REORDER_POINT"
+        for line in existing_lines
+    ):
+        raise ValueError(
+            "含補貨快照的採購草稿不可變更據點；請保留原草稿或在正確據點建立新草稿。"
+        )
     existing_product_ids = {line.product_id for line in existing_lines}
     existing_replenishment_by_product: dict[UUID, list[PurchaseLine]] = {}
     for existing_line in existing_lines:
