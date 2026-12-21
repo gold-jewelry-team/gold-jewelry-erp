@@ -199,12 +199,12 @@ function renderReplenishmentEffectiveness(report){
  $("replenishmentCards").innerHTML=[
   metric("已送出補貨明細",number(submitted.line_count)+" 項",number(submitted.purchase_count)+" 張採購單"),
   metric("原始建議補貨量",number(submitted.suggested_quantity)+" 件","僅加總可量化的正庫存建議"),
-  metric("實際下單量",number(submitted.comparable_ordered_quantity)+" 件","與原建議快照可直接比較"),
+  metric("可比對建議的下單量",number(submitted.comparable_ordered_quantity)+" 件","只比較有數量建議的快照"),
   metric("下單量偏差",number(submitted.order_vs_suggested_delta)+" 件","正數代表多訂；負數代表少訂"),
-  metric("已實際入庫",number(submitted.received_quantity)+" 件","所有已追蹤補貨明細"),
-  metric("補貨明細到貨完成率",percent(submitted.receipt_fill_rate_percent),"已入庫 ÷ 實際訂購"),
+  metric("對應建議已入庫",number(submitted.comparable_received_quantity)+" 件","與有數量建議的採購明細對齊"),
+  metric("對應建議到貨完成率",percent(submitted.comparable_receipt_fill_rate_percent),"對應已入庫 ÷ 可比對下單量"),
  ].join("");
- $("replenishmentDraftNote").textContent="尚未送出的補貨草稿："+number(drafts.purchase_count)+" 張、"+number(drafts.line_count)+" 項；草稿目前訂購 "+number(drafts.ordered_quantity)+" 件，原始可量化建議 "+number(drafts.suggested_quantity)+" 件。這些數量尚未列入正式下單及到貨完成率。";
+ $("replenishmentDraftNote").textContent="尚未送出的補貨草稿："+number(drafts.purchase_count)+" 張、"+number(drafts.line_count)+" 項；草稿目前訂購 "+number(drafts.ordered_quantity)+" 件，原始可量化建議 "+number(drafts.suggested_quantity)+" 件。已送出補貨明細中另有 "+number(submitted.negative_stock_blocked_line_count)+" 項因負庫存未自動給量，需先盤點；這些項目不納入建議量偏差比較。草稿數量尚未列入正式下單及到貨完成率。";
  const lines=drafts.lines||[];
  $("replenishmentDraftList").innerHTML=lines.length?lines.map(line=>{
   const suggestion=line.suggested_quantity===null?"負庫存，未自動給量":number(line.suggested_quantity)+" 件";
