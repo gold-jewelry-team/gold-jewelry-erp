@@ -40,6 +40,26 @@ class PurchaseLine(Base):
         CheckConstraint("unit_cost >= 0", name="ck_purchase_lines_unit_cost_nonnegative"),
         CheckConstraint("cost_labor_fee >= 0", name="ck_purchase_lines_cost_labor_fee_nonnegative"),
         CheckConstraint("weight IS NULL OR weight >= 0", name="ck_purchase_lines_weight_nonnegative"),
+        CheckConstraint(
+            "replenishment_source IS NULL OR replenishment_source = 'SITE_REORDER_POINT'",
+            name="ck_purchase_lines_replenishment_source",
+        ),
+        CheckConstraint(
+            "replenishment_suggested_quantity IS NULL OR replenishment_suggested_quantity >= 0",
+            name="ck_purchase_lines_replenishment_suggested_nonnegative",
+        ),
+        CheckConstraint(
+            "replenishment_reorder_point IS NULL OR replenishment_reorder_point > 0",
+            name="ck_purchase_lines_replenishment_reorder_point_positive",
+        ),
+        CheckConstraint(
+            "(replenishment_source IS NULL AND replenishment_stock_quantity IS NULL "
+            "AND replenishment_reorder_point IS NULL AND replenishment_suggested_quantity IS NULL "
+            "AND replenishment_snapshot_at IS NULL) OR "
+            "(replenishment_source = 'SITE_REORDER_POINT' AND replenishment_stock_quantity IS NOT NULL "
+            "AND replenishment_reorder_point IS NOT NULL AND replenishment_snapshot_at IS NOT NULL)",
+            name="ck_purchase_lines_replenishment_snapshot_complete",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -52,6 +72,11 @@ class PurchaseLine(Base):
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
     cost_labor_fee: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0")
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    replenishment_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    replenishment_suggested_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
+    replenishment_stock_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
+    replenishment_reorder_point: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
+    replenishment_snapshot_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     purchase: Mapped["Purchase"] = relationship(back_populates="lines")

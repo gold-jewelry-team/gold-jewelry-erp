@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -50,6 +51,7 @@ class PurchaseLineCreate(BaseModel):
     unit_cost: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     cost_labor_fee: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
     note: str | None = Field(default=None, max_length=500)
+    replenishment_source: Literal["SITE_REORDER_POINT"] | None = None
 
 
 class PurchaseCreate(BaseModel):
@@ -75,6 +77,11 @@ class PurchaseLineRead(BaseModel):
     unit_cost: Decimal
     cost_labor_fee: Decimal
     note: str | None
+    replenishment_source: str | None
+    replenishment_suggested_quantity: Decimal | None
+    replenishment_stock_quantity: Decimal | None
+    replenishment_reorder_point: Decimal | None
+    replenishment_snapshot_at: datetime | None
     created_at: datetime
 
 

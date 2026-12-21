@@ -9,6 +9,8 @@ test("replenishment selection uses the existing purchase draft editor",()=>{
  assert.match(html,/createPurchaseFromReplenishment/);
  assert.match(html,/buildInventoryReplenishmentRows\(inventoryProducts,inventoryStockRows,inventoryLocations\)/);
  assert.match(html,/本據點補回最低基準差額/);
+ assert.match(html,/replenishment_source:"SITE_REORDER_POINT"/);
+ assert.match(html,/replenishment_source:line\.replenishment_source\|\|null/);
  assert.match(html,/selectCategoryWorkspacePanel\(panel\)/);
 });
 

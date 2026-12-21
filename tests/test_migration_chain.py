@@ -2,11 +2,12 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
-def test_alembic_history_is_a_single_linear_chain_through_supplier_bill_repair_allocations():
+def test_alembic_history_is_a_single_linear_chain_through_replenishment_snapshots():
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0048_repair_bill_alloc"]
+    assert script.get_heads() == ["0049_replenishment_snapshot"]
 
     expected = [
+        "0049_replenishment_snapshot",
         "0048_repair_bill_alloc",
         "0047_repair_line_supplier",
         "0046_repair_management",

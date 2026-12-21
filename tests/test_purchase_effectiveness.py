@@ -53,12 +53,12 @@ def _purchase_effectiveness_context():
     product_a = Product(
         company_id=company.id, product_code="BUY-001", name="測試金戒指",
         gross_weight=Decimal("1.2000"), net_weight=Decimal("1.1000"),
-        weight_unit_code="QIAN",
+        weight_unit_code="QIAN", reorder_point=Decimal("5"),
     )
     product_b = Product(
         company_id=company.id, product_code="BUY-002", name="測試墜飾",
         gross_weight=Decimal("0.8000"), net_weight=Decimal("0.7000"),
-        weight_unit_code="QIAN",
+        weight_unit_code="QIAN", reorder_point=Decimal("5"),
     )
     db.add_all([site, supplier, location, product_a, product_b])
     db.flush()
@@ -90,13 +90,33 @@ def _purchase_effectiveness_context():
         purchase_id=completed_purchase.id, product_id=product_a.id,
         quantity=Decimal("3"), received_quantity=Decimal("3"),
         unit_cost=Decimal("12000"), cost_labor_fee=Decimal("0"),
+        replenishment_source="SITE_REORDER_POINT",
+        replenishment_suggested_quantity=Decimal("3"),
+        replenishment_stock_quantity=Decimal("2"),
+        replenishment_reorder_point=Decimal("5"),
+        replenishment_snapshot_at=_receipt_timestamp(today - timedelta(days=10)),
     )
     partial_line = PurchaseLine(
         purchase_id=partial_purchase.id, product_id=product_b.id,
         quantity=Decimal("3"), received_quantity=Decimal("1"),
         unit_cost=Decimal("8000"), cost_labor_fee=Decimal("0"),
+        replenishment_source="SITE_REORDER_POINT",
+        replenishment_suggested_quantity=Decimal("4"),
+        replenishment_stock_quantity=Decimal("1"),
+        replenishment_reorder_point=Decimal("5"),
+        replenishment_snapshot_at=_receipt_timestamp(today - timedelta(days=8)),
     )
-    db.add_all([completed_line, partial_line])
+    draft_line = PurchaseLine(
+        purchase_id=draft_purchase.id, product_id=product_a.id,
+        quantity=Decimal("2"), received_quantity=Decimal("0"),
+        unit_cost=Decimal("12000"), cost_labor_fee=Decimal("0"),
+        replenishment_source="SITE_REORDER_POINT",
+        replenishment_suggested_quantity=Decimal("2"),
+        replenishment_stock_quantity=Decimal("3"),
+        replenishment_reorder_point=Decimal("5"),
+        replenishment_snapshot_at=_receipt_timestamp(today - timedelta(days=4)),
+    )
+    db.add_all([completed_line, partial_line, draft_line])
     db.flush()
 
     db.add_all([
@@ -186,6 +206,24 @@ def test_purchase_effectiveness_api_tracks_deliveries_and_excludes_drafts_and_ca
         assert partial["actual_completed_date"] is None
         assert partial["lines"][0]["receipt_trace_complete"] is True
         assert summary["receipt_trace_gap_line_count"] == 0
+        replenishment = result["replenishment_effectiveness"]
+        submitted_replenishment = replenishment["submitted"]
+        assert submitted_replenishment["purchase_count"] == 2
+        assert submitted_replenishment["line_count"] == 2
+        assert Decimal(submitted_replenishment["suggested_quantity"]) == Decimal("7")
+        assert Decimal(submitted_replenishment["comparable_ordered_quantity"]) == Decimal("6")
+        assert Decimal(submitted_replenishment["comparable_received_quantity"]) == Decimal("4")
+        assert Decimal(submitted_replenishment["comparable_receipt_fill_rate_percent"]) == Decimal("66.7")
+        assert Decimal(submitted_replenishment["received_quantity"]) == Decimal("4")
+        assert Decimal(submitted_replenishment["order_vs_suggested_delta"]) == Decimal("-1")
+        assert submitted_replenishment["under_ordered_line_count"] == 1
+        assert submitted_replenishment["matched_order_line_count"] == 1
+        assert Decimal(submitted_replenishment["receipt_fill_rate_percent"]) == Decimal("66.7")
+        draft_replenishment = replenishment["drafts"]
+        assert draft_replenishment["purchase_count"] == 1
+        assert draft_replenishment["line_count"] == 1
+        assert draft_replenishment["lines"][0]["product_code"] == "BUY-001"
+        assert Decimal(draft_replenishment["suggested_quantity"]) == Decimal("2")
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

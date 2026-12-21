@@ -1,10 +1,10 @@
 """Purchase order creation, lifecycle and atomic goods receiving."""
 import base64
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.company import Company
@@ -15,6 +15,61 @@ from app.models.site import Site
 from app.models.storage_location import StorageLocation
 from app.models.supplier import Supplier
 from app.models.supplier_payable import SupplierBill
+
+
+def _site_stock_quantities(
+    session: Session, *, company_id: UUID, site_id: UUID, product_ids: set[UUID]
+) -> dict[UUID, Decimal]:
+    """Return current site quantities using the same to-minus-from ledger rule as stock views."""
+    if not product_ids:
+        return {}
+    inbound = func.coalesce(func.sum(case(
+        (InventoryMovement.to_location_id.is_not(None), InventoryMovement.quantity),
+        else_=Decimal("0"),
+    )), Decimal("0"))
+    outbound = func.coalesce(func.sum(case(
+        (InventoryMovement.from_location_id.is_not(None), InventoryMovement.quantity),
+        else_=Decimal("0"),
+    )), Decimal("0"))
+    rows = session.execute(
+        select(InventoryMovement.product_id, inbound - outbound)
+        .where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.site_id == site_id,
+            InventoryMovement.product_id.in_(product_ids),
+        )
+        .group_by(InventoryMovement.product_id)
+    ).all()
+    return {product_id: Decimal(str(quantity or 0)) for product_id, quantity in rows}
+
+
+def _replenishment_snapshot(
+    product: Product, *, site_quantity: Decimal, captured_at: datetime
+) -> dict:
+    reorder_point = Decimal(product.reorder_point or 0)
+    if reorder_point <= 0:
+        raise ValueError(
+            f"商品「{product.product_code}」已沒有有效的正數補貨基準，請重新整理補貨清單後再建立草稿。"
+        )
+    # Negative ledger balances must be stocktaken first, so never invent an order quantity.
+    suggested = None if site_quantity < 0 else max(reorder_point - site_quantity, Decimal("0"))
+    return {
+        "replenishment_source": "SITE_REORDER_POINT",
+        "replenishment_suggested_quantity": suggested,
+        "replenishment_stock_quantity": site_quantity,
+        "replenishment_reorder_point": reorder_point,
+        "replenishment_snapshot_at": captured_at,
+    }
+
+
+def _empty_replenishment_snapshot() -> dict:
+    return {
+        "replenishment_source": None,
+        "replenishment_suggested_quantity": None,
+        "replenishment_stock_quantity": None,
+        "replenishment_reorder_point": None,
+        "replenishment_snapshot_at": None,
+    }
 
 
 def create_purchase(session: Session, *, company_id: UUID, site_id: UUID, supplier_id: UUID,
@@ -42,6 +97,15 @@ def create_purchase(session: Session, *, company_id: UUID, site_id: UUID, suppli
         raise ValueError("採購商品未啟用或不屬於指定公司。")
 
 
+    snapshot_product_ids = {
+        item["product_id"] for item in lines
+        if item.get("replenishment_source") == "SITE_REORDER_POINT"
+    }
+    site_stock = _site_stock_quantities(
+        session, company_id=company_id, site_id=site_id, product_ids=snapshot_product_ids
+    )
+    captured_at = datetime.now(timezone.utc)
+
     purchase = Purchase(
         company_id=company_id, site_id=site_id, supplier_id=supplier_id,
         purchase_no=purchase_no, order_date=order_date, expected_date=expected_date,
@@ -50,7 +114,18 @@ def create_purchase(session: Session, *, company_id: UUID, site_id: UUID, suppli
     session.add(purchase)
     session.flush()
     for item in lines:
-        session.add(PurchaseLine(purchase_id=purchase.id, **item))
+        line_data = dict(item)
+        source = line_data.pop("replenishment_source", None)
+        line_data.update(
+            _replenishment_snapshot(
+                products[item["product_id"]],
+                site_quantity=site_stock.get(item["product_id"], Decimal("0")),
+                captured_at=captured_at,
+            )
+            if source == "SITE_REORDER_POINT"
+            else _empty_replenishment_snapshot()
+        )
+        session.add(PurchaseLine(purchase_id=purchase.id, **line_data))
     session.flush()
     return purchase
 
@@ -87,9 +162,23 @@ def update_purchase(
     if not supplier.is_active and supplier_id != purchase.supplier_id:
         raise ValueError("不可將草稿採購單改為停用中的供應商。")
 
-    existing_product_ids = set(session.scalars(select(PurchaseLine.product_id).where(
-        PurchaseLine.purchase_id == purchase_id
-    )).all())
+    existing_lines = list(session.scalars(
+        select(PurchaseLine)
+        .where(PurchaseLine.purchase_id == purchase_id)
+        .order_by(PurchaseLine.created_at, PurchaseLine.id)
+    ).all())
+    if site_id != purchase.site_id and any(
+        line.replenishment_source == "SITE_REORDER_POINT"
+        for line in existing_lines
+    ):
+        raise ValueError(
+            "含補貨快照的採購草稿不可變更據點；請保留原草稿或在正確據點建立新草稿。"
+        )
+    existing_product_ids = {line.product_id for line in existing_lines}
+    existing_replenishment_by_product: dict[UUID, list[PurchaseLine]] = {}
+    for existing_line in existing_lines:
+        if existing_line.replenishment_source == "SITE_REORDER_POINT":
+            existing_replenishment_by_product.setdefault(existing_line.product_id, []).append(existing_line)
     product_ids = {item["product_id"] for item in lines}
     products = {p.id: p for p in session.scalars(select(Product).where(
         Product.id.in_(product_ids), Product.company_id == company_id
@@ -107,11 +196,34 @@ def update_purchase(
     purchase.expected_date = expected_date
     purchase.currency_code = currency_code.upper()
     purchase.note = note
-    for old_line in list(purchase.lines):
+    # Recreate editable draft lines while carrying forward the immutable snapshot
+    # for the same product. A draft edit cannot manufacture or rewrite a snapshot.
+    new_lines = []
+    for item in lines:
+        line_data = dict(item)
+        requested_source = line_data.pop("replenishment_source", None)
+        prior_snapshots = existing_replenishment_by_product.get(item["product_id"], [])
+        prior = prior_snapshots.pop(0) if prior_snapshots else None
+        if requested_source and prior is None:
+            raise ValueError(
+                "草稿修改不可新增補貨來源快照；請回補貨清單建立新的採購草稿。"
+            )
+        if prior is not None:
+            line_data.update({
+                "replenishment_source": prior.replenishment_source,
+                "replenishment_suggested_quantity": prior.replenishment_suggested_quantity,
+                "replenishment_stock_quantity": prior.replenishment_stock_quantity,
+                "replenishment_reorder_point": prior.replenishment_reorder_point,
+                "replenishment_snapshot_at": prior.replenishment_snapshot_at,
+            })
+        else:
+            line_data.update(_empty_replenishment_snapshot())
+        new_lines.append(PurchaseLine(purchase_id=purchase.id, **line_data))
+
+    for old_line in existing_lines:
         session.delete(old_line)
     session.flush()
-    for item in lines:
-        session.add(PurchaseLine(purchase_id=purchase.id, **item))
+    session.add_all(new_lines)
     session.flush()
     return purchase
 
