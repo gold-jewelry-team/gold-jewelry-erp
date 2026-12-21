@@ -16,7 +16,6 @@ from sqlalchemy.orm import Session
 from app.models.company import Company
 from app.models.inventory import InventoryMovement
 from app.models.product import Product, ProductCategory
-from app.models.purchase import Purchase, PurchaseLine
 from app.models.repair import RepairOrder, RepairOrderLine
 from app.models.sale import Sale, SaleLine
 from app.models.sale_return import SaleReturn, SaleReturnLine
@@ -42,6 +41,12 @@ def _decimal_text(value) -> str:
     if number == 0:
         return "0"
     return format(number.normalize(), "f")
+
+
+def _utc_datetime(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def _taipei_date(value: datetime | None) -> date | None:
@@ -183,12 +188,12 @@ def build_company_product_analytics(
 
         if product["is_active"] and balance > 0:
             candidates = [value for value in (last_sale_at.get(product_id), last_inbound_at.get(product_id)) if value is not None]
-            activity_at = max(candidates) if candidates else None
+            activity_at = max(candidates, key=_utc_datetime) if candidates else None
             if activity_at is None:
                 stock_age_unknown_count += 1
             else:
                 local_activity_date = _taipei_date(activity_at)
-                if activity_at < cutoff_at:
+                if _utc_datetime(activity_at) < cutoff_at:
                     slow_moving_items.append({
                         **{key: product[key] for key in ("product_code", "name", "category_name")},
                         "on_hand_quantity": _decimal_text(balance),
