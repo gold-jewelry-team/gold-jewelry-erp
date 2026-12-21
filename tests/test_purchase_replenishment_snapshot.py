@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
@@ -48,7 +49,8 @@ def test_purchase_draft_captures_authoritative_site_stock_and_replenishment_quan
         db.add(company)
         db.flush()
         site = Site(company_id=company.id, code="MAIN", name="總店")
-        db.add(site)
+        other_site = Site(company_id=company.id, code="BRANCH", name="分店")
+        db.add_all([site, other_site])
         db.flush()
         supplier = Supplier(company_id=company.id, code="SUP-01", name="測試供應商")
         location_a = StorageLocation(
@@ -112,7 +114,7 @@ def test_purchase_draft_captures_authoritative_site_stock_and_replenishment_quan
             site_id=site.id,
             supplier_id=supplier.id,
             purchase_no="PO-RPL-SNAPSHOT",
-            order_date=__import__("datetime").date.today(),
+            order_date=date.today(),
             expected_date=None,
             currency_code="TWD",
             note=None,
@@ -176,6 +178,25 @@ def test_purchase_draft_captures_authoritative_site_stock_and_replenishment_quan
         assert updated[product_a.id].replenishment_stock_quantity == Decimal("2.000")
         assert updated[product_a.id].replenishment_snapshot_at == captured_at
         assert updated[product_b.id].replenishment_suggested_quantity is None
+
+        with pytest.raises(ValueError, match="含補貨快照的採購草稿不可變更據點"):
+            update_purchase(
+                db,
+                company_id=company.id,
+                purchase_id=purchase.id,
+                site_id=other_site.id,
+                supplier_id=supplier.id,
+                purchase_no="PO-RPL-SNAPSHOT",
+                order_date=date.today(),
+                expected_date=None,
+                currency_code="TWD",
+                note=None,
+                lines=[
+                    _line(product_a.id, "6", source="SITE_REORDER_POINT"),
+                    _line(product_b.id, "3", source="SITE_REORDER_POINT"),
+                    _line(product_manual.id, "1"),
+                ],
+            )
     finally:
         db.close()
         engine.dispose()
