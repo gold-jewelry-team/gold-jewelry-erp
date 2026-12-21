@@ -141,7 +141,6 @@ def build_purchase_effectiveness(
             trace_complete = ledger_received == received
             if not trace_complete:
                 trace_gap_line_count += 1
-            if not trace_complete:
                 all_lines_traced = False
             first_receipt = min(dates) if dates else None
             last_receipt = max(dates) if dates else None
