@@ -248,7 +248,7 @@ def _product_analytics_context():
         ),
     ])
     db.commit()
-    ids = (company.id, period_start, today)
+    ids = (company.id, period_start, today, old_product.id)
     db.close()
 
     def override_db():
