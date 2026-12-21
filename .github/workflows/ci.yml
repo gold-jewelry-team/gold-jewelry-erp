@@ -172,6 +172,8 @@ jobs:
         run: node --test tests/product_activation_ui_runtime.test.js
       - name: Run replenishment settings runtime tests
         run: node --test tests/replenishment_settings_runtime.test.js
+      - name: Run smart replenishment purchase prefill runtime tests
+        run: node --test tests/replenishment_purchase_recommendations_runtime.test.js
       - name: Run supplier offering management runtime tests
         run: node --test tests/supplier_offering_management_runtime.test.js
       - name: Run company location management runtime tests
