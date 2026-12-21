@@ -101,7 +101,7 @@ test("inventory cards show replenishment status against all locations in the sel
   assert.match(html,/低於補貨警戒量/);
   assert.match(html,/零庫存，請補貨/);
   assert.match(html,/siteQuantityMilliByProduct=sumInventoryStockByProduct\(inventoryStockRows\)/);
-  assert.match(html,/needsRestock:thresholdMilli!==null&&siteQuantityMilli<=thresholdMilli/);
+  assert.match(html,/needsRestock:thresholdMilli!==null&&threshold>0&&siteQuantityMilli<=thresholdMilli/);
   assert.match(html,/filterInventoryStockRowsForDisplay\(inventoryStockRows,inventoryProducts,siteQuantityMilliByProduct/);
   assert.match(html,/function sortInventoryStockGroups\(groups,mode\)/);
   assert.match(html,/mode==="restock-first"/);
