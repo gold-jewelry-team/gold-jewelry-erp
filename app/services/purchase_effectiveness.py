@@ -54,6 +54,8 @@ def _replenishment_bucket(purchases: list[Purchase], products: dict[UUID, Produc
     received_total = ZERO
     remaining_total = ZERO
     comparable_ordered_total = ZERO
+    comparable_received_total = ZERO
+    comparable_remaining_total = ZERO
     comparable_suggested_total = ZERO
     variance_total = ZERO
     over_ordered = 0
@@ -92,6 +94,8 @@ def _replenishment_bucket(purchases: list[Purchase], products: dict[UUID, Produc
                 suggested_total += suggested
                 comparable_suggested_total += suggested
                 comparable_ordered_total += ordered
+                comparable_received_total += received
+                comparable_remaining_total += remaining
                 variance_total += delta
                 if delta > ZERO:
                     over_ordered += 1
@@ -130,6 +134,10 @@ def _replenishment_bucket(purchases: list[Purchase], products: dict[UUID, Produc
         comparable_ordered_total / comparable_suggested_total * Decimal("100")
         if comparable_suggested_total > ZERO else None
     )
+    comparable_receipt_rate = (
+        comparable_received_total / comparable_ordered_total * Decimal("100")
+        if comparable_ordered_total > ZERO else ZERO
+    ).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
     return {
         "purchase_count": len(purchase_ids),
         "line_count": len(lines),
@@ -141,6 +149,9 @@ def _replenishment_bucket(purchases: list[Purchase], products: dict[UUID, Produc
         "remaining_quantity": _decimal_text(remaining_total),
         "comparable_suggested_quantity": _decimal_text(comparable_suggested_total),
         "comparable_ordered_quantity": _decimal_text(comparable_ordered_total),
+        "comparable_received_quantity": _decimal_text(comparable_received_total),
+        "comparable_remaining_quantity": _decimal_text(comparable_remaining_total),
+        "comparable_receipt_fill_rate_percent": _decimal_text(comparable_receipt_rate),
         "order_vs_suggested_delta": _decimal_text(variance_total),
         "order_vs_suggested_percent": _decimal_text(comparable_order_rate)
             if comparable_order_rate is not None else None,
