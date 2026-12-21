@@ -207,6 +207,7 @@ def build_cost_trace_context(*, second_purchase=False, include_return=False, inc
         company_id=company.id,
         ownership_type="COMPANY",
         product_id=product.id,
+        source_location_id=location.id,
         product_name_snapshot=product.name,
         requested_work="補強戒台",
         supplier_id=supplier.id,
