@@ -501,8 +501,20 @@ def get_product_cost_trace(
         select(InventoryMovement, PurchaseLine, Purchase, Supplier, StorageLocation)
         .join(PurchaseLine, PurchaseLine.id == InventoryMovement.reference_id)
         .join(Purchase, Purchase.id == PurchaseLine.purchase_id)
-        .join(Supplier, Supplier.id == Purchase.supplier_id)
-        .outerjoin(StorageLocation, StorageLocation.id == InventoryMovement.to_location_id)
+        .join(
+            Supplier,
+            and_(
+                Supplier.id == Purchase.supplier_id,
+                Supplier.company_id == Purchase.company_id,
+            ),
+        )
+        .outerjoin(
+            StorageLocation,
+            and_(
+                StorageLocation.id == InventoryMovement.to_location_id,
+                StorageLocation.site_id == Purchase.site_id,
+            ),
+        )
         .where(
             InventoryMovement.company_id == company_id,
             InventoryMovement.product_id == product_id,
