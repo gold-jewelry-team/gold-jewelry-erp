@@ -42,6 +42,7 @@ from app.routers.bank_reconciliation_snapshots import router as bank_reconciliat
 from app.routers.bank_reconciliation_reports import router as bank_reconciliation_reports_router
 from app.routers.operational_reports import router as operational_reports_router
 from app.routers.product_analytics import router as product_analytics_router
+from app.routers.replenishment_settings import router as replenishment_settings_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -79,6 +80,7 @@ app.include_router(bank_reconciliation_snapshots_router)
 app.include_router(bank_reconciliation_reports_router)
 app.include_router(operational_reports_router)
 app.include_router(product_analytics_router)
+app.include_router(replenishment_settings_router)
 
 
 @app.middleware("http")
