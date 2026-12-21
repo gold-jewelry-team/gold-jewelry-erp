@@ -1210,6 +1210,7 @@ def get_product_cost_trace(
             "inventory_movement",
             title,
             "｜".join(part for part in (detail, direction) if part),
+            document_no=document_no,
             site_name=site_labels.get(movement.site_id),
             quantity=movement.quantity,
             weight=movement.weight,
