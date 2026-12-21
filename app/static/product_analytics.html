@@ -378,7 +378,7 @@ function handleReplenishmentInput(event){
   if(!valid||integer.length>15){r.invalidIds.add(id);input.setAttribute("aria-invalid","true");setReplenishmentStatus("請輸入有效數字，最多 3 位小數、整數最多 15 位。",true);updateReplenishmentControls();return;}
  }
  r.invalidIds.delete(id);input.removeAttribute("aria-invalid");
- const next=raw===""?null:raw;
+ const next=raw===""?null:normalizeBaseline(raw);
  if(normalizeBaseline(next)===normalizeBaseline(item.reorder_point))r.dirty.delete(id);
  else{
   if(!r.dirty.has(id)&&r.dirty.size>=200){input.value=String(item.reorder_point??"");setReplenishmentStatus("單次最多累積 200 件，請先儲存目前修改。",true);updateReplenishmentControls();return;}
@@ -467,7 +467,7 @@ $("query").addEventListener("click",queryReport);
 $("last30").addEventListener("click",()=>{last30();queryReport();});
 $("company").addEventListener("change",()=>{
  const r=state.replenishment;
- if(r.dirty.size){$("company").value=r.loadedCompanyId;setReplenishmentStatus("請先儲存目前修改，再切換公司。",true);return;}
+ if(r.dirty.size||r.invalidIds.size){$("company").value=r.loadedCompanyId;setReplenishmentStatus("請先修正欄位並儲存目前修改，再切換公司。",true);return;}
  r.items=[];r.total=0;r.offset=0;r.query="";r.loaded=false;r.loadedCompanyId=null;
  $("replenishmentSearch").value="";$("replenishmentSettingsTable").innerHTML='<div class="empty">選擇公司後載入商品。</div>';
  renderReplenishmentSettings();
