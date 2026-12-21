@@ -19,6 +19,7 @@ test("same-currency active supplier quote is prefilled with last-quote disclosur
  assert.equal(line.unit_cost,"1250.00");
  assert.equal(line.cost_labor_fee,"0");
  assert.equal(line.isAutoQuoted,true);
+ assert.equal(line.quoteCurrencyCode,"TWD");
  assert.match(line.quoteInfoLabel,/非即時報價/);
  assert.match(line.note,/本據點補回最低基準差額 3 件/);
 });
@@ -45,5 +46,8 @@ test("import handler only populates the local cart and strips UI metadata before
  assert.match(handler,/buildReplenishmentPurchaseLine/);
  assert.match(handler,/renderPurchaseCart\(\)/);
  assert.doesNotMatch(handler,/\/purchases|method:\s*["']POST/);
+ assert.match(html,/purchaseCurrency.*addEventListener/);
+ assert.match(html,/供應商已變更；原供應商報價不再適用/);
+ assert.match(html,/採購幣別已變更；原報價幣別不符/);
  assert.match(html,/lines:purchaseCartLines\.map\(line=>\(\{product_id:line\.product_id/);
 });

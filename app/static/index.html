@@ -5899,7 +5899,8 @@ function renderPurchaseCart(){
   '</div><div class="actions transaction-item-actions"><button class="secondary" type="button" data-remove-purchase-line="'+index+'">移除此明細</button></div></article>'
  ).join(""):'<div class="empty">尚未加入採購商品</div>';
  $("createPurchase").disabled=!complete;
-}function renderBillPurchaseOptions(){
+}
+function renderBillPurchaseOptions(){
  const supplierId=$("billSupplier").value;
  const selectedPurchaseId=$("billPurchase").value;
  const rows=[...purchasesById.values()].filter(x=>["ORDERED","PARTIALLY_RECEIVED","RECEIVED"].includes(x.status)&&(!supplierId||x.supplier_id===supplierId));
@@ -6178,6 +6179,15 @@ $("purchaseSupplier").addEventListener("change",()=>{
  });
  if(changed){renderPurchaseCart();message("purchaseStatus","供應商已變更；已清除 "+changed+" 項原先自動帶入的報價成本，請重新核對。",true);}
 });
+$("purchaseCurrency").addEventListener("change",()=>{
+ const currency=$("purchaseCurrency").value.toUpperCase();let changed=0;
+ purchaseCartLines.forEach(line=>{
+  if(!line.isAutoQuoted||!line.quoteCurrencyCode||line.quoteCurrencyCode===currency)return;
+  line.unit_cost="";line.isAutoQuoted=false;line.quoteSupplierId="";line.quoteCurrencyCode="";
+  line.quoteInfoLabel="採購幣別已變更；原報價幣別不符，已清除自動帶入成本，請重新核對。";changed++;
+ });
+ if(changed){renderPurchaseCart();message("purchaseStatus","採購幣別已變更；已清除 "+changed+" 項幣別不符的自動報價成本，請重新確認。",true);}
+});
 [
  ["purchaseQuantity","purchaseWeight"],
  ["purchaseWeight","purchaseWeightUnit"],
@@ -6196,7 +6206,11 @@ $("purchaseCartList").addEventListener("change",event=>{
  const index=Number(input.dataset.lineIndex),field=input.dataset.purchaseLineField;
  if(!Number.isInteger(index)||!purchaseCartLines[index]||!["quantity","unit_cost","cost_labor_fee"].includes(field))return;
  purchaseCartLines[index][field]=input.value;
- if(field==="unit_cost"&&purchaseCartLines[index].isAutoQuoted){purchaseCartLines[index].isAutoQuoted=false;purchaseCartLines[index].quoteInfoLabel="單位成本已由人工修改；原報價僅供核對。";}
+ if(field==="unit_cost"&&purchaseCartLines[index].isAutoQuoted){
+  purchaseCartLines[index].isAutoQuoted=false;
+  purchaseCartLines[index].quoteInfoLabel="單位成本已由人工修改；原報價僅供核對。";
+  const note=input.closest(".purchase-line-edit-grid")?.querySelector(".purchase-quote-info");if(note)note.textContent=purchaseCartLines[index].quoteInfoLabel;
+ }
  const complete=purchaseCartLines.length>0&&purchaseCartLines.every(line=>String(line.quantity??"").trim()!==""&&Number(line.quantity)>0&&String(line.unit_cost??"").trim()!==""&&Number(line.unit_cost)>=0&&String(line.cost_labor_fee??"").trim()!==""&&Number(line.cost_labor_fee)>=0);
  $("createPurchase").disabled=!complete;
 });
@@ -7411,7 +7425,7 @@ function buildReplenishmentPurchaseLine(item,product,offer,supplierId,currencyCo
  else if(negative)notes.push("負庫存異常，請先盤點後再確認訂購數量");
  else notes.push("未預填訂購數量，請人工確認");
  notes.push("建立草稿前請確認數量、成本及工錢");
- return {product_id:product.id,product,quantity,weight:null,weight_unit_code:product.weight_unit_code||"QIAN",unit_cost:unitCost,cost_labor_fee:"0",note:notes.join("；"),quoteSupplierId:isAutoQuoted?String(supplierId):"",isAutoQuoted,quoteInfoLabel};
+ return {product_id:product.id,product,quantity,weight:null,weight_unit_code:product.weight_unit_code||"QIAN",unit_cost:unitCost,cost_labor_fee:"0",note:notes.join("；"),quoteSupplierId:isAutoQuoted?String(supplierId):"",quoteCurrencyCode:isAutoQuoted?String(currencyCode||"TWD").toUpperCase():"",isAutoQuoted,quoteInfoLabel};
 }
 async function importSelectedReplenishmentProducts(){
  if(!selectedReplenishmentProductIds.size||!companyId||!selectedSiteId||importingReplenishmentToPurchase)return;
