@@ -394,7 +394,7 @@ async function saveReplenishmentSettings(){
   const response=await fetch("/companies/"+encodeURIComponent(company.id)+"/replenishment-settings",{method:"PATCH",headers:{Accept:"application/json","Content-Type":"application/json"},cache:"no-store",body:JSON.stringify({items:changes})});
   const data=await response.json().catch(()=>({detail:"伺服器回應格式錯誤"}));
   if(!response.ok){
-   if(response.status===409||response.status===404){r.dirty.clear();r.invalidIds.clear();setReplenishmentStatus("商品資料已被修改或停用；本批次未儲存，請重新載入核對。",true);await loadReplenishmentSettings();}
+   if(response.status===409||response.status===404){r.dirty.clear();r.invalidIds.clear();await loadReplenishmentSettings();setReplenishmentStatus("商品資料已被修改或停用；本批次未儲存，請以最新資料重新輸入。",true);}
    else throw new Error(data.detail||"儲存失敗（HTTP "+response.status+"）");
    return;
   }
