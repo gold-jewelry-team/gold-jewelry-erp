@@ -149,6 +149,10 @@ def test_company_id_is_extracted_only_from_scoped_paths():
         ("/companies/{company_id}/sites/{site_id}/operational-report", "GET", ["cash_drawer.view", "customer_orders.view", "expenses.view", "payments.view", "sales.view", "sales_returns.view", "supplier_payables.view"]),
         ("/companies/{company_id}/inventory/stock", "GET", ["products.view"]),
         ("/companies/{company_id}/inventory/movements", "GET", ["products.view"]),
+        ("/companies/{company_id}/products/{product_id}/cost-trace", "GET", [
+            "purchases.view", "repairs.view", "sales.view", "sales_returns.view",
+            "supplier_payables.view", "suppliers.view",
+        ]),
     ],
 )
 
@@ -408,3 +412,62 @@ def test_bank_statement_csv_preview_uses_read_only_permissions():
     path = "/companies/{company_id}/bank-accounts/{account_id}/statement-imports/preview"
     assert permission_for_request(path, "POST") == "bank_reconciliation.view"
     assert additional_permissions_for_request(path, "POST") == ["bank_accounts.view"]
+
+
+
+def test_product_cost_trace_requires_all_six_source_views_at_all_scope(db):
+    company, _user, _membership, token = seed_member(db, role="OWNER")
+    role = db.query(CompanyRole).filter_by(
+        company_id=company.id, code="OWNER"
+    ).one()
+    codes = (
+        "purchases.view",
+        "repairs.view",
+        "sales.view",
+        "sales_returns.view",
+        "supplier_payables.view",
+        "suppliers.view",
+    )
+    permissions = {}
+    for code in codes:
+        resource, action = code.split(".")
+        permission = Permission(
+            code=code,
+            resource_code=resource,
+            action_code=action,
+            name=code,
+            is_active=True,
+        )
+        db.add(permission)
+        db.flush()
+        permissions[code] = permission
+        db.add(CompanyRolePermission(
+            role_id=role.id,
+            permission_id=permission.id,
+            is_allowed=True,
+            data_scope="ALL",
+        ))
+    db.commit()
+
+    path = f"/companies/{company.id}/products/{uuid4()}/cost-trace"
+    grant = authorize_google_company_request(
+        db, token, company.id, "GET", path=path
+    )
+    assert grant["permission_code"] == "products.view"
+    assert grant["data_scope"] == "ALL"
+
+    # One restricted source grant must close the entire cost trace.
+    supplier_view = db.query(CompanyRolePermission).filter_by(
+        role_id=role.id,
+        permission_id=permissions["suppliers.view"].id,
+    ).one()
+    supplier_view.data_scope = "OWN"
+    db.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        authorize_google_company_request(
+            db, token, company.id, "GET", path=path
+        )
+    assert exc.value.status_code == 403
+    assert "suppliers.view" in exc.value.detail
+    assert "全公司資料範圍" in exc.value.detail
