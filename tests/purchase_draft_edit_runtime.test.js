@@ -11,6 +11,8 @@ test("draft purchase rows can be edited and the editor supports update and cance
   assert.match(html, /editingPurchaseId/);
   assert.match(html, /method:editingPurchaseId\?"PATCH":"POST"/);
   assert.match(html, /cancelPurchaseEdit/);
+  assert.match(html, /replenishment_source:line\.replenishment_source\|\|null/);
+  assert.match(html, /replenishment_snapshot_at:line\.replenishment_snapshot_at\|\|null/);
   assert.match(html, /row\.status==="DRAFT"/);
   assert.match(router, /@router\.patch\("\/{purchase_id}"/);
 });
