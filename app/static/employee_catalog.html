@@ -66,6 +66,8 @@
     .trace-row span,.trace-row small{display:block;color:#667168;font-size:12px;line-height:1.6;margin-top:3px;overflow-wrap:anywhere}
     .trace-row .trace-amount{font-weight:800;color:#344d3d;font-size:14px}
     .trace-row .trace-void{color:#9b4b3f}
+    .trace-row-warning{border-color:#ecd7ae;background:#fffaf0}
+    .trace-row-warning strong{color:#805b23}
     @media(max-width:420px){.trace-dialog{padding:12px;border-radius:13px}.trace-dialog-head{margin:-12px -12px 10px;padding:10px 12px}.trace-metrics{gap:6px}.trace-metric{padding:8px}.trace-metric strong{font-size:13px}}
     [hidden]{display:none!important}
     @media(min-width:600px){header{padding-left:16px;padding-right:16px}main{padding-top:18px}.panel{padding:16px}}
@@ -219,7 +221,7 @@
       parent.append(section);
     }
     function traceRow(title,lines,amount,warning){
-      const card=node("article","trace-row");
+      const card=node("article","trace-row"+(warning?" trace-row-warning":""));
       card.append(node("strong","",title));
       (lines||[]).filter(Boolean).forEach(line=>card.append(node("span","",line)));
       if(amount!==undefined&&amount!==null)card.append(node("span",warning?"trace-void":"trace-amount",amount));
