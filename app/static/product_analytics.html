@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#315b46">
+<title>商品經營分析｜黃金珠寶進銷存</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#25332b;background:#f4f2ec;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;padding:0 0 env(safe-area-inset-bottom)}
+header{background:linear-gradient(135deg,#234b3a,#193b2d);color:#fff;padding:18px max(16px,calc((100vw - 1120px)/2))}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:21px;margin:0}
+header p{font-size:12px;color:#e0e9e1;margin:5px 0 0}
+a.back{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 13px;border:1px solid #ffffff4d;border-radius:999px;color:#fff;text-decoration:none;font-size:13px;font-weight:700;background:#ffffff14}
+main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:14px}
+.panel{background:#fffefa;border:1px solid #e8e2d5;border-radius:16px;padding:15px;box-shadow:0 3px 14px #2f392d0e;min-width:0}
+h2{font-size:16px;margin:0 0 11px}
+.sub{font-size:12px;color:#707a72;margin:-4px 0 12px;line-height:1.6}
+.filters{display:grid;grid-template-columns:minmax(180px,1.3fr) repeat(2,minmax(135px,1fr)) auto;gap:9px;align-items:end}
+label{display:block;font-size:12px;font-weight:700;color:#536158;margin:0 0 5px}
+select,input{width:100%;min-height:42px;border:1px solid #d8ded6;border-radius:10px;padding:8px 10px;background:#fffefa;color:#25332b;font:inherit;font-size:14px}
+.actions{display:flex;gap:7px;flex-wrap:wrap}
+button{min-height:42px;border:0;border-radius:10px;padding:9px 13px;background:#315b46;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button.secondary{background:#edf2ed;color:#294b39;border:1px solid #dce6dc}
+button:disabled{opacity:.55;cursor:wait}
+.status{font-size:13px;color:#526257;min-height:20px;margin-top:8px}
+.status.error{color:#a42b22}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.metric{border:1px solid #e9e3d7;border-radius:13px;background:#fff;padding:12px;min-width:0}
+.metric span{display:block;color:#6c766e;font-size:12px}
+.metric strong{display:block;font-size:24px;line-height:1.25;margin-top:5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:#294b39}
+.metric small{display:block;font-size:11px;color:#8a806e;margin-top:4px;line-height:1.5}
+.notice{border:1px solid #e8d9b8;background:#fbf7ed;color:#6c5428;border-radius:12px;padding:11px 12px;font-size:12px;line-height:1.7}
+.summary-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:10px}
+.mini{padding:10px 12px;border-radius:11px;background:#f7f8f3;border:1px solid #e9ece4}
+.mini strong{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.mini span{font-size:11px;color:#707a72}
+details.panel{padding:0;overflow:hidden}
+details.panel>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px;font-size:15px;font-weight:800;color:#304a39}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary:after{content:"＋";color:#9a7435;font-size:18px}
+details.panel[open]>summary:after{content:"－"}
+.details-body{padding:0 15px 15px}
+.table-wrap{overflow:auto;border:1px solid #ece8de;border-radius:11px}
+table{width:100%;border-collapse:collapse;min-width:570px;font-size:13px}
+th,td{padding:10px 11px;border-bottom:1px solid #eeeae1;text-align:left;vertical-align:top}
+th{background:#f8f6ef;color:#695b3d;font-size:12px;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td strong{color:#294b39}
+.muted{font-size:11px;color:#7a827b;line-height:1.5}
+.empty{padding:18px 12px;text-align:center;color:#788178;font-size:13px;background:#fafaf6;border:1px dashed #e1e5dd;border-radius:11px}
+.pill{display:inline-block;padding:3px 8px;border-radius:999px;background:#f5ecd9;color:#795b24;font-size:11px;font-weight:700;white-space:nowrap}
+.currency{display:inline-block;padding:2px 6px;margin:1px 3px 1px 0;border-radius:6px;background:#eef2ea;color:#455c4b;font-size:11px}
+@media(max-width:760px){
+ main{padding:11px;gap:11px}
+ .panel{padding:13px;border-radius:14px}
+ .filters{grid-template-columns:1fr 1fr}
+ .filters .company-field{grid-column:1/-1}
+ .filters .actions{grid-column:1/-1}
+ .filters button{flex:1}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .metric{padding:10px}
+ .metric strong{font-size:22px}
+ .summary-list{grid-template-columns:1fr 1fr}
+ header{padding:15px 13px}
+ h1{font-size:19px}
+}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+<link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/pwa-icon-192.png">
+</head>
+<body>
+<header>
+ <div class="head">
+  <div><h1>📊 商品經營分析</h1><p>庫存健康度・期間銷售・商品維修成本</p></div>
+  <a class="back" href="/app">← 回門市工作區</a>
+ </div>
+</header>
+<aside class="bunny-page-guide" data-scene="product-analytics" role="note" aria-label="道奇兔店長小提醒"><span class="bunny-page-guide-art"><svg viewBox="0 0 100 100" role="img" aria-label="黑白道奇兔店長"><ellipse cx="38" cy="24" rx="11" ry="24" fill="#252729" transform="rotate(-13 38 24)"/><ellipse cx="64" cy="23" rx="10" ry="23" fill="#fff" stroke="#d7d8d2" stroke-width="2" transform="rotate(12 64 23)"/><path d="M29 24q8-5 15 1" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="62" rx="34" ry="29" fill="#fff" stroke="#d7d8d2" stroke-width="2"/><path d="M22 51q2-19 25-18 14 0 20 13 3 8-3 14-11 9-26 5-14-3-16-14Z" fill="#252729"/><path d="M58 38q16-9 28 6 9 11 0 22-9 10-22 3-9-5-7-17Z" fill="#252729"/><ellipse cx="40" cy="60" rx="5" ry="6" fill="#252729"/><ellipse cx="69" cy="60" rx="5" ry="6" fill="#252729"/><circle cx="41.5" cy="58" r="1.8" fill="#fff"/><circle cx="70.5" cy="58" r="1.8" fill="#fff"/><ellipse cx="55" cy="72" rx="5" ry="3.5" fill="#e8a9a4"/><path d="M55 75q-5 6-10 1m10-1q5 6 10 1" fill="none" stroke="#8b7771" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="27" cy="78" rx="10" ry="5" fill="#fff" stroke="#d7d8d2" stroke-width="1.5"/><ellipse cx="75" cy="78" rx="10" ry="5" fill="#fff" stroke="#d7d8d2" stroke-width="1.5"/><path d="m83 17 3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#e4c16e"/></svg><svg class="bunny-page-guide-prop" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4v24h23" fill="none" stroke="#6e8c72" stroke-width="1.8" stroke-linecap="round"/><rect x="9" y="17" width="4" height="8" rx="1" fill="#d7bd7b"/><rect x="16" y="11" width="4" height="14" rx="1" fill="#9db69d"/><rect x="23" y="6" width="4" height="19" rx="1" fill="#c6a25a"/><path d="m8 13 7-4 5 1 6-6" fill="none" stroke="#6e8c72" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="bunny-page-guide-copy"><strong>商品分析小管家陪你看庫存</strong><span>庫存是全公司即時存量；銷售與維修則依日期及幣別分開統計。</span></span><span class="bunny-page-guide-sparkle" aria-hidden="true">✦</span></aside>
+<main>
+ 
+ <section class="panel">
+  <h2>查詢條件</h2>
+  <div class="filters">
+   <div class="field company-field"><label for="company">公司</label><select id="company"><option value="">載入公司中…</option></select></div>
+   <div><label for="start">統計開始日</label><input id="start" type="date"></div>
+   <div><label for="end">統計結束日</label><input id="end" type="date"></div>
+   <div class="actions"><button class="secondary" id="last30" type="button">近 30 天</button><button id="query" type="button">查詢分析</button></div>
+  </div>
+  <div id="status" class="status" role="status" aria-live="polite">正在載入公司資料…</div>
+ </section>
+
+ <section class="panel">
+  <h2>目前庫存概況</h2>
+  <p class="sub">此區是全公司即時存量，不受下方日期區間影響。</p>
+  <div id="inventoryCards" class="cards"><div class="empty">查詢後顯示庫存摘要</div></div>
+  <div id="inventoryNotes" class="summary-list"></div>
+ </section>
+
+ <section class="panel">
+  <h2>所選期間銷售與退貨</h2>
+  <p class="sub">只統計已完成且連結到商品主檔的銷售明細；各幣別分開列示。</p>
+  <div id="salesCards" class="cards"><div class="empty">查詢後顯示銷售摘要</div></div>
+  <div id="returnsCards" class="summary-list"></div>
+ </section>
+
+ <details class="panel" open>
+  <summary>低庫存補貨提醒 <span id="lowCount" class="pill">尚未查詢</span></summary>
+  <div class="details-body">
+   <p class="sub">只列出有設定補貨基準，且目前存量小於或等於基準的啟用商品。</p>
+   <div id="lowStock"><div class="empty">尚未查詢</div></div>
+  </div>
+ </details>
+
+ <details class="panel">
+  <summary>久未銷售庫存 <span id="slowCount" class="pill">尚未查詢</span></summary>
+  <div class="details-body">
+   <p class="sub">預設以最近銷售日或最近入庫日較晚者作為商品活動日，連續 90 天沒有新活動且仍有存量才列入。沒有可判定日期的商品另行計數。</p>
+   <div id="slowStock"><div class="empty">尚未查詢</div></div>
+  </div>
+ </details>
+
+ <details class="panel">
+  <summary>期間熱銷商品</summary>
+  <div class="details-body">
+   <p class="sub">依完成銷售的商品明細筆數排序，不將不同幣別的金額混合。</p>
+   <div id="topSales"><div class="empty">尚未查詢</div></div>
+  </div>
+ </details>
+
+ <details class="panel">
+  <summary>商品維修成本排行</summary>
+  <div class="details-body">
+   <p class="sub">只計入非作廢供應商帳單，且有逐件分攤到「公司自有商品」的金額；客戶自有物件不列入。</p>
+   <div id="repairCosts"><div class="empty">尚未查詢</div></div>
+  </div>
+ </details>
+
+ <section class="notice" id="valuationNote">商品庫存價值及全公司商品毛利不會以不完整成本推算；查詢後將顯示目前採用的資料限制。</section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api=async path=>{const r=await fetch(path,{headers:{Accept:"application/json"},cache:"no-store"});const d=await r.json().catch(()=>({detail:"伺服器回應格式錯誤"}));if(!r.ok){const e=new Error(d.detail||"讀取失敗（HTTP "+r.status+"）");e.status=r.status;throw e;}return d;};
+const taipeiToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).format(new Date());
+const addDays=(value,days)=>{const d=new Date(value+"T12:00:00+08:00");d.setDate(d.getDate()+days);return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).format(d);};
+const qty=value=>{const n=Number(value??0);return Number.isFinite(n)?n.toLocaleString("zh-TW",{maximumFractionDigits:3}):"—";};
+const money=(value,currency)=>{const n=Number(value??0);return (currency?currency+" ":"")+ (Number.isFinite(n)?n.toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2}):"—");};
+const state={companies:[],report:null};
+function setStatus(message,error=false){$("status").textContent=message;$("status").className="status"+(error?" error":"");}
+function last30(){const today=taipeiToday();$("end").value=today;$("start").value=addDays(today,-29);}
+function renderInventory(data){
+ const c=data.inventory_summary||{};
+ $("inventoryCards").innerHTML=[
+  metric("啟用商品",qty(c.active_product_count)+" 件","全部商品 "+qty(c.total_product_count)+" 件"),
+  metric("目前有庫存",qty(c.in_stock_product_count)+" 件","全公司即時存量"),
+  metric("商品存量合計",qty(c.total_on_hand_quantity)+" 件","商品件數加總"),
+  metric("低庫存提醒",qty(c.low_stock_count)+" 件","依各商品補貨基準"),
+ ].join("");
+ $("inventoryNotes").innerHTML=[
+  mini("久未銷售",qty(c.slow_moving_count)+" 件"),
+  mini("負庫存異常",qty(c.negative_stock_count)+" 件"),
+  mini("庫齡日期不明",qty(c.stock_age_unknown_count)+" 件"),
+  mini("停用但仍有庫存",qty(c.inactive_products_with_stock_count)+" 件"),
+ ].join("");
+ $("lowCount").textContent=qty(c.low_stock_count)+" 件";
+ $("slowCount").textContent=qty(c.slow_moving_count)+" 件";
+}
+function metric(title,value,note=""){return '<div class="metric"><span>'+esc(title)+'</span><strong>'+esc(value)+'</strong>'+(note?'<small>'+esc(note)+'</small>':"")+'</div>';}
+function mini(title,value){return '<div class="mini"><strong>'+esc(value)+'</strong><span>'+esc(title)+'</span></div>';}
+function table(headers,rows){if(!rows.length)return '<div class="empty">目前沒有符合條件的資料。</div>';return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>';}
+function renderSales(data){
+ const s=data.sales_summary||{},currencies=s.by_currency||[];
+ $("salesCards").innerHTML=[
+  metric("完成銷售",qty(s.sales_count)+" 筆","選定日期區間"),
+  metric("售出商品明細",qty(s.sold_item_count)+" 件","只計入連結商品主檔的明細"),
+  metric("有銷售紀錄商品",qty(s.distinct_product_count)+" 件","依商品編號去重"),
+  metric("銷售幣別",qty(currencies.length)+" 種","各幣別各自彙整"),
+  ...currencies.map(c=>metric(c.currency_code+" 商品銷售額",money(c.gross_sales_amount,c.currency_code),qty(c.sales_count)+" 筆銷售／"+qty(c.sold_item_count)+" 件商品"))
+ ].join("");
+ const returns=data.returns_summary||{},returnRows=returns.by_currency||[];
+ $("returnsCards").innerHTML=[
+  mini("退貨單",qty(returns.return_count)+" 筆"),
+  mini("退回商品",qty(returns.returned_item_count)+" 件"),
+  ...returnRows.map(r=>mini(r.currency_code+" 退貨沖回",money(r.reversed_amount,r.currency_code)))
+ ].join("");
+}
+function renderLowStock(rows){
+ $("lowStock").innerHTML=table(["商品","目前存量","補貨基準","尚缺數量"],rows.map(r=>'<tr><td><strong>'+esc(r.product_code)+'</strong><br>'+esc(r.name)+'<div class="muted">'+esc(r.category_name)+'</div></td><td>'+qty(r.on_hand_quantity)+'</td><td>'+qty(r.reorder_point)+'</td><td><span class="pill">'+qty(r.shortage_quantity)+'</span></td></tr>'));
+}
+function renderSlow(rows){
+ $("slowStock").innerHTML=table(["商品","目前存量","最近銷售","最近入庫","距最近活動"],rows.map(r=>'<tr><td><strong>'+esc(r.product_code)+'</strong><br>'+esc(r.name)+'<div class="muted">'+esc(r.category_name)+'</div></td><td>'+qty(r.on_hand_quantity)+'</td><td>'+esc(r.last_sale_date||"尚無銷售")+'</td><td>'+esc(r.last_stock_in_date||"無入庫紀錄")+'</td><td><span class="pill">'+qty(r.inactive_days)+' 天</span></td></tr>'));
+}
+function renderTopSales(rows){
+ $("topSales").innerHTML=table(["商品","售出明細","銷售金額（分幣別）"],rows.map(r=>'<tr><td><strong>'+esc(r.product_code)+'</strong><br>'+esc(r.name)+'</td><td>'+qty(r.sold_item_count)+' 件</td><td>'+(r.sales_by_currency||[]).map(x=>'<span class="currency">'+esc(x.currency_code)+' '+esc(money(x.amount))+'</span>').join("")+'</td></tr>'));
+}
+function renderRepairs(data){
+ const groups=data.repair_cost_summary||{};
+ const byCurrency=groups.by_currency||[],rankings=groups.top_products_by_currency||[];
+ const summary=byCurrency.length?'<div class="summary-list">'+byCurrency.map(x=>mini(x.currency_code+" 維修分攤成本",money(x.allocated_amount,x.currency_code))).join("")+'</div>':"";
+ const tables=rankings.map(group=>'<h3>'+esc(group.currency_code)+' 維修成本排行</h3>'+table(["商品","分攤筆數","有效分攤金額"],(group.items||[]).map(item=>'<tr><td><strong>'+esc(item.product_code)+'</strong><br>'+esc(item.name)+'</td><td>'+qty(item.allocation_count)+' 筆</td><td>'+esc(money(item.allocated_amount,group.currency_code))+'</td></tr>'))).join("");
+ $("repairCosts").innerHTML=summary+(tables||'<div class="empty">此期間沒有可追溯至公司自有商品的有效維修帳單分攤。</div>');
+ if(groups.allocation_count!==undefined)$("repairCosts").insertAdjacentHTML("afterbegin",'<p class="muted">有效逐件分攤 '+esc(groups.allocation_count)+' 筆。</p>');
+}
+async function loadCompanies(){
+ try{
+  // Administrator sessions can select any company they administer.
+  state.companies=await api("/companies");
+ }catch(adminError){
+  // Google members only receive their own memberships. Offer only active
+  // companies where every dashboard source is explicitly ALL-scoped.
+  const workspace=await api("/auth/google/workspace");
+  const required=["reports.view","products.view","inventory.view","sales.view","sales_returns.view","repairs.view","supplier_payables.view"];
+  state.companies=(workspace.memberships||[])
+   .filter(m=>m.status==="ACTIVE"&&m.company_is_active&&required.every(code=>(m.permissions||[]).some(p=>p.code===code&&p.data_scope==="ALL")))
+   .map(m=>({id:m.company_id,code:m.company_code,name:m.company_name}));
+ }
+ $("company").innerHTML='<option value="">請選擇公司</option>'+state.companies.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.code+" · "+c.name)+'</option>').join("");
+ if(state.companies.length===1)$("company").value=state.companies[0].id;
+ if(!state.companies.length){
+  $("company").innerHTML='<option value="">沒有符合權限的公司</option>';
+  setStatus("目前登入帳號尚未取得此分析所需的全公司檢視權限，請聯絡公司管理者。",true);
+ }
+}
+async function queryReport(){
+ const company=$("company").value,start=$("start").value,end=$("end").value;
+ if(!company||!start||!end){setStatus("請選擇公司及完整日期區間。",true);return;}
+ if(end<start){setStatus("結束日期不可早於開始日期。",true);return;}
+ const button=$("query");button.disabled=true;setStatus("正在整理商品、庫存、銷售及維修資料…");
+ try{
+  const q=new URLSearchParams({period_start:start,period_end:end,slow_days:"90"});
+  const data=await api("/companies/"+encodeURIComponent(company)+"/product-analytics?"+q.toString());
+  state.report=data;
+  $("valuationNote").textContent=data.valuation_note+" "+data.scope_note;
+  $("periodLabel")&&($("periodLabel").textContent=data.period_start+" 至 "+data.period_end);
+  renderInventory(data);
+  renderSales(data);
+  renderLowStock(data.low_stock_items||[]);
+  renderSlow(data.slow_moving_items||[]);
+  renderTopSales((data.sales_summary||{}).top_products||[]);
+  renderRepairs(data);
+  setStatus("查詢完成。資料截至 "+new Date(data.as_of).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})+"；本頁只讀取資料，不會修改庫存或帳務。");
+ }catch(e){setStatus(e.message,true);}finally{button.disabled=false;}
+}
+$("query").addEventListener("click",queryReport);
+$("last30").addEventListener("click",()=>{last30();queryReport();});
+$("company").addEventListener("change",()=>{if(state.report)queryReport();});
+last30();
+loadCompanies().then(()=>{if($("company").value)queryReport();else setStatus("請先選擇要分析的公司。");}).catch(e=>setStatus(e.message,true));
+function labelResponsiveTables(){document.querySelectorAll(".table-wrap table").forEach(t=>{const labels=Array.from(t.querySelectorAll("thead th")).map(x=>x.textContent.trim());t.querySelectorAll("tbody tr").forEach(row=>Array.from(row.children).forEach((cell,i)=>cell.setAttribute("data-label",labels[i]||"內容")));});}
+new MutationObserver(labelResponsiveTables).observe(document.querySelector("main"),{childList:true,subtree:true});
+</script>
+<script src="/pwa.js" defer></script>
+</body>
+</html>
