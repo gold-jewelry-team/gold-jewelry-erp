@@ -694,6 +694,13 @@ def test_product_lifecycle_timeline_includes_inventory_and_repair_history_read_o
         assert "展示櫃" in transfer["from_location"]
         assert "保險櫃" in transfer["to_location"]
 
+        receipt = next(item for item in timeline if item["title"] == "採購入庫")
+        assert receipt["document_no"] == "PO-COST-001"
+        sale_event = next(item for item in timeline if item["title"] == "銷售出庫")
+        assert sale_event["document_no"] == "SO-COST-001"
+        repair_send = next(item for item in timeline if item["title"] == "送修出庫")
+        assert repair_send["document_no"] == "RP-COST-001"
+
         stocktake = next(item for item in timeline if item["title"] == "盤點差異調整")
         assert stocktake["source_resolved"] is True
         assert "盤點批次" in stocktake["document_no"]
