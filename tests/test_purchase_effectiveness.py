@@ -182,7 +182,7 @@ def test_purchase_effectiveness_api_tracks_deliveries_and_excludes_drafts_and_ca
 
         partial = next(row for row in result["purchase_orders"] if row["purchase_no"] == "PO-PARTIAL")
         assert partial["is_overdue"] is True
-        assert partial["remaining_quantity"] == "2"
+        assert Decimal(partial["remaining_quantity"]) == Decimal("2")
         assert partial["actual_completed_date"] is None
         assert partial["lines"][0]["receipt_trace_complete"] is True
         assert summary["receipt_trace_gap_line_count"] == 0
