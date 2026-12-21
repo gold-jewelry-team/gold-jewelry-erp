@@ -55,7 +55,7 @@ def test_purchase_draft_captures_authoritative_site_stock_and_replenishment_quan
         db.flush()
         supplier = Supplier(company_id=company.id, code="SUP-01", name="測試供應商")
         location_a = StorageLocation(
-            site_id=site.id, code="A", name="展示櫃", location_type="SHOWCASE"
+            site_id=site.id, code="A", name="展示櫃", location_type="STORE_FLOOR"
         )
         location_b = StorageLocation(
             site_id=site.id, code="B", name="保險櫃", location_type="SAFE"
