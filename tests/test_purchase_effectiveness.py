@@ -212,6 +212,8 @@ def test_purchase_effectiveness_api_tracks_deliveries_and_excludes_drafts_and_ca
         assert submitted_replenishment["line_count"] == 2
         assert Decimal(submitted_replenishment["suggested_quantity"]) == Decimal("7")
         assert Decimal(submitted_replenishment["comparable_ordered_quantity"]) == Decimal("6")
+        assert Decimal(submitted_replenishment["comparable_received_quantity"]) == Decimal("4")
+        assert Decimal(submitted_replenishment["comparable_receipt_fill_rate_percent"]) == Decimal("66.7")
         assert Decimal(submitted_replenishment["received_quantity"]) == Decimal("4")
         assert Decimal(submitted_replenishment["order_vs_suggested_delta"]) == Decimal("-1")
         assert submitted_replenishment["under_ordered_line_count"] == 1
