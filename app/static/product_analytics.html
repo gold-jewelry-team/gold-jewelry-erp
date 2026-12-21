@@ -56,7 +56,8 @@ td strong{color:#294b39}
 .trend-list{display:grid;gap:10px}
 .trend-item{display:grid;grid-template-columns:74px minmax(0,1fr);gap:8px 12px;align-items:center}
 .trend-month{font-size:12px;font-weight:800;color:#536158}
-.trend-bars{display:grid;gap:5px;min-width:0}
+.trend-content{display:grid;gap:6px;min-width:0}
+.trend-bars{display:grid;gap:4px;min-width:0}
 .trend-track{height:9px;border-radius:999px;background:#edf0e9;overflow:hidden}
 .trend-fill{height:100%;border-radius:999px;min-width:0}
 .trend-fill.receipt{background:#b99a58}
@@ -231,7 +232,7 @@ function renderTurnover(data){
  const trends=r.monthly_trend||[];
  const maxValue=Math.max(1,...trends.flatMap(item=>[Number(item.receipt_quantity||0),Number(item.sales_out_quantity||0),Number(item.sales_return_quantity||0)]));
  const bar=(label,value,type)=>'<div class="trend-bars" aria-label="'+esc(label)+' '+qty(value)+' 件"><div class="muted">'+esc(label)+' '+qty(value)+' 件</div><div class="trend-track"><div class="trend-fill '+type+'" style="width:'+Math.max(0,Math.min(100,Number(value||0)/maxValue*100))+'%"></div></div></div>';
- $("replenishmentTrend").innerHTML=trends.length?'<div class="trend-list">'+trends.map(item=>'<div class="trend-item"><div class="trend-month">'+esc(item.month)+'</div>'+bar("補貨入庫",item.receipt_quantity,"receipt")+bar("銷售出庫",item.sales_out_quantity,"sale")+'<div class="trend-values">退貨回庫 '+qty(item.sales_return_quantity)+' 件 · 維修送出／返還 '+qty(item.repair_send_quantity)+'／'+qty(item.repair_return_quantity)+' 件 · 櫃位調撥 '+qty(item.transfer_quantity)+' 件 ('+qty(item.transfer_event_count)+' 筆)</div></div>').join("")+'</div>':'<div class="empty">此期間沒有庫存異動資料。</div>';
+ $("replenishmentTrend").innerHTML=trends.length?'<div class="trend-list">'+trends.map(item=>'<div class="trend-item"><div class="trend-month">'+esc(item.month)+'</div><div class="trend-content">'+bar("補貨入庫",item.receipt_quantity,"receipt")+bar("銷售出庫",item.sales_out_quantity,"sale")+'<div class="trend-values">退貨回庫 '+qty(item.sales_return_quantity)+' 件 · 維修送出／返還 '+qty(item.repair_send_quantity)+'／'+qty(item.repair_return_quantity)+' 件 · 櫃位調撥 '+qty(item.transfer_quantity)+' 件 ('+qty(item.transfer_event_count)+' 筆) · 盤點調整 +'+qty(item.adjustment_in_quantity)+'／-'+qty(item.adjustment_out_quantity)+' 件</div></div></div>').join("")+'</div>':'<div class="empty">此期間沒有庫存異動資料。</div>';
 }
 function renderSales(data){
  const s=data.sales_summary||{},currencies=s.by_currency||[];
