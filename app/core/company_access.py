@@ -173,6 +173,7 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
         # must be visible at full-company scope; OWN-scoped access is not enough.
         required.update({
             "purchases.view",
+            "inventory.view",
             "sales.view",
             "sales_returns.view",
             "repairs.view",
