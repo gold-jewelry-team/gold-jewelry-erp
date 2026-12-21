@@ -180,7 +180,7 @@ td strong{color:#294b39}
  <details class="panel" id="replenishmentSettingsPanel">
   <summary>補貨基準管理 <span id="replenishmentSettingsCount" class="pill">尚未載入</span></summary>
   <div class="details-body">
-   <p class="sub">設定啟用商品的最低補貨基準。正數代表最低存量；0 代表停用補貨警戒；空白代表未設定。可搜尋及分頁，每頁 200 件，最多一次儲存 200 件。只更新商品主檔，不會異動庫存或自動建立採購單。</p>
+   <p class="sub">設定啟用商品的最低補貨基準。正數代表最低存量；0 代表停用補貨警戒；空白代表未設定。可搜尋及分頁，每頁 50 件；未儲存修改可跨頁累積，最多一次儲存 200 件。只更新商品主檔，不會異動庫存或自動建立採購單。</p>
    <div class="replenishment-toolbar">
     <div><label for="replenishmentSearch">搜尋商品編號／名稱／條碼</label><input id="replenishmentSearch" type="search" maxlength="100" placeholder="輸入商品關鍵字"></div>
     <button id="replenishmentSearchButton" class="secondary" type="button">搜尋商品</button>
@@ -232,7 +232,7 @@ const taipeiToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).
 const addDays=(value,days)=>{const d=new Date(value+"T12:00:00+08:00");d.setDate(d.getDate()+days);return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei"}).format(d);};
 const qty=value=>{const n=Number(value??0);return Number.isFinite(n)?n.toLocaleString("zh-TW",{maximumFractionDigits:3}):"—";};
 const money=(value,currency)=>{const n=Number(value??0);return (currency?currency+" ":"")+ (Number.isFinite(n)?n.toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2}):"—");};
-const state={companies:[],report:null,replenishment:{items:[],total:0,offset:0,limit:200,query:"",dirty:new Map(),invalidIds:new Set(),loaded:false,loadedCompanyId:null,loading:false,saving:false,requestToken:0}};
+const state={companies:[],report:null,replenishment:{items:[],total:0,offset:0,limit:50,query:"",dirty:new Map(),invalidIds:new Set(),loaded:false,loadedCompanyId:null,loading:false,saving:false,requestToken:0}};
 function setStatus(message,error=false){$("status").textContent=message;$("status").className="status"+(error?" error":"");}
 function last30(){const today=taipeiToday();$("end").value=today;$("start").value=addDays(today,-29);}
 function renderInventory(data){
@@ -332,10 +332,10 @@ function setReplenishmentStatus(message,error=false){const el=$("replenishmentSe
 function normalizeBaseline(value){if(value===null||value===undefined||value==="")return null;const p=String(value).split(".");const whole=p[0].replace(/^0+(?=\d)/,"");const fraction=(p[1]||"").replace(/0+$/,"");return fraction?whole+"."+fraction:whole;}
 function updateReplenishmentControls(){
  const r=state.replenishment,canEdit=Boolean(currentReplenishmentCompany()?.canManageReplenishment),hasChanges=r.dirty.size>0;
- $("replenishmentPrevious").disabled=r.loading||r.saving||hasChanges||r.offset<=0;
- $("replenishmentNext").disabled=r.loading||r.saving||hasChanges||r.offset+r.limit>=r.total;
- $("replenishmentSearchButton").disabled=r.loading||r.saving||hasChanges||r.invalidIds.size>0;
- $("replenishmentSearch").disabled=r.loading||r.saving||hasChanges||r.invalidIds.size>0;
+ $("replenishmentPrevious").disabled=r.loading||r.saving||r.invalidIds.size>0||r.offset<=0;
+ $("replenishmentNext").disabled=r.loading||r.saving||r.invalidIds.size>0||r.offset+r.limit>=r.total;
+ $("replenishmentSearchButton").disabled=r.loading||r.saving||r.invalidIds.size>0;
+ $("replenishmentSearch").disabled=r.loading||r.saving||r.invalidIds.size>0;
  $("replenishmentSave").disabled=!canEdit||r.loading||r.saving||r.invalidIds.size>0||!hasChanges;
  $("replenishmentSave").textContent=r.saving?"儲存中…":(hasChanges?"儲存補貨基準（"+r.dirty.size+"）":"儲存補貨基準");
 }
@@ -358,7 +358,6 @@ function renderReplenishmentSettings(){
 async function loadReplenishmentSettings(){
  const r=state.replenishment,companyId=$("company").value;
  if(!companyId){setReplenishmentStatus("請先選擇公司。",true);return;}
- if(r.dirty.size){setReplenishmentStatus("請先儲存目前頁面的修改，再搜尋或切換頁面。",true);return;}
  const token=++r.requestToken;r.loading=true;setReplenishmentStatus("正在載入商品補貨基準…");updateReplenishmentControls();
  try{
   const params=new URLSearchParams({limit:String(r.limit),offset:String(r.offset)});
@@ -366,7 +365,7 @@ async function loadReplenishmentSettings(){
   const data=await api("/companies/"+encodeURIComponent(companyId)+"/replenishment-settings?"+params.toString());
   if(token!==r.requestToken||companyId!==$("company").value)return;
   r.items=data.items||[];r.total=Number(data.total||0);r.loaded=true;r.loadedCompanyId=companyId;
-  renderReplenishmentSettings();setReplenishmentStatus("已載入 "+qty(r.items.length)+" 件商品。");
+  renderReplenishmentSettings();setReplenishmentStatus("已載入 "+qty(r.items.length)+" 件商品；未儲存修改 "+r.dirty.size+" 件。");
  }catch(error){if(token===r.requestToken)setReplenishmentStatus(error.message,true);}
  finally{if(token===r.requestToken){r.loading=false;updateReplenishmentControls();}}
 }
@@ -381,7 +380,10 @@ function handleReplenishmentInput(event){
  r.invalidIds.delete(id);input.removeAttribute("aria-invalid");
  const next=raw===""?null:raw;
  if(normalizeBaseline(next)===normalizeBaseline(item.reorder_point))r.dirty.delete(id);
- else r.dirty.set(id,{product_id:id,expected_reorder_point:item.reorder_point,reorder_point:next});
+ else{
+  if(!r.dirty.has(id)&&r.dirty.size>=200){input.value=String(item.reorder_point??"");setReplenishmentStatus("單次最多累積 200 件，請先儲存目前修改。",true);updateReplenishmentControls();return;}
+  r.dirty.set(id,{product_id:id,expected_reorder_point:item.reorder_point,reorder_point:next});
+ }
  setReplenishmentStatus("目前有 "+r.dirty.size+" 件修改尚未儲存。");updateReplenishmentControls();
 }
 async function saveReplenishmentSettings(){
@@ -477,15 +479,15 @@ $("replenishmentSettingsPanel").addEventListener("toggle",()=>{
 });
 $("replenishmentSettingsTable").addEventListener("input",handleReplenishmentInput);
 $("replenishmentSearchButton").addEventListener("click",()=>{
- const r=state.replenishment;if(r.dirty.size){setReplenishmentStatus("請先儲存目前修改，再搜尋。",true);return;}
+ const r=state.replenishment;
  r.query=$("replenishmentSearch").value.trim();r.offset=0;loadReplenishmentSettings();
 });
 $("replenishmentSearch").addEventListener("keydown",event=>{if(event.key==="Enter")$("replenishmentSearchButton").click();});
 $("replenishmentPrevious").addEventListener("click",()=>{
- const r=state.replenishment;if(!r.dirty.size&&r.offset>0){r.offset=Math.max(0,r.offset-r.limit);loadReplenishmentSettings();}
+ const r=state.replenishment;if(r.offset>0){r.offset=Math.max(0,r.offset-r.limit);loadReplenishmentSettings();}
 });
 $("replenishmentNext").addEventListener("click",()=>{
- const r=state.replenishment;if(!r.dirty.size&&r.offset+r.limit<r.total){r.offset+=r.limit;loadReplenishmentSettings();}
+ const r=state.replenishment;if(r.offset+r.limit<r.total){r.offset+=r.limit;loadReplenishmentSettings();}
 });
 $("replenishmentSave").addEventListener("click",saveReplenishmentSettings);
 last30();
