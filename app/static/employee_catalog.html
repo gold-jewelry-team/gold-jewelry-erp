@@ -184,6 +184,7 @@
     }
     function dateLabel(value){
       if(!value)return "—";
+      if(typeof value==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return value.replaceAll("-","/");
       const date=new Date(value);
       return Number.isNaN(date.getTime())?String(value):date.toLocaleString("zh-TW",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});
     }
@@ -246,6 +247,41 @@
         ?"毛利參考："+moneyLabel(margin.sales_amount,margin.currency_code)+" − "+moneyLabel(margin.acquisition_cost,margin.currency_code)+" − "+moneyLabel(margin.repair_cost,margin.currency_code)+" = "+moneyLabel(margin.estimated_margin,margin.currency_code)+ "。"+(margin.note||"")
         :(margin.note||"目前資料不足，無法安全估算毛利。"));
       content.append(note);
+      const timeline=data.timeline||[];
+      const timelineMeta=data.timeline_meta||{};
+      const timelineNote=node("div","trace-note"+(Number(timelineMeta.unresolved_movement_count||0)>0?" warning":""),(
+        "共 "+String(timelineMeta.timeline_event_count||timeline.length)+" 個事件｜"
+        +"庫存異動 "+String(timelineMeta.inventory_movement_count||0)+" 筆｜"
+        +"維修狀態 "+String(timelineMeta.repair_status_event_count||0)+" 筆。"
+        +(timelineMeta.unresolved_movement_count>0?" 有 "+timelineMeta.unresolved_movement_count+" 筆來源待核對。":"")
+        +(timelineMeta.note?" "+timelineMeta.note:"")
+      ));
+      content.append(timelineNote);
+      traceSection(content,"商品完整生命週期（最新在前）",timeline,"目前沒有可追溯的商品事件。",event=>{
+        const lines=[
+          event.document_no?"單據："+event.document_no:"",
+          event.site_name?"據點："+event.site_name:"",
+          event.detail||"",
+          event.from_location||event.to_location
+            ?"儲位："+(event.from_location||"—")+" → "+(event.to_location||"—")
+            :"",
+          event.quantity!==null&&event.quantity!==undefined
+            ?"異動數量："+formatNumber(event.quantity):"",
+          event.weight!==null&&event.weight!==undefined
+            ?"重量："+formatNumber(event.weight)+" "+weightUnitLabel(event.weight_unit_code):"",
+          event.amount!==null&&event.amount!==undefined
+            ?"金額："+moneyLabel(event.amount,event.currency_code):"",
+          event.note?"備註："+event.note:"",
+          event.source_resolved===false?"來源連結未能精確核對，請查看原始庫存流水。":""
+        ];
+        const card=traceRow(
+          dateLabel(event.occurred_at)+" · "+(event.title||"商品事件"),
+          lines,
+          null,
+          event.source_resolved===false
+        );
+        return card;
+      });
       traceSection(content,"實際採購入庫成本",data.purchase_receipts||[],"目前查無可連結的採購入庫流水。",item=>traceRow(
         item.purchase_no+" · "+(item.supplier_name||"未提供供應商"),
         [
@@ -282,7 +318,7 @@
       const content=$("costTraceContent");
       dialog.hidden=false;
       document.body.style.overflow="hidden";
-      content.replaceChildren(node("div","empty","正在彙整採購、維修與銷售來源…"));
+      content.replaceChildren(node("div","empty","正在彙整商品生命週期、庫存、維修與銷售來源…"));
       $("closeCostTrace").focus();
       try{
         const base="/companies/"+encodeURIComponent(companyId)+"/products/"+encodeURIComponent(product.id)+"/cost-trace";
@@ -328,7 +364,7 @@
         card.append(details);
         if(allowed.costTrace){
           const actions=node("div","trace-actions");
-          const traceButton=node("button","trace-button","查看成本／毛利追溯");
+          const traceButton=node("button","trace-button","查看商品完整履歷／成本");
           traceButton.type="button";
           traceButton.addEventListener("click",()=>openCostTrace(product));
           actions.append(traceButton);
@@ -444,7 +480,7 @@
         allowed.products=hasAllView(currentMembership,"products.view");
         allowed.inventory=hasAllView(currentMembership,"inventory.view")&&allowed.products;
         allowed.costTrace=[
-          "purchases.view","sales.view","sales_returns.view","repairs.view",
+          "purchases.view","inventory.view","sales.view","sales_returns.view","repairs.view",
           "supplier_payables.view","suppliers.view"
         ].every(code=>hasAllView(currentMembership,code));
         if(!allowed.products&&!allowed.inventory){
