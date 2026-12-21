@@ -44,6 +44,29 @@
     .detail small{display:block;font-size:11px;color:#68746b}
     .detail strong{display:block;font-size:13px;margin-top:3px;overflow-wrap:anywhere}
     .empty{padding:22px 8px;text-align:center;color:#6b756e;font-size:13px;line-height:1.7}
+    .trace-actions{display:flex;justify-content:flex-end;margin-top:10px}
+    .trace-button{width:100%;min-height:44px;background:#f8f2e5;border:1px solid #e5d2a6;color:#6f5420}
+    .trace-backdrop{position:fixed;inset:0;z-index:1200;background:#17231ac7;display:flex;align-items:center;justify-content:center;padding:12px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}
+    .trace-dialog{width:min(760px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:#fffdf8;border:1px solid #e4d7bb;border-radius:16px;padding:14px;box-shadow:0 18px 55px #0004}
+    .trace-dialog-head{position:sticky;top:-14px;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;margin:-14px -14px 12px;padding:12px 14px;background:#fffdf8;border-bottom:1px solid #e8e1d4}
+    .trace-dialog-head h2{font-size:17px;margin:0;line-height:1.4}
+    .trace-close{flex:none;min-width:64px;background:#edf1ed;color:#263b30}
+    .trace-product-title{font-weight:800;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+    .trace-product-code{font-size:12px;color:#647166;margin-top:2px}
+    .trace-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+    .trace-metric{min-width:0;padding:10px;border:1px solid #e5e8e1;border-radius:11px;background:#f7f8f4}
+    .trace-metric small{display:block;color:#68746b;font-size:11px}
+    .trace-metric strong{display:block;margin-top:4px;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+    .trace-note{border:1px solid #e4dfcf;border-radius:10px;background:#faf7ee;padding:11px;font-size:12px;line-height:1.65;color:#5e543f;margin:10px 0 14px}
+    .trace-note.warning{background:#fff6e6;border-color:#ecd7ae;color:#75551f}
+    .trace-section{margin-top:16px}
+    .trace-section h3{font-size:14px;margin:0 0 8px;color:#304337}
+    .trace-row{border:1px solid #e7e9e3;border-radius:10px;padding:10px;margin-top:7px;background:#fff}
+    .trace-row strong{display:block;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+    .trace-row span,.trace-row small{display:block;color:#667168;font-size:12px;line-height:1.6;margin-top:3px;overflow-wrap:anywhere}
+    .trace-row .trace-amount{font-weight:800;color:#344d3d;font-size:14px}
+    .trace-row .trace-void{color:#9b4b3f}
+    @media(max-width:420px){.trace-dialog{padding:12px;border-radius:13px}.trace-dialog-head{margin:-12px -12px 10px;padding:10px 12px}.trace-metrics{gap:6px}.trace-metric{padding:8px}.trace-metric strong{font-size:13px}}
     [hidden]{display:none!important}
     @media(min-width:600px){header{padding-left:16px;padding-right:16px}main{padding-top:18px}.panel{padding:16px}}
   </style>
@@ -91,6 +114,17 @@
       </div>
     </section>
   </main>
+  <div id="costTraceDialog" class="trace-backdrop" hidden>
+    <section class="trace-dialog" role="dialog" aria-modal="true" aria-labelledby="costTraceTitle">
+      <div class="trace-dialog-head">
+        <h2 id="costTraceTitle">商品成本與毛利追溯</h2>
+        <button id="closeCostTrace" class="trace-close" type="button">關閉</button>
+      </div>
+      <div id="costTraceContent" aria-live="polite">
+        <div class="empty">正在載入成本來源…</div>
+      </div>
+    </section>
+  </div>
   <script>
     const $=id=>document.getElementById(id);
     const params=new URLSearchParams(window.location.search);
@@ -141,6 +175,104 @@
       box.append(node("strong","",value===null||value===undefined||value===""?"—":String(value)));
       return box;
     }
+    function moneyLabel(value,currency){
+      if(value===null||value===undefined||value==="")return "—";
+      const number=Number(value);
+      if(!Number.isFinite(number))return "—";
+      const amount=number.toLocaleString("zh-TW",{minimumFractionDigits:0,maximumFractionDigits:2});
+      return currency==="TWD"?"NT$ "+amount:(currency||"")+" "+amount;
+    }
+    function dateLabel(value){
+      if(!value)return "—";
+      const date=new Date(value);
+      return Number.isNaN(date.getTime())?String(value):date.toLocaleString("zh-TW",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});
+    }
+    function traceMetric(parent,label,value){
+      const box=node("div","trace-metric");
+      box.append(node("small","",label));
+      box.append(node("strong","",value));
+      parent.append(box);
+    }
+    function traceSection(parent,title,rows,emptyText,renderRow){
+      const section=node("section","trace-section");
+      section.append(node("h3","",title+"（"+rows.length+"）"));
+      if(!rows.length)section.append(node("div","empty",emptyText));
+      else rows.forEach(item=>section.append(renderRow(item)));
+      parent.append(section);
+    }
+    function traceRow(title,lines,amount,warning){
+      const card=node("article","trace-row");
+      card.append(node("strong","",title));
+      (lines||[]).filter(Boolean).forEach(line=>card.append(node("span","",line)));
+      if(amount!==undefined&&amount!==null)card.append(node("span",warning?"trace-void":"trace-amount",amount));
+      return card;
+    }
+    function renderCostTrace(data){
+      const content=$("costTraceContent");
+      content.replaceChildren();
+      const summary=data.summary||{};
+      const margin=data.margin_reference||{};
+      const product=data.product||{};
+      const title=node("div","trace-product-title",(product.name||"未命名商品"));
+      content.append(title);
+      content.append(node("div","trace-product-code",(product.product_code||"—")+"　"+(product.barcode||"未設定條碼")));
+      const metrics=node("div","trace-metrics");
+      traceMetric(metrics,"可追溯進貨來源",String(summary.purchase_source_count||0)+" 筆");
+      traceMetric(metrics,"進貨單位成本",summary.acquisition_cost_per_item===null?"多筆／未建立":moneyLabel(summary.acquisition_cost_per_item,summary.acquisition_currency_code));
+      traceMetric(metrics,"有效維修委外成本",moneyLabel(summary.active_repair_cost_total,summary.repair_currency_code||"TWD"));
+      traceMetric(metrics,"完成銷售／退貨",String(summary.completed_sale_count||0)+" 筆／"+String(summary.return_count||0)+" 筆");
+      content.append(metrics);
+      const note=node("div","trace-note"+(margin.available?"":" warning"),margin.available
+        ?"毛利參考："+moneyLabel(margin.sales_amount,margin.currency_code)+" − "+moneyLabel(margin.acquisition_cost,margin.currency_code)+" − "+moneyLabel(margin.repair_cost,margin.currency_code)+" = "+moneyLabel(margin.estimated_margin,margin.currency_code)+ "。"+(margin.note||"")
+        :(margin.note||"目前資料不足，無法安全估算毛利。"));
+      content.append(note);
+      traceSection(content,"實際採購入庫成本",data.purchase_receipts||[],"目前查無可連結的採購入庫流水。",item=>traceRow(
+        item.purchase_no+" · "+(item.supplier_name||"未提供供應商"),
+        [
+          "進貨日期："+(item.purchase_date||"—")+"｜入庫："+dateLabel(item.received_at),
+          "入庫數量："+formatNumber(item.received_quantity)+"｜櫃位："+([item.location_code,item.location_name].filter(Boolean).join(" ")||"—"),
+          "單位成本："+moneyLabel(item.unit_cost,item.currency_code)+"｜單位工錢："+moneyLabel(item.cost_labor_fee,item.currency_code)
+        ],
+        "每件成本："+moneyLabel(item.unit_total_cost,item.currency_code)
+      ));
+      traceSection(content,"維修供應商帳單分攤",data.repair_costs||[],"此商品目前沒有連結維修供應商帳單分攤。",item=>traceRow(
+        item.repair_no+" · "+(item.requested_work||"維修項目"),
+        [
+          "供應商："+(item.supplier_name||"—")+"｜帳單："+(item.bill_no||"—")+"｜日期："+(item.bill_date||"—"),
+          "維修狀態："+(item.repair_status||"—")+"｜帳單狀態："+(item.bill_status||"—"),
+          item.included_in_active_cost?"已列入有效維修成本":"作廢帳單，保留歷史但不列入成本"
+        ],
+        moneyLabel(item.allocated_amount,item.currency_code),
+        !item.included_in_active_cost
+      ));
+      traceSection(content,"銷售與退貨紀錄",data.sales||[],"目前沒有連結此商品的銷售明細。",item=>{
+        const lines=[
+          "銷售狀態："+(item.sale_status==="COMPLETED"?"已完成":item.sale_status==="VOID"?"已作廢":"草稿")+"｜日期："+dateLabel(item.completed_at),
+          "銷售小計："+moneyLabel(item.subtotal,item.currency_code)+"｜刷卡費："+moneyLabel(item.card_fee,item.currency_code)+"｜結帳金額："+moneyLabel(item.final_amount,item.currency_code)
+        ];
+        (item.returns||[]).forEach(returned=>lines.push("退貨："+returned.return_no+"｜"+dateLabel(returned.returned_at)+"｜沖回 "+moneyLabel(returned.reversed_amount,returned.currency_code)));
+        return traceRow(item.sale_no+" · 明細 "+item.line_no,lines);
+      });
+    }
+    async function openCostTrace(product){
+      const dialog=$("costTraceDialog");
+      const content=$("costTraceContent");
+      dialog.hidden=false;
+      document.body.style.overflow="hidden";
+      content.replaceChildren(node("div","empty","正在彙整採購、維修與銷售來源…"));
+      $("closeCostTrace").focus();
+      try{
+        const base="/companies/"+encodeURIComponent(companyId)+"/products/"+encodeURIComponent(product.id)+"/cost-trace";
+        const data=await fetchJson(base);
+        renderCostTrace(data);
+      }catch(error){
+        content.replaceChildren(node("div","notice error",error.message||"目前無法載入成本追溯資料。"));
+      }
+    }
+    function closeCostTrace(){
+      $("costTraceDialog").hidden=true;
+      document.body.style.overflow="";
+    }
     function renderProducts(rows){
       const list=$("items");
       list.replaceChildren();
@@ -171,6 +303,14 @@
         if(product.chain_length)details.append(detail("鍊長",product.chain_length));
         if(product.style_code)details.append(detail("款式",product.style_code));
         card.append(details);
+        if(allowed.costTrace){
+          const actions=node("div","trace-actions");
+          const traceButton=node("button","trace-button","查看成本／毛利追溯");
+          traceButton.type="button";
+          traceButton.addEventListener("click",()=>openCostTrace(product));
+          actions.append(traceButton);
+          card.append(actions);
+        }
         list.append(card);
       });
       $("count").textContent="共 "+rows.length+" 筆商品";
@@ -280,6 +420,10 @@
         }
         allowed.products=hasAllView(currentMembership,"products.view");
         allowed.inventory=hasAllView(currentMembership,"inventory.view")&&allowed.products;
+        allowed.costTrace=[
+          "purchases.view","sales.view","sales_returns.view","repairs.view",
+          "supplier_payables.view","suppliers.view"
+        ].every(code=>hasAllView(currentMembership,code));
         if(!allowed.products&&!allowed.inventory){
           setStatus("目前尚未授予商品或庫存查詢權限。請聯絡公司管理者設定。","warning");
           return;
@@ -296,6 +440,13 @@
     }
     $("productsTab").addEventListener("click",()=>allowed.products&&setView("products"));
     $("inventoryTab").addEventListener("click",()=>allowed.inventory&&setView("inventory"));
+    $("closeCostTrace").addEventListener("click",closeCostTrace);
+    $("costTraceDialog").addEventListener("click",event=>{
+      if(event.target===$("costTraceDialog"))closeCostTrace();
+    });
+    document.addEventListener("keydown",event=>{
+      if(event.key==="Escape"&&!$("costTraceDialog").hidden)closeCostTrace();
+    });
     $("searchButton").addEventListener("click",()=>{
       if(activeView==="products")loadCurrentView();
       else renderInventory(applyLocalSearch(currentRows));
