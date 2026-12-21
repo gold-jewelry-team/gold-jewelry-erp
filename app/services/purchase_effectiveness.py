@@ -13,6 +13,7 @@ from app.models.product import Product
 from app.models.purchase import Purchase
 from app.models.site import Site
 from app.models.supplier import Supplier
+from app.models.storage_location import StorageLocation
 
 
 TAIPEI = ZoneInfo("Asia/Taipei")
@@ -87,8 +88,8 @@ def build_purchase_effectiveness(
         )).all()
     } if product_ids else {}
 
-    receipt_dates: dict[UUID, list[date]] = defaultdict(list)
-    receipt_quantities: dict[UUID, Decimal] = defaultdict(lambda: ZERO)
+    receipt_movements: dict[UUID, list[InventoryMovement]] = defaultdict(list)
+    receipt_locations = {}
     if line_ids:
         movements = db.scalars(
             select(InventoryMovement)
@@ -104,10 +105,18 @@ def build_purchase_effectiveness(
             .order_by(InventoryMovement.occurred_at.asc(), InventoryMovement.created_at.asc())
         ).all()
         for movement in movements:
-            receipt_quantities[movement.reference_id] += movement.quantity
-            receipt_day = _taipei_date(movement.occurred_at)
-            if receipt_day is not None:
-                receipt_dates[movement.reference_id].append(receipt_day)
+            receipt_movements[movement.reference_id].append(movement)
+        location_ids = {
+            movement.to_location_id for movement in movements
+            if movement.to_location_id is not None
+        }
+        if location_ids:
+            receipt_locations = {
+                row.id: row
+                for row in db.scalars(select(StorageLocation).where(
+                    StorageLocation.id.in_(location_ids)
+                )).all()
+            }
 
     as_of = datetime.now(TAIPEI).date()
     supplier_totals: dict[UUID, dict] = {}
@@ -136,12 +145,35 @@ def build_purchase_effectiveness(
             ordered = Decimal(line.quantity or ZERO)
             received = Decimal(line.received_quantity or ZERO)
             remaining = max(ordered - received, ZERO)
-            dates = receipt_dates.get(line.id, [])
-            ledger_received = receipt_quantities.get(line.id, ZERO)
-            trace_complete = ledger_received == received
+            line_movements = receipt_movements.get(line.id, [])
+            ledger_received = sum(
+                (Decimal(row.quantity or ZERO) for row in line_movements), ZERO
+            )
+            movements_in_scope = all(
+                row.site_id == purchase.site_id
+                and row.product_id == line.product_id
+                and row.from_location_id is None
+                and row.to_location_id is not None
+                and receipt_locations.get(row.to_location_id) is not None
+                and receipt_locations[row.to_location_id].site_id == purchase.site_id
+                for row in line_movements
+            )
+            trace_complete = ledger_received == received and movements_in_scope
             if not trace_complete:
                 trace_gap_line_count += 1
                 all_lines_traced = False
+            dates = [
+                receipt_day
+                for row in line_movements
+                if row.site_id == purchase.site_id
+                and row.product_id == line.product_id
+                and row.from_location_id is None
+                and row.to_location_id is not None
+                and receipt_locations.get(row.to_location_id) is not None
+                and receipt_locations[row.to_location_id].site_id == purchase.site_id
+                for receipt_day in [_taipei_date(row.occurred_at)]
+                if receipt_day is not None
+            ]
             first_receipt = min(dates) if dates else None
             last_receipt = max(dates) if dates else None
             if received > ZERO:
@@ -170,7 +202,7 @@ def build_purchase_effectiveness(
                 "last_receipt_date": last_receipt.isoformat() if last_receipt else None,
                 "receipt_trace_complete": trace_complete,
                 "receipt_trace_note": (
-                    "已收數量與入庫流水不一致，交期不納入平均"
+                    "驗收入庫流水數量或商品／據點／儲位不一致，交期不納入平均"
                     if not trace_complete else None
                 ),
                 "is_overdue": line_overdue,
