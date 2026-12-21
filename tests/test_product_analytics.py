@@ -339,6 +339,16 @@ def test_product_analytics_api_calculates_stock_age_sales_and_company_owned_repa
         assert replenishment["transfer_quantity"] == "1"
         assert replenishment["transfer_event_count"] == 1
         assert sum(Decimal(item["receipt_quantity"]) for item in replenishment["monthly_trend"]) == Decimal("2")
+        smart = result["smart_replenishment"]
+        assert smart["summary"]["recommendation_count"] == 1
+        assert smart["summary"]["below_reorder_point_count"] == 1
+        assert smart["summary"]["unconfigured_reorder_point_count"] == 1
+        assert smart["recommendation_items"][0]["product_code"] == "AN-OLD-001"
+        assert smart["recommendation_items"][0]["suggested_replenishment_quantity"] == "1"
+        assert smart["unconfigured_items"][0]["product_code"] == "AN-NEW-001"
+        assert smart["unconfigured_items"][0]["recent_30d_sales_out_quantity"] == "1"
+        assert smart["unconfigured_items"][0]["recent_90d_sales_out_quantity"] == "1"
+        assert Decimal(smart["unconfigured_items"][0]["estimated_stock_cover_days"]) > Decimal("30")
         assert sum(Decimal(item["sales_out_quantity"]) for item in replenishment["monthly_trend"]) == Decimal("1")
         assert sum(Decimal(item["transfer_quantity"]) for item in replenishment["monthly_trend"]) == Decimal("1")
 
@@ -386,3 +396,110 @@ def test_product_analytics_permissions_are_full_company_and_not_own_scoped():
     required = additional_permissions_for_request(path, "GET")
     assert all(code.endswith(".view") for code in required)
     assert len(required) == 6
+
+def test_smart_replenishment_warns_on_short_cover_without_inventing_order_quantity():
+    engine, (company_id, period_start, period_end) = _product_analytics_context()
+    try:
+        TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+        db = TestSession()
+        try:
+            product = db.query(Product).filter_by(
+                company_id=company_id, product_code="AN-NEW-001"
+            ).one()
+            site = db.query(Site).filter_by(company_id=company_id).one()
+            location = db.query(StorageLocation).filter_by(site_id=site.id).first()
+            db.add(InventoryMovement(
+                company_id=company_id,
+                site_id=site.id,
+                product_id=product.id,
+                movement_type="SALE",
+                from_location_id=location.id,
+                quantity=Decimal("2"),
+                occurred_at=datetime.now(timezone.utc) - timedelta(days=1),
+            ))
+            db.commit()
+        finally:
+            db.close()
+
+        client = TestClient(app)
+        response = client.get(
+            f"/companies/{company_id}/product-analytics",
+            params={
+                "period_start": period_start.isoformat(),
+                "period_end": period_end.isoformat(),
+            },
+        )
+        assert response.status_code == 200, response.text
+        smart = response.json()["smart_replenishment"]
+        item = next(
+            row for row in smart["recommendation_items"]
+            if row["product_code"] == "AN-NEW-001"
+        )
+        assert item["status_code"] == "LOW_STOCK_COVERAGE"
+        assert item["current_on_hand_quantity"] == "0"
+        assert item["recent_30d_sales_out_quantity"] == "3"
+        assert item["recent_90d_sales_out_quantity"] == "3"
+        assert item["estimated_stock_cover_days"] == "0"
+        assert item["suggested_replenishment_quantity"] is None
+        assert smart["summary"]["low_coverage_count"] == 1
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+def test_smart_replenishment_blocks_quantity_suggestion_for_negative_stock():
+    engine, (company_id, period_start, period_end) = _product_analytics_context()
+    try:
+        TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+        db = TestSession()
+        try:
+            product = db.query(Product).filter_by(
+                company_id=company_id, product_code="AN-NEW-001"
+            ).one()
+            site = db.query(Site).filter_by(company_id=company_id).one()
+            location = db.query(StorageLocation).filter_by(site_id=site.id).first()
+            db.add(InventoryMovement(
+                company_id=company_id,
+                site_id=site.id,
+                product_id=product.id,
+                movement_type="SALE",
+                from_location_id=location.id,
+                quantity=Decimal("3"),
+                occurred_at=datetime.now(timezone.utc) - timedelta(days=1),
+            ))
+            db.commit()
+        finally:
+            db.close()
+
+        client = TestClient(app)
+        response = client.get(
+            f"/companies/{company_id}/product-analytics",
+            params={
+                "period_start": period_start.isoformat(),
+                "period_end": period_end.isoformat(),
+            },
+        )
+        assert response.status_code == 200, response.text
+        smart = response.json()["smart_replenishment"]
+        item = next(
+            row for row in smart["recommendation_items"]
+            if row["product_code"] == "AN-NEW-001"
+        )
+        assert item["status_code"] == "NEGATIVE_STOCK"
+        assert item["current_on_hand_quantity"] == "-1"
+        assert item["estimated_stock_cover_days"] is None
+        assert item["suggested_replenishment_quantity"] is None
+        assert smart["summary"]["negative_stock_count"] == 1
+        assert smart["summary"]["low_coverage_count"] == 0
+        # Another fixture product is legitimately below its own positive
+        # reorder point; the negative-stock product must not inflate this count.
+        assert smart["summary"]["below_reorder_point_count"] == 1
+        assert all(
+            row["product_code"] != "AN-NEW-001"
+            for row in smart["recommendation_items"]
+            if row["status_code"] == "BELOW_REORDER_POINT"
+        )
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+

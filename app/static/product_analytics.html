@@ -150,6 +150,20 @@ td strong{color:#294b39}
  </details>
 
  <details class="panel">
+  <summary>智慧補貨建議清單 <span id="smartReplenishmentCount" class="pill">尚未查詢</span></summary>
+  <div class="details-body">
+   <p class="sub">結合目前存量與近 30／90 天銷售出庫速度。低於已設定補貨基準時顯示基準差額；銷售速度提醒不等於採購量。</p>
+   <div id="smartReplenishmentCards" class="cards"><div class="empty">查詢後顯示補貨建議</div></div>
+   <h3 class="section-subtitle">需要優先留意</h3>
+   <div id="smartReplenishmentItems"><div class="empty">尚未查詢</div></div>
+   <h3 class="section-subtitle">尚未設定補貨基準</h3>
+   <p class="muted">這些商品仍可查看近期銷售速度與預估庫存支撐天數；設定正數補貨基準後，系統才會計算補回基準的差額。</p>
+   <div id="unconfiguredReorderItems"><div class="empty">尚未查詢</div></div>
+   <p class="turnover-note" id="smartReplenishmentMethodNote"></p>
+  </div>
+ </details>
+
+ <details class="panel">
   <summary>久未銷售庫存 <span id="slowCount" class="pill">尚未查詢</span></summary>
   <div class="details-body">
    <p class="sub">預設以最近銷售日或最近入庫日較晚者作為商品活動日，連續 90 天沒有新活動且仍有存量才列入。沒有可判定日期的商品另行計數。</p>
@@ -253,6 +267,31 @@ function renderSales(data){
 function renderLowStock(rows){
  $("lowStock").innerHTML=table(["商品","目前存量","補貨基準","尚缺數量"],rows.map(r=>'<tr><td><strong>'+esc(r.product_code)+'</strong><br>'+esc(r.name)+'<div class="muted">'+esc(r.category_name)+'</div></td><td>'+qty(r.on_hand_quantity)+'</td><td>'+qty(r.reorder_point)+'</td><td><span class="pill">'+qty(r.shortage_quantity)+'</span></td></tr>'));
 }
+function renderSmartReplenishment(data){
+ const smart=data.smart_replenishment||{},s=smart.summary||{};
+ const items=smart.recommendation_items||[],unconfigured=smart.unconfigured_items||[];
+ $("smartReplenishmentCount").textContent=qty(s.recommendation_count||0)+" 項提醒";
+ $("smartReplenishmentCards").innerHTML=[
+  metric("優先注意商品",qty(s.recommendation_count||0)+" 件","含補貨基準不足、短天數支撐及負庫存"),
+  metric("低於補貨基準",qty(s.below_reorder_point_count||0)+" 件","只對已設定正數基準的商品計算"),
+  metric("預估支撐 ≤ "+qty(s.coverage_warning_days||30)+" 天",qty(s.low_coverage_count||0)+" 件","依近 90 天平均銷售出庫速度"),
+  metric("未設定補貨基準",qty(s.unconfigured_reorder_point_count||0)+" 件","未設定者不推算採購數量")
+ ].join("");
+ $("smartReplenishmentItems").innerHTML=table(
+  ["商品／提醒","目前存量","近 30／90 天售出","估計可支撐","基準差額"],
+  items.map(item=>{
+   const quantity=item.suggested_replenishment_quantity===null
+    ?(item.status_code==="NEGATIVE_STOCK"?"先盤點": "不推估")
+    :qty(item.suggested_replenishment_quantity)+" 件";
+   return '<tr><td><strong>'+esc(item.product_code)+'</strong><br>'+esc(item.name)+'<div class="pill">'+esc(item.status_label)+'</div><div class="muted">'+esc(item.suggestion_note)+'</div></td><td>'+qty(item.current_on_hand_quantity)+' 件</td><td>'+qty(item.recent_30d_sales_out_quantity)+'／'+qty(item.recent_90d_sales_out_quantity)+' 件</td><td>'+days(item.estimated_stock_cover_days)+'</td><td>'+esc(quantity)+'</td></tr>';
+  })
+ );
+ $("unconfiguredReorderItems").innerHTML=table(
+  ["商品","目前存量","近 30／90 天售出","近 90 天入庫","預估可支撐"],
+  unconfigured.map(item=>'<tr><td><strong>'+esc(item.product_code)+'</strong><br>'+esc(item.name)+'<div class="muted">'+esc(item.setup_note)+'</div></td><td>'+qty(item.current_on_hand_quantity)+' 件</td><td>'+qty(item.recent_30d_sales_out_quantity)+'／'+qty(item.recent_90d_sales_out_quantity)+' 件</td><td>'+qty(item.recent_90d_receipt_quantity)+' 件</td><td>'+days(item.estimated_stock_cover_days)+'</td></tr>')
+ );
+ $("smartReplenishmentMethodNote").textContent=smart.method_note||"";
+}
 function renderSlow(rows){
  $("slowStock").innerHTML=table(["商品","目前存量","最近銷售","最近入庫","距最近活動"],rows.map(r=>'<tr><td><strong>'+esc(r.product_code)+'</strong><br>'+esc(r.name)+'<div class="muted">'+esc(r.category_name)+'</div></td><td>'+qty(r.on_hand_quantity)+'</td><td>'+esc(r.last_sale_date||"尚無銷售")+'</td><td>'+esc(r.last_stock_in_date||"無入庫紀錄")+'</td><td><span class="pill">'+qty(r.inactive_days)+' 天</span></td></tr>'));
 }
@@ -302,6 +341,7 @@ async function queryReport(){
   renderTurnover(data);
   renderSales(data);
   renderLowStock(data.low_stock_items||[]);
+  renderSmartReplenishment(data);
   renderSlow(data.slow_moving_items||[]);
   renderTopSales((data.sales_summary||{}).top_products||[]);
   renderRepairs(data);

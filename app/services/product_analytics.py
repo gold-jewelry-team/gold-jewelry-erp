@@ -447,6 +447,227 @@ def _build_turnover_and_replenishment(
     return turnover, replenishment
 
 
+
+def _build_smart_replenishment_recommendations(
+    session: Session,
+    *,
+    company_id: UUID,
+    products: dict,
+    balances: dict,
+    now_local: datetime,
+) -> dict:
+    """Build read-only stock-risk prompts without inventing purchasing quantities.
+
+    A configured reorder point supports only a minimum-fill gap. Recent sales
+    velocity can flag short coverage, but it cannot define an order quantity
+    without lead-time, target-cover and pack-size rules.
+    """
+    warning_cover_days = 30
+    today = now_local.date()
+    now_utc = _utc_datetime(now_local)
+    cutoff_30 = datetime.combine(
+        today - timedelta(days=warning_cover_days - 1),
+        time.min,
+        tzinfo=BUSINESS_TIMEZONE,
+    ).astimezone(UTC)
+    cutoff_90 = datetime.combine(
+        today - timedelta(days=89),
+        time.min,
+        tzinfo=BUSINESS_TIMEZONE,
+    ).astimezone(UTC)
+
+    recent_rows = session.execute(
+        select(
+            InventoryMovement.product_id,
+            InventoryMovement.movement_type,
+            InventoryMovement.quantity,
+            InventoryMovement.occurred_at,
+        )
+        .where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.movement_type.in_(("SALE", "RECEIPT")),
+            InventoryMovement.occurred_at >= cutoff_90,
+            InventoryMovement.occurred_at <= now_utc,
+        )
+    ).all()
+
+    sales_30_by_product: dict[UUID, Decimal] = {}
+    sales_90_by_product: dict[UUID, Decimal] = {}
+    receipts_90_by_product: dict[UUID, Decimal] = {}
+    for product_id, movement_type, raw_quantity, occurred_at in recent_rows:
+        if product_id not in products:
+            continue
+        quantity = Decimal(raw_quantity or 0)
+        if movement_type == "SALE":
+            sales_90_by_product[product_id] = (
+                sales_90_by_product.get(product_id, ZERO) + quantity
+            )
+            if _utc_datetime(occurred_at) >= cutoff_30:
+                sales_30_by_product[product_id] = (
+                    sales_30_by_product.get(product_id, ZERO) + quantity
+                )
+        elif movement_type == "RECEIPT":
+            receipts_90_by_product[product_id] = (
+                receipts_90_by_product.get(product_id, ZERO) + quantity
+            )
+
+    recommendation_items = []
+    unconfigured_items = []
+    below_reorder_point_count = 0
+    low_coverage_count = 0
+    negative_stock_count = 0
+    unconfigured_count = 0
+
+    def _quantity_row(product_id: UUID, product: dict, balance: Decimal) -> dict:
+        sales_30 = sales_30_by_product.get(product_id, ZERO)
+        sales_90 = sales_90_by_product.get(product_id, ZERO)
+        receipts_90 = receipts_90_by_product.get(product_id, ZERO)
+        daily_sales_90 = sales_90 / Decimal("90")
+        cover_days = (
+            max(balance, ZERO) / daily_sales_90
+            if balance >= ZERO and daily_sales_90 > 0
+            else None
+        )
+        return {
+            "product_code": product["product_code"],
+            "name": product["name"],
+            "category_name": product["category_name"],
+            "current_on_hand_quantity": _decimal_text(balance),
+            "recent_30d_sales_out_quantity": _decimal_text(sales_30),
+            "recent_90d_sales_out_quantity": _decimal_text(sales_90),
+            "recent_90d_receipt_quantity": _decimal_text(receipts_90),
+            "estimated_stock_cover_days": (
+                _decimal_text(cover_days) if cover_days is not None else None
+            ),
+        }
+
+    for product_id, product in products.items():
+        if not product["is_active"]:
+            continue
+
+        balance = balances.get(product_id, ZERO)
+        row = _quantity_row(product_id, product, balance)
+        raw_reorder_point = product["reorder_point"]
+        reorder_point = (
+            Decimal(raw_reorder_point)
+            if raw_reorder_point is not None
+            else None
+        )
+        if reorder_point is not None and reorder_point <= 0:
+            reorder_point = None
+
+        if reorder_point is None:
+            unconfigured_count += 1
+            unconfigured_items.append({
+                **row,
+                "reorder_point": None,
+                "setup_note": "尚未設定正數補貨基準，系統不推算採購數量。",
+            })
+
+        cover_days = (
+            Decimal(row["estimated_stock_cover_days"])
+            if row["estimated_stock_cover_days"] is not None
+            else None
+        )
+        is_negative = balance < 0
+        below_reorder_point = (
+            not is_negative and reorder_point is not None and balance <= reorder_point
+        )
+        low_coverage = cover_days is not None and cover_days <= Decimal(
+            warning_cover_days
+        )
+
+        if is_negative:
+            negative_stock_count += 1
+        if below_reorder_point:
+            below_reorder_point_count += 1
+        if low_coverage:
+            low_coverage_count += 1
+
+        if not (is_negative or below_reorder_point or low_coverage):
+            continue
+
+        if is_negative:
+            status_code = "NEGATIVE_STOCK"
+            status_label = "負庫存，請先盤點"
+            suggestion_note = "先核對實際存量及庫存異動，不提供補貨數量。"
+            fill_quantity = None
+            sort_group = 0
+        elif below_reorder_point:
+            status_code = "BELOW_REORDER_POINT"
+            status_label = (
+                "低於補貨基準・銷售偏快"
+                if low_coverage
+                else "低於補貨基準"
+            )
+            fill_quantity = max(reorder_point - balance, ZERO)
+            suggestion_note = (
+                "數量僅代表補回已設定的最低基準差額；未納入交期、安全庫存及包裝量。"
+            )
+            sort_group = 1
+        else:
+            status_code = "LOW_STOCK_COVERAGE"
+            status_label = "近期銷售速度下，庫存約 30 天內可能不足"
+            fill_quantity = None
+            suggestion_note = (
+                "此為需求速度提醒；尚未設定補貨基準或目標庫存，不推算採購數量。"
+            )
+            sort_group = 2
+
+        recommendation_items.append({
+            **row,
+            "reorder_point": (
+                _decimal_text(reorder_point) if reorder_point is not None else None
+            ),
+            "status_code": status_code,
+            "status_label": status_label,
+            "suggested_replenishment_quantity": (
+                _decimal_text(fill_quantity) if fill_quantity is not None else None
+            ),
+            "suggestion_note": suggestion_note,
+        })
+        recommendation_items[-1]["_sort_key"] = (
+            sort_group,
+            cover_days if cover_days is not None else Decimal("999999"),
+            product["product_code"],
+        )
+
+    recommendation_items.sort(key=lambda item: item["_sort_key"])
+    for item in recommendation_items:
+        item.pop("_sort_key", None)
+    unconfigured_items.sort(
+        key=lambda item: (
+            item["estimated_stock_cover_days"] is None,
+            Decimal(item["estimated_stock_cover_days"])
+            if item["estimated_stock_cover_days"] is not None
+            else Decimal("999999"),
+            item["product_code"],
+        )
+    )
+
+    return {
+        "summary": {
+            "active_product_count": sum(
+                1 for product in products.values() if product["is_active"]
+            ),
+            "recommendation_count": len(recommendation_items),
+            "below_reorder_point_count": below_reorder_point_count,
+            "low_coverage_count": low_coverage_count,
+            "negative_stock_count": negative_stock_count,
+            "unconfigured_reorder_point_count": unconfigured_count,
+            "coverage_warning_days": warning_cover_days,
+        },
+        "recommendation_items": recommendation_items[:30],
+        "unconfigured_items": unconfigured_items[:50],
+        "method_note": (
+            "近 30／90 天銷售速度只計入 SALE 庫存出庫流水，退貨回庫不直接扣除；"
+            "近 90 天補貨只計入 RECEIPT 入庫。低於已設定補貨基準時，顯示補回該基準的差額，"
+            "不是採購單建議量；近 90 天平均銷售速度推估存量可支撐天數，"
+            "30 天內列為提醒，但沒有交期、目標庫存及包裝量時不推算採購量。"
+            "負庫存需先盤點；未設定正數補貨基準的商品會另外列示。"
+        ),
+    }
+
 def build_company_product_analytics(
     session: Session,
     *,
@@ -766,6 +987,13 @@ def build_company_product_analytics(
         start_at=start_at,
         end_at=end_at,
     )
+    smart_replenishment = _build_smart_replenishment_recommendations(
+        session,
+        company_id=company_id,
+        products=products,
+        balances=balances,
+        now_local=now_local,
+    )
 
     return {
         "company_id": str(company_id),
@@ -807,6 +1035,7 @@ def build_company_product_analytics(
         },
         "turnover_analysis": turnover_analysis,
         "replenishment_trend": replenishment_trend,
+        "smart_replenishment": smart_replenishment,
         "valuation_note": (
             "本頁不計算庫存總值或全公司商品毛利：目前沒有可安全套用到所有現存庫存的 FIFO／"
             "移動平均成本政策，且多批進貨、舊金折抵與部分歷史來源仍需逐件核對。"
