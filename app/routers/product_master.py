@@ -1,4 +1,5 @@
 import re
+from datetime import timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
@@ -468,6 +469,7 @@ def list_product_label_lots(
     return result
 
 
+
 @router.get(
     "/companies/{company_id}/products/{product_id}/cost-trace",
 )
@@ -488,6 +490,13 @@ def get_product_cost_trace(
     def money(value: Decimal | None) -> str:
         return format(Decimal(value or 0), "f")
 
+    def as_utc(value):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
     receipt_rows = db.execute(
         select(InventoryMovement, PurchaseLine, Purchase, Supplier, StorageLocation)
         .join(PurchaseLine, PurchaseLine.id == InventoryMovement.reference_id)
@@ -503,6 +512,7 @@ def get_product_cost_trace(
                 InventoryMovement.reference_type.like("PR-%"),
             ),
             Purchase.company_id == company_id,
+            Purchase.site_id == InventoryMovement.site_id,
             PurchaseLine.product_id == product_id,
         )
         .order_by(
@@ -546,13 +556,31 @@ def get_product_cost_trace(
             SupplierBill,
             Supplier,
         )
-        .join(RepairOrderLine, RepairOrderLine.repair_order_id == RepairOrder.id)
+        .join(
+            RepairOrderLine,
+            and_(
+                RepairOrderLine.repair_order_id == RepairOrder.id,
+                RepairOrderLine.company_id == RepairOrder.company_id,
+            ),
+        )
         .join(
             SupplierBillRepairAllocation,
-            SupplierBillRepairAllocation.repair_order_line_id == RepairOrderLine.id,
+            and_(
+                SupplierBillRepairAllocation.repair_order_line_id == RepairOrderLine.id,
+                SupplierBillRepairAllocation.company_id == RepairOrder.company_id,
+            ),
         )
-        .join(SupplierBill, SupplierBill.id == SupplierBillRepairAllocation.bill_id)
-        .join(Supplier, Supplier.id == SupplierBill.supplier_id)
+        .join(
+            SupplierBill,
+            and_(
+                SupplierBill.id == SupplierBillRepairAllocation.bill_id,
+                SupplierBill.company_id == RepairOrder.company_id,
+            ),
+        )
+        .join(Supplier, and_(
+            Supplier.id == SupplierBill.supplier_id,
+            Supplier.company_id == SupplierBill.company_id,
+        ))
         .where(
             RepairOrder.company_id == company_id,
             RepairOrderLine.company_id == company_id,
@@ -560,6 +588,7 @@ def get_product_cost_trace(
             RepairOrderLine.product_id == product_id,
             SupplierBill.company_id == company_id,
             SupplierBillRepairAllocation.company_id == company_id,
+            SupplierBill.site_id == RepairOrder.site_id,
         )
         .order_by(
             SupplierBill.bill_date.asc(),
@@ -569,20 +598,29 @@ def get_product_cost_trace(
     ).all()
 
     repair_costs = []
-    active_repair_cost_total = Decimal("0.00")
-    active_repair_currencies: set[str] = set()
+    repair_cost_components = []
+    active_repair_cost_by_currency: dict[str, Decimal] = {}
     for order, line, allocation, bill, supplier in repair_rows:
         is_active_cost = bill.status != "VOID"
         amount = Decimal(allocation.amount or 0)
         if is_active_cost:
-            active_repair_cost_total += amount
-            active_repair_currencies.add(bill.currency_code)
+            currency = (bill.currency_code or "").upper()
+            active_repair_cost_by_currency[currency] = (
+                active_repair_cost_by_currency.get(currency, Decimal("0.00")) + amount
+            )
+        repair_cost_components.append({
+            "amount": amount,
+            "currency_code": (bill.currency_code or "").upper(),
+            "is_active": is_active_cost,
+            "completed_at": line.completed_at,
+        })
         repair_costs.append({
             "repair_order_id": str(order.id),
             "repair_no": order.repair_no,
             "repair_line_id": str(line.id),
             "requested_work": line.requested_work,
             "repair_status": line.status,
+            "repair_completed_at": line.completed_at,
             "supplier_name": supplier.name,
             "bill_id": str(bill.id),
             "bill_no": bill.bill_no,
@@ -591,6 +629,11 @@ def get_product_cost_trace(
             "currency_code": bill.currency_code,
             "allocated_amount": money(amount),
             "included_in_active_cost": is_active_cost,
+            "included_in_margin_reference": False,
+            "margin_treatment": (
+                "作廢帳單，不列入有效成本"
+                if not is_active_cost else "需搭配銷售日期判斷"
+            ),
         })
 
     sale_rows = db.execute(
@@ -607,17 +650,25 @@ def get_product_cost_trace(
     ).all()
 
     return_rows = db.execute(
-        select(SaleReturn, SaleReturnLine, SaleLine)
+        select(SaleReturn, SaleReturnLine, Sale, SaleLine)
+        .join(Sale, Sale.id == SaleReturn.sale_id)
         .join(SaleReturnLine, SaleReturnLine.return_id == SaleReturn.id)
-        .join(SaleLine, SaleLine.id == SaleReturnLine.sale_line_id)
+        .join(
+            SaleLine,
+            and_(
+                SaleLine.id == SaleReturnLine.sale_line_id,
+                SaleLine.sale_id == Sale.id,
+            ),
+        )
         .where(
             SaleReturn.company_id == company_id,
+            Sale.company_id == company_id,
             SaleLine.product_id == product_id,
         )
         .order_by(SaleReturn.created_at.asc(), SaleReturnLine.created_at.asc())
     ).all()
     returns_by_sale_line: dict[UUID, list[dict]] = {}
-    for returned, return_line, sale_line in return_rows:
+    for returned, return_line, sale, sale_line in return_rows:
         returns_by_sale_line.setdefault(sale_line.id, []).append({
             "return_no": returned.return_no,
             "returned_at": returned.created_at,
@@ -640,6 +691,9 @@ def get_product_cost_trace(
             "subtotal": money(line.subtotal),
             "card_fee": money(line.card_fee),
             "final_amount": money(line.final_amount),
+            "old_gold_weight": money(line.old_gold_weight),
+            "adjusted_old_gold_weight": money(line.adjusted_old_gold_weight),
+            "trade_in_source": line.trade_in_source,
             "returns": line_returns,
         })
         if sale.status == "COMPLETED":
@@ -653,7 +707,29 @@ def get_product_cost_trace(
             Decimal(purchase_line.unit_cost or 0)
             + Decimal(purchase_line.cost_labor_fee or 0)
         )
-        acquisition_currency = purchase.currency_code
+        acquisition_currency = (purchase.currency_code or "").upper()
+
+    single_sale = completed_sales[0] if len(completed_sales) == 1 else None
+    eligible_repair_cost = Decimal("0.00")
+    eligible_repair_currencies: set[str] = set()
+    repair_completion_unknown = False
+    if single_sale and single_sale[0].completed_at is not None:
+        sale_completed_at = as_utc(single_sale[0].completed_at)
+        for index, component in enumerate(repair_cost_components):
+            if not component["is_active"]:
+                continue
+            repair_completed_at = as_utc(component["completed_at"])
+            if repair_completed_at is None:
+                repair_completion_unknown = True
+                repair_costs[index]["margin_treatment"] = "維修完成日期缺漏，無法判定銷售前後"
+                continue
+            if repair_completed_at <= sale_completed_at:
+                eligible_repair_cost += component["amount"]
+                eligible_repair_currencies.add(component["currency_code"])
+                repair_costs[index]["included_in_margin_reference"] = True
+                repair_costs[index]["margin_treatment"] = "維修於銷售完成前，已列入毛利參考"
+            else:
+                repair_costs[index]["margin_treatment"] = "維修於銷售完成後，不列入本次銷售毛利"
 
     margin_available = False
     margin_reason = ""
@@ -665,6 +741,10 @@ def get_product_cost_trace(
         margin_reason = "需恰有一筆完成銷售；目前無法把多次銷售與退貨安全分配至各批進貨成本。"
     elif completed_sales[0][2]:
         margin_reason = "這筆完成銷售已有退貨紀錄，需先核對退貨後是否再次銷售。"
+    elif completed_sales[0][0].completed_at is None:
+        margin_reason = "銷售完成時間缺漏，無法判斷維修費用是否發生於銷售之前。"
+    elif Decimal(completed_sales[0][1].old_gold_weight or 0) > 0:
+        margin_reason = "此筆銷售有舊金折抵，舊金入庫價值與後續處理尚未納入，暫不計算毛利。"
     elif len(purchase_lines) != 1:
         margin_reason = (
             "找不到可追溯的實際入庫成本。"
@@ -675,22 +755,32 @@ def get_product_cost_trace(
         margin_reason = "進貨成本不是新臺幣，且目前沒有可用於毛利換算的匯率快照。"
     elif completed_sales[0][0].currency_code != "TWD":
         margin_reason = "銷售幣別不是新臺幣，且目前沒有可用於毛利換算的匯率快照。"
-    elif active_repair_currencies - {"TWD"}:
-        margin_reason = "維修供應商請款包含非新臺幣金額，無法安全合併計算。"
+    elif repair_completion_unknown:
+        margin_reason = "有維修成本分攤缺少維修完成日期，無法確認是否屬於銷售前成本。"
+    elif eligible_repair_currencies - {"TWD"}:
+        margin_reason = "銷售前維修供應商請款包含非新臺幣金額，無法安全合併計算。"
     elif acquisition_cost is None or acquisition_cost <= 0:
         margin_reason = "採購入庫成本為 0 或未填，為避免高估毛利，暫不計算。"
     else:
         sale, sale_line, _line_returns = completed_sales[0]
         sales_amount = Decimal(sale_line.subtotal or 0)
-        repair_cost_for_margin = active_repair_cost_total
+        repair_cost_for_margin = eligible_repair_cost
         estimated_margin = sales_amount - acquisition_cost - repair_cost_for_margin
         margin_currency = "TWD"
         margin_available = True
         margin_reason = (
-            "以唯一可追溯進貨成本、唯一完成銷售及有效維修供應商帳單分攤估算；"
-            "採用銷售明細小計，不含刷卡費，未扣除其他營運費用，僅供商品毛利參考。"
+            "以唯一可追溯進貨成本、唯一完成銷售及銷售前有效維修供應商帳單分攤估算；"
+            "採用銷售明細小計，不含刷卡費及舊金折抵，未扣除其他營運費用，僅供商品毛利參考。"
         )
 
+    single_repair_currency = next(iter(active_repair_cost_by_currency), "TWD") if len(active_repair_cost_by_currency) <= 1 else None
+    single_repair_total = (
+        money(next(iter(active_repair_cost_by_currency.values())))
+        if len(active_repair_cost_by_currency) == 1
+        else money(Decimal("0.00"))
+        if not active_repair_cost_by_currency
+        else None
+    )
     return {
         "product": {
             "id": str(product.id),
@@ -705,8 +795,12 @@ def get_product_cost_trace(
             "acquisition_cost_per_item": money(acquisition_cost) if acquisition_cost is not None else None,
             "acquisition_currency_code": acquisition_currency,
             "repair_invoice_allocation_count": len(repair_costs),
-            "active_repair_cost_total": money(active_repair_cost_total),
-            "repair_currency_code": "TWD" if not active_repair_currencies or active_repair_currencies == {"TWD"} else None,
+            "active_repair_cost_total": single_repair_total,
+            "repair_currency_code": single_repair_currency,
+            "active_repair_costs_by_currency": [
+                {"currency_code": currency, "amount": money(amount)}
+                for currency, amount in sorted(active_repair_cost_by_currency.items())
+            ],
             "completed_sale_count": len(completed_sales),
             "return_count": sum(len(items) for items in returns_by_sale_line.values()),
         },
