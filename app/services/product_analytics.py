@@ -217,6 +217,7 @@ def _build_turnover_and_replenishment(
     metrics_by_product = {}
     average_stock_total = ZERO
     period_end_stock_total = ZERO
+    period_end_available_stock_total = ZERO
     sales_out_total = ZERO
     sales_return_total = ZERO
     receipt_total = ZERO
@@ -228,7 +229,7 @@ def _build_turnover_and_replenishment(
     adjustment_in_total = ZERO
     adjustment_out_total = ZERO
     no_sales_stock_product_count = 0
-    negative_average_stock_product_count = 0
+    negative_balance_anomaly_product_count = 0
 
     for product_id, product in products.items():
         balance = opening_balances.get(product_id, ZERO)
@@ -293,7 +294,7 @@ def _build_turnover_and_replenishment(
         average_stock = area / total_seconds
         period_end_balance = balance
         if negative_balance_seen:
-            negative_average_stock_product_count += 1
+            negative_balance_anomaly_product_count += 1
         if average_stock > 0 and product_sales_out == 0 and product["is_active"]:
             no_sales_stock_product_count += 1
 
@@ -311,6 +312,7 @@ def _build_turnover_and_replenishment(
 
         average_stock_total += average_stock
         period_end_stock_total += period_end_balance
+        period_end_available_stock_total += max(period_end_balance, ZERO)
         sales_out_total += product_sales_out
         sales_return_total += product_sales_return
         receipt_total += product_receipt
@@ -385,7 +387,7 @@ def _build_turnover_and_replenishment(
     )
     company_daily_sales = sales_out_total / period_days if period_days > 0 else ZERO
     company_stock_cover_days = (
-        max(period_end_stock_total, ZERO) / company_daily_sales
+        period_end_available_stock_total / company_daily_sales
         if company_daily_sales > 0
         else None
     )
@@ -404,6 +406,7 @@ def _build_turnover_and_replenishment(
         "period_days": _decimal_text(period_days),
         "average_stock_quantity": _decimal_text(average_stock_total),
         "period_end_stock_quantity": _decimal_text(period_end_stock_total),
+        "period_end_available_stock_quantity": _decimal_text(period_end_available_stock_total),
         "sales_out_quantity": _decimal_text(sales_out_total),
         "sales_return_quantity": _decimal_text(sales_return_total),
         "turnover_days": (
@@ -415,7 +418,7 @@ def _build_turnover_and_replenishment(
             if company_stock_cover_days is not None else None
         ),
         "no_sales_stock_product_count": no_sales_stock_product_count,
-        "negative_average_stock_product_count": negative_average_stock_product_count,
+        "negative_balance_anomaly_product_count": negative_balance_anomaly_product_count,
         "slow_items": [_metric_row(item) for item in slow_items],
         "fast_items": [_metric_row(item) for item in fast_items],
         "method_note": (
