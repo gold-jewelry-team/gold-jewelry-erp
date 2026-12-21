@@ -53,6 +53,17 @@ td strong{color:#294b39}
 .empty{padding:18px 12px;text-align:center;color:#788178;font-size:13px;background:#fafaf6;border:1px dashed #e1e5dd;border-radius:11px}
 .pill{display:inline-block;padding:3px 8px;border-radius:999px;background:#f5ecd9;color:#795b24;font-size:11px;font-weight:700;white-space:nowrap}
 .currency{display:inline-block;padding:2px 6px;margin:1px 3px 1px 0;border-radius:6px;background:#eef2ea;color:#455c4b;font-size:11px}
+.trend-list{display:grid;gap:10px}
+.trend-item{display:grid;grid-template-columns:74px minmax(0,1fr);gap:8px 12px;align-items:center}
+.trend-month{font-size:12px;font-weight:800;color:#536158}
+.trend-bars{display:grid;gap:5px;min-width:0}
+.trend-track{height:9px;border-radius:999px;background:#edf0e9;overflow:hidden}
+.trend-fill{height:100%;border-radius:999px;min-width:0}
+.trend-fill.receipt{background:#b99a58}
+.trend-fill.sale{background:#527c62}
+.trend-values{grid-column:2;font-size:11px;color:#69766c;line-height:1.55}
+.turnover-note{font-size:11px;color:#788178;line-height:1.65;margin:9px 0 0}
+.section-subtitle{font-size:13px;font-weight:800;color:#526457;margin:15px 0 8px}
 @media(max-width:760px){
  main{padding:11px;gap:11px}
  .panel{padding:13px;border-radius:14px}
@@ -104,6 +115,23 @@ td strong{color:#294b39}
   <div id="inventoryCards" class="cards"><div class="empty">查詢後顯示庫存摘要</div></div>
   <div id="inventoryNotes" class="summary-list"></div>
  </section>
+
+ <details class="panel">
+  <summary>商品週轉與補貨趨勢 <span id="turnoverDaysBadge" class="pill">尚未查詢</span></summary>
+  <div class="details-body">
+   <p class="sub">週轉以統計期間的時間加權平均庫存計算；補貨只採實際 RECEIPT 入庫異動，櫃位調撥不當成進貨。</p>
+   <div id="turnoverCards" class="cards"><div class="empty">查詢後顯示商品週轉摘要</div></div>
+   <div id="turnoverNotes" class="summary-list"></div>
+   <h3 class="section-subtitle">週轉較慢／期間未銷售商品</h3>
+   <div id="turnoverSlow"><div class="empty">尚未查詢</div></div>
+   <h3 class="section-subtitle">週轉較快商品</h3>
+   <div id="turnoverFast"><div class="empty">尚未查詢</div></div>
+   <h3 class="section-subtitle">每月補貨與庫存流動</h3>
+   <div id="replenishmentTrend"><div class="empty">尚未查詢</div></div>
+   <p class="turnover-note" id="turnoverMethodNote"></p>
+   <p class="turnover-note" id="replenishmentMethodNote"></p>
+  </div>
+ </details>
 
  <section class="panel">
   <h2>所選期間銷售與退貨</h2>
@@ -178,6 +206,33 @@ function renderInventory(data){
 function metric(title,value,note=""){return '<div class="metric"><span>'+esc(title)+'</span><strong>'+esc(value)+'</strong>'+(note?'<small>'+esc(note)+'</small>':"")+'</div>';}
 function mini(title,value){return '<div class="mini"><strong>'+esc(value)+'</strong><span>'+esc(title)+'</span></div>';}
 function table(headers,rows){if(!rows.length)return '<div class="empty">目前沒有符合條件的資料。</div>';return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>';}
+function days(value){return value===null||value===undefined?"—":qty(value)+" 天";}
+function renderTurnover(data){
+ const t=data.turnover_analysis||{},r=data.replenishment_trend||{};
+ $("turnoverCards").innerHTML=[
+  metric("平均庫存",qty(t.average_stock_quantity)+" 件","依期間每日存量加權"),
+  metric("件數週轉天數",days(t.turnover_days), "週轉天數越短，代表出庫速度越快"),
+  metric("期末庫存可支撐",days(t.stock_cover_days),"以期間平均每日銷售出庫速度估算"),
+  metric("銷售出庫",qty(t.sales_out_quantity)+" 件","退貨回庫另列，不在此扣除")
+ ].join("");
+ $("turnoverNotes").innerHTML=[
+  mini("期末存量",qty(t.period_end_stock_quantity)+" 件"),
+  mini("退貨回庫",qty(t.sales_return_quantity)+" 件"),
+  mini("期間未銷售但有平均庫存",qty(t.no_sales_stock_product_count)+" 件"),
+  mini("補貨入庫",qty(r.receipt_quantity)+" 件／"+qty(r.receipt_event_count)+" 筆異動")
+ ].join("");
+ $("turnoverDaysBadge").textContent=t.turnover_days===null||t.turnover_days===undefined?"尚無可計算週轉":days(t.turnover_days);
+ const slow=t.slow_items||[];
+ $("turnoverSlow").innerHTML=table(["商品","平均庫存","銷售出庫","週轉天數","期末庫存可支撐"],slow.map(item=>'<tr><td><strong>'+esc(item.product_code)+'</strong><br>'+esc(item.name)+'<div class="muted">'+esc(item.category_name)+'</div></td><td>'+qty(item.average_stock_quantity)+'</td><td>'+qty(item.sales_out_quantity)+'</td><td>'+(item.turnover_days===null?'<span class="pill">期間未銷售</span>':days(item.turnover_days))+'</td><td>'+days(item.stock_cover_days)+'</td></tr>'));
+ const fast=t.fast_items||[];
+ $("turnoverFast").innerHTML=table(["商品","平均庫存","銷售出庫","週轉天數"],fast.map(item=>'<tr><td><strong>'+esc(item.product_code)+'</strong><br>'+esc(item.name)+'</td><td>'+qty(item.average_stock_quantity)+'</td><td>'+qty(item.sales_out_quantity)+'</td><td><span class="pill">'+days(item.turnover_days)+'</span></td></tr>'));
+ $("turnoverMethodNote").textContent=t.method_note||"";
+ $("replenishmentMethodNote").textContent=r.method_note||"";
+ const trends=r.monthly_trend||[];
+ const maxValue=Math.max(1,...trends.flatMap(item=>[Number(item.receipt_quantity||0),Number(item.sales_out_quantity||0),Number(item.sales_return_quantity||0)]));
+ const bar=(label,value,type)=>'<div class="trend-bars" aria-label="'+esc(label)+' '+qty(value)+' 件"><div class="muted">'+esc(label)+' '+qty(value)+' 件</div><div class="trend-track"><div class="trend-fill '+type+'" style="width:'+Math.max(0,Math.min(100,Number(value||0)/maxValue*100))+'%"></div></div></div>';
+ $("replenishmentTrend").innerHTML=trends.length?'<div class="trend-list">'+trends.map(item=>'<div class="trend-item"><div class="trend-month">'+esc(item.month)+'</div>'+bar("補貨入庫",item.receipt_quantity,"receipt")+bar("銷售出庫",item.sales_out_quantity,"sale")+'<div class="trend-values">退貨回庫 '+qty(item.sales_return_quantity)+' 件 · 維修送出／返還 '+qty(item.repair_send_quantity)+'／'+qty(item.repair_return_quantity)+' 件 · 櫃位調撥 '+qty(item.transfer_quantity)+' 件 ('+qty(item.transfer_event_count)+' 筆)</div></div>').join("")+'</div>':'<div class="empty">此期間沒有庫存異動資料。</div>';
+}
 function renderSales(data){
  const s=data.sales_summary||{},currencies=s.by_currency||[];
  $("salesCards").innerHTML=[
@@ -243,6 +298,7 @@ async function queryReport(){
   $("valuationNote").textContent=data.valuation_note+" "+data.scope_note;
   $("periodLabel")&&($("periodLabel").textContent=data.period_start+" 至 "+data.period_end);
   renderInventory(data);
+  renderTurnover(data);
   renderSales(data);
   renderLowStock(data.low_stock_items||[]);
   renderSlow(data.slow_moving_items||[]);
