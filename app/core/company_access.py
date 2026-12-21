@@ -59,6 +59,7 @@ RESOURCE_ROOTS = {
     "product-code-sequence": "product_code_settings",
     "operational-report": "reports",
     "reports": "reports",
+    "product-analytics": "reports",
 }
 
 
@@ -179,6 +180,18 @@ def additional_permissions_for_request(path: str, method: str) -> list[str]:
             "repairs.view",
             "supplier_payables.view",
             "suppliers.view",
+        })
+
+    if root == "product-analytics" and verb in {"GET", "HEAD"}:
+        # Company-wide product analytics combines stock, sales, returns, repairs
+        # and supplier-bill allocations; every source must be visible at ALL scope.
+        required.update({
+            "products.view",
+            "inventory.view",
+            "sales.view",
+            "sales_returns.view",
+            "repairs.view",
+            "supplier_payables.view",
         })
 
     if root == "sales":
