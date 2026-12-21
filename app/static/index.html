@@ -431,6 +431,11 @@ button.secondary{background:#edf2ed;color:#315b46;border-color:#dce6dc}
 #inventoryStockPanel .stock-restock-alert.is-empty small{color:#95574e}
 #inventoryReplenishmentPanel .replenishment-select-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:#536b55}
 #inventoryReplenishmentPanel .replenishment-select-label input{width:18px;height:18px;min-height:18px;accent-color:#6f9678}
+#inventoryReplenishmentPanel .replenishment-smart-status{margin:8px 0 10px;padding:9px 11px;border:1px solid #e3e8dd;border-radius:10px;background:#fafbf7;color:#59675c;font-size:11px;line-height:1.6}
+#inventoryReplenishmentPanel .replenishment-smart-info{display:grid;gap:4px;padding:9px 10px;border:1px solid #e4e9df;border-radius:9px;background:#fafbf7;color:#566356;font-size:11px;line-height:1.55}
+#inventoryReplenishmentPanel .replenishment-smart-info strong{color:#385845}
+#inventoryReplenishmentPanel .replenishment-number.is-fill{border-color:#e6dcc0;background:#fffaf0}
+#inventoryReplenishmentPanel .replenishment-number.is-fill strong{color:#806128}
 #purchasingPanel .purchase-line-edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 #purchasingPanel .purchase-line-edit-grid label{display:grid;gap:4px;min-width:0}
 #purchasingPanel .purchase-line-edit-grid label small,#purchasingPanel .purchase-line-edit-grid>span small{font-size:11px;color:#68746b}
@@ -1671,12 +1676,14 @@ button.secondary:disabled{opacity:.42}
 </section>
 <section class="panel span2" id="inventoryReplenishmentPanel">
 <h2>補貨清單</h2>
-<p class="sub">集中列出目前據點「已設定補貨警戒量，且合計庫存已達到或低於警戒量」的有效商品。此清單只供核對，不會自動建立採購單或修改庫存。</p>
+<p class="sub">集中列出目前據點已設定「正數最低補貨基準」且存量達到或低於基準的有效商品。補足數量依本據點存量計算；全公司近 30／90 天銷售與存量支撐天數只作優先提醒。負庫存不預填訂購量，所有數量與成本仍須人工確認。</p>
 <div class="grid replenishment-controls">
  <div class="field"><label for="replenishmentSearch">搜尋商品／條碼／儲存位置</label><input id="replenishmentSearch" type="search" maxlength="100" placeholder="輸入商品編號、名稱、條碼或櫃位"></div>
- <div class="field"><label for="replenishmentSort">清單排序</label><select id="replenishmentSort"><option value="quantity-asc">庫存最少優先</option><option value="name">商品名稱</option></select></div>
+ <div class="field"><label for="replenishmentSort">清單排序</label><select id="replenishmentSort"><option value="quantity-asc">庫存最少優先</option><option value="smart-first">智能風險優先</option><option value="name">商品名稱</option></select></div>
 </div>
 <div class="actions"><button id="refreshReplenishment" class="secondary" type="button">重新整理補貨清單</button></div>
+<div class="actions"><button id="refreshSmartReplenishment" class="secondary" type="button">更新全公司 90 天銷售分析</button></div>
+<div id="smartReplenishmentStatus" class="replenishment-smart-status" role="status" aria-live="polite">尚未載入全公司智能分析；可先使用本據點最低補貨基準清單。</div>
 <div id="replenishmentSummary" class="replenishment-summary" aria-live="polite">請先選擇公司與據點</div>
 <div class="actions"><span id="replenishmentSelectionCount" class="muted">尚未選取商品</span><button id="createPurchaseFromReplenishment" type="button" disabled>將選取商品帶入採購草稿</button></div>
 <div id="replenishmentList" aria-live="polite"><div class="empty">請先選擇公司與據點</div></div>
@@ -2435,6 +2442,13 @@ let selectedSupplierBill=null;
 let selectedSupplierPayment=null;
 let purchaseCartLines=[];
 let selectedReplenishmentProductIds=new Set();
+let smartReplenishmentByProductId=new Map();
+let smartReplenishmentCompanyId="";
+let smartReplenishmentStatusText="";
+let smartReplenishmentUpdatedAt="";
+let smartReplenishmentLoading=false;
+let smartReplenishmentRequestToken=0;
+let importingReplenishmentToPurchase=false;
 let editingPurchaseId="";
 let purchasesById=new Map();
 let selectedPurchase=null;
@@ -3510,45 +3524,75 @@ function buildInventoryReplenishmentRows(products,stockRows,locations){
 }
 function sortInventoryReplenishmentRows(rows,mode){
  const sorted=(Array.isArray(rows)?rows:[]).slice();
- const compareName=(a,b)=>String(a.productName||"").localeCompare(String(b.productName||""),"zh-TW")||
-  String(a.productCode||"").localeCompare(String(b.productCode||""),"zh-TW");
+ const compareName=(a,b)=>String(a.productName||"").localeCompare(String(b.productName||""),"zh-TW")||String(a.productCode||"").localeCompare(String(b.productCode||""),"zh-TW");
  if(mode==="name")return sorted.sort(compareName);
+ if(mode==="smart-first"){
+  const rank=row=>{
+   if(row.isNegativeStock)return 0;
+   const smart=smartReplenishmentCompanyId===companyId?smartReplenishmentByProductId.get(String(row.productId)):null;
+   if(smart?.status_code==="NEGATIVE_STOCK")return 0;
+   if(smart?.status_code==="BELOW_REORDER_POINT")return 1;
+   if(smart?.status_code==="LOW_STOCK_COVERAGE")return 2;
+   return 3;
+  };
+  return sorted.sort((a,b)=>rank(a)-rank(b)||a.siteQuantityMilli-b.siteQuantityMilli||compareName(a,b));
+ }
  return sorted.sort((a,b)=>a.siteQuantityMilli-b.siteQuantityMilli||b.thresholdMilli-a.thresholdMilli||compareName(a,b));
+}
+function renderSmartReplenishmentStatus(){
+ const box=$("smartReplenishmentStatus");if(!box)return;
+ if(!companyId){box.textContent="請先選擇公司。";return;}
+ if(smartReplenishmentLoading){box.textContent="正在更新全公司近 30／90 天銷售與庫存風險…";return;}
+ box.textContent=smartReplenishmentStatusText||"尚未載入全公司智能分析；可先使用本據點最低補貨基準清單。按「更新全公司 90 天銷售分析」讀取近 30／90 天銷售速度。";
+}
+async function loadSmartReplenishmentRecommendations(){
+ if(!companyId||smartReplenishmentLoading)return;
+ const requestCompanyId=companyId,token=++smartReplenishmentRequestToken;
+ smartReplenishmentLoading=true;smartReplenishmentStatusText="";renderSmartReplenishmentStatus();
+ const button=$("refreshSmartReplenishment");if(button)button.disabled=true;
+ try{
+  const params=new URLSearchParams({period_start:taipeiDateValue(-89),period_end:taipeiDateValue()});
+  const report=await api("/companies/"+encodeURIComponent(requestCompanyId)+"/product-analytics?"+params.toString());
+  if(token!==smartReplenishmentRequestToken||requestCompanyId!==companyId)return;
+  const smart=report.smart_replenishment||{};
+  smartReplenishmentByProductId=new Map((smart.recommendation_items||[]).filter(item=>item.product_id).map(item=>[String(item.product_id),item]));
+  smartReplenishmentCompanyId=requestCompanyId;
+  const summary=smart.summary||{};
+  smartReplenishmentStatusText="全公司智能分析已更新（"+new Date().toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})+"）：補貨風險 "+Number(summary.recommendation_count||0)+" 項、低庫存支撐提醒 "+Number(summary.low_coverage_count||0)+" 項、負庫存 "+Number(summary.negative_stock_count||0)+" 項。智能清單優先顯示前 30 項；本據點補足量仍依本據點庫存計算。";
+  renderInventoryReplenishmentList();
+ }catch(error){
+  if(token===smartReplenishmentRequestToken&&requestCompanyId===companyId){smartReplenishmentStatusText="全公司智能分析無法讀取（"+(error.message||"權限或網路問題")+"）；本據點最低補貨基準清單仍可使用。";renderSmartReplenishmentStatus();}
+ }finally{
+  if(token===smartReplenishmentRequestToken){smartReplenishmentLoading=false;if(button)button.disabled=false;renderSmartReplenishmentStatus();}
+ }
 }
 function renderInventoryReplenishmentList(){
  const box=$("replenishmentList"),summary=$("replenishmentSummary");
  if(!box||!summary)return;
- if(!companyId||!selectedSiteId){
-  summary.textContent="請先選擇公司與據點";
-  box.innerHTML='<div class="empty">請先選擇公司與據點</div>';
-  return;
- }
+ renderSmartReplenishmentStatus();
+ if(!companyId||!selectedSiteId){summary.textContent="請先選擇公司與據點";box.innerHTML='<div class="empty">請先選擇公司與據點</div>';return;}
  const all=buildInventoryReplenishmentRows(inventoryProducts,inventoryStockRows,inventoryLocations);
  const query=$("replenishmentSearch").value.trim().toLocaleLowerCase();
- const filtered=all.filter(item=>!query||[
-  item.productCode,item.productName,item.barcode,
-  ...item.locationRows.flatMap(location=>[location.locationName,location.locationCode])
- ].some(value=>String(value||"").toLocaleLowerCase().includes(query)));
+ const filtered=all.filter(item=>!query||[item.productCode,item.productName,item.barcode,...item.locationRows.flatMap(location=>[location.locationName,location.locationCode])].some(value=>String(value||"").toLocaleLowerCase().includes(query)));
  const sorted=sortInventoryReplenishmentRows(filtered,$("replenishmentSort").value);
- const zeroCount=filtered.filter(item=>item.siteQuantityMilli===0).length;
+ const zeroCount=filtered.filter(item=>item.siteQuantityMilli===0).length,negativeCount=filtered.filter(item=>item.isNegativeStock).length;
  const atThresholdCount=filtered.filter(item=>item.siteQuantityMilli===item.thresholdMilli&&item.siteQuantityMilli>0).length;
- const belowCount=filtered.length-zeroCount-atThresholdCount;
- summary.textContent="需補貨 "+filtered.length+" 項 · 零庫存 "+zeroCount+" 項 · 低於警戒 "+belowCount+" 項 · 剛好達警戒 "+atThresholdCount+" 項"+(query?" · 搜尋中":"");
+ const belowCount=filtered.length-zeroCount-atThresholdCount-negativeCount;
+ summary.textContent="需補貨 "+filtered.length+" 項 · 零庫存 "+zeroCount+" 項 · 負庫存 "+negativeCount+" 項 · 低於警戒 "+belowCount+" 項 · 剛好達警戒 "+atThresholdCount+" 項"+(query?" · 搜尋中":"");
  box.innerHTML=sorted.length?sorted.map(item=>{
-  const isZero=item.siteQuantityMilli===0;
-  const isAtThreshold=item.siteQuantityMilli===item.thresholdMilli&&item.siteQuantityMilli>0;
-  const statusLabel=isZero?"零庫存，請補貨":isAtThreshold?"已達補貨警戒量":"低於補貨警戒量";
-  const locationMarkup=item.hasMovementHistory
-   ?'<div class="replenishment-location-note">以下只列出曾有庫存異動紀錄的位置；未列出的位置不代表已盤點為零。</div>'+item.locationRows.map(location=>{
-     const quantity=location.quantity;
-     const zeroClass=quantity===0?" is-zero":"";
-     const inactive=location.isActive?'':' · 已停用';
-     return '<div class="replenishment-location-row"><span class="replenishment-location-name"><strong>'+escapeHtml(location.locationName)+'</strong><small>'+escapeHtml(location.locationCode)+escapeHtml(inactive)+'</small></span><span class="replenishment-location-quantity'+zeroClass+'">'+escapeHtml(formatStockQuantity(quantity))+' 件</span></div>';
-    }).join("")
-   :'<div class="replenishment-no-history">此商品在本據點尚無任何庫存異動紀錄；系統以 0 件計算。請再核對實際商品與儲存位置。</div>';
+  const smart=smartReplenishmentCompanyId===companyId?smartReplenishmentByProductId.get(String(item.productId)):null;
+  const isNegative=item.isNegativeStock||smart?.status_code==="NEGATIVE_STOCK",isZero=item.siteQuantityMilli===0;
+  const atThreshold=item.siteQuantityMilli===item.thresholdMilli&&item.siteQuantityMilli>0;
+  const label=isNegative?"負庫存異常，請先盤點":isZero?"零庫存，請補貨":atThreshold?"已達補貨警戒量":"低於補貨警戒量";
+  const fill=isNegative?"先盤點，不預填":Number(item.suggestedFillQuantity||0)>0?formatStockQuantity(item.suggestedFillQuantity)+" 件":"0 件";
+  const locations=item.hasMovementHistory?'<div class="replenishment-location-note">以下只列出曾有庫存異動紀錄的位置；未列出的位置不代表已盤點為零。</div>'+item.locationRows.map(location=>{
+    const zero=location.quantity===0?" is-zero":"",inactive=location.isActive?"":" · 已停用";
+    return '<div class="replenishment-location-row"><span class="replenishment-location-name"><strong>'+escapeHtml(location.locationName)+'</strong><small>'+escapeHtml(location.locationCode)+escapeHtml(inactive)+'</small></span><span class="replenishment-location-quantity'+zero+'">'+escapeHtml(formatStockQuantity(location.quantity))+' 件</span></div>';
+   }).join(""):'<div class="replenishment-no-history">此商品在本據點尚無庫存異動紀錄；系統以 0 件計算，請再核對實際商品與儲存位置。</div>';
   const checked=selectedReplenishmentProductIds.has(String(item.productId));
-  return '<article class="item replenishment-item"><div class="replenishment-item-head"><div class="replenishment-identity"><label class="replenishment-select-label"><input type="checkbox" data-replenishment-select="'+escapeHtml(item.productId)+'" '+(checked?'checked':'')+'><span>加入採購草稿</span></label><strong>'+escapeHtml(item.productName)+'</strong><span class="pill">'+escapeHtml(item.productCode)+'</span><span class="replenishment-status'+(isZero?' is-empty':'')+'">'+statusLabel+'</span></div></div><div class="replenishment-numbers"><div class="replenishment-number"><small>目前庫存（全位置合計）</small><strong>'+escapeHtml(formatStockQuantity(item.siteQuantity))+' 件</strong></div><div class="replenishment-number is-threshold"><small>補貨警戒量</small><strong>'+escapeHtml(formatStockQuantity(item.reorderPoint))+' 件</strong></div></div><div class="replenishment-locations"><strong>儲存位置分布 · '+item.locationRows.length+' 個有異動紀錄的位置</strong>'+locationMarkup+'</div><div class="actions replenishment-item-actions"><button class="secondary" type="button" data-replenishment-product="'+escapeHtml(item.productId)+'">前往庫存查詢</button></div></article>';
- }).join(""):'<div class="empty">'+(query?"沒有符合搜尋條件的補貨商品。":"目前沒有需要補貨的商品。請確認商品是否已設定補貨警戒量。")+'</div>';
+  const smartInfo=smart?'<div class="replenishment-smart-info"><strong>全公司智能提醒：'+escapeHtml(smart.status_label||"風險提醒")+'</strong><span>全公司存量 '+escapeHtml(smart.current_on_hand_quantity??"—")+' 件 · 近 30 天銷售出庫 '+escapeHtml(smart.recent_30d_sales_out_quantity??"—")+' 件 · 近 90 天銷售出庫 '+escapeHtml(smart.recent_90d_sales_out_quantity??"—")+' 件</span><span>全公司存量支撐 '+escapeHtml(smart.estimated_stock_cover_days===null||smart.estimated_stock_cover_days===undefined?"無法估算":smart.estimated_stock_cover_days+" 天")+'。'+(smart.suggestion_note?escapeHtml(smart.suggestion_note):"")+'</span></div>':smartReplenishmentCompanyId===companyId?'<div class="replenishment-smart-info">未列入全公司智能提醒前 30 項；本據點最低補貨基準仍適用。</div>':'<div class="replenishment-smart-info">尚未載入全公司銷售速度；可更新 30／90 天分析。</div>';
+  return '<article class="item replenishment-item"><div class="replenishment-item-head"><div class="replenishment-identity"><label class="replenishment-select-label"><input type="checkbox" data-replenishment-select="'+escapeHtml(item.productId)+'" '+(checked?'checked':'')+'><span>加入採購草稿</span></label><strong>'+escapeHtml(item.productName)+'</strong><span class="pill">'+escapeHtml(item.productCode)+'</span><span class="replenishment-status'+(isZero||isNegative?' is-empty':'')+'">'+label+'</span></div></div><div class="replenishment-numbers"><div class="replenishment-number"><small>目前庫存（本據點全位置）</small><strong>'+escapeHtml(formatStockQuantity(item.siteQuantity))+' 件</strong></div><div class="replenishment-number is-threshold"><small>最低補貨基準</small><strong>'+escapeHtml(formatStockQuantity(item.reorderPoint))+' 件</strong></div><div class="replenishment-number is-fill"><small>補回本據點基準差額</small><strong>'+escapeHtml(fill)+'</strong></div></div>'+smartInfo+'<div class="replenishment-locations"><strong>儲存位置分布 · '+item.locationRows.length+' 個有異動紀錄的位置</strong>'+locations+'</div><div class="actions replenishment-item-actions"><button class="secondary" type="button" data-replenishment-product="'+escapeHtml(item.productId)+'">前往庫存查詢</button></div></article>';
+ }).join(""):'<div class="empty">'+(query?"沒有符合搜尋條件的補貨商品。":"目前沒有需要補貨的商品。請確認商品是否已設定正數補貨基準。")+'</div>';
 }
 function sortInventoryStockGroups(groups,mode){
  const sorted=(Array.isArray(groups)?groups:[]).slice();
@@ -4951,7 +4995,7 @@ $("locationList").addEventListener("click",async event=>{
   finally{toggle.disabled=false;}
  }
 });
-$("companySelect").addEventListener("change",async()=>{resetCustomerOrderEditor();resetSupplierBillEditor();resetPurchaseEditor();resetExpenseEditor();companyId=$("companySelect").value;renderHeaderCompanyName();resetSiteEditor();resetLocationEditor();selectedSiteId="";renderPurchaseReceiveRecovery();restoreCashDrawerOperator(true);selectedClosing=null;purchaseCartLines=[];renderPurchaseCart();selectedPurchase=null;selectedPurchaseLine=null;$("purchaseReceivePanel").classList.add("hidden");selectedSupplierBill=null;$("supplierPaymentPanel").classList.add("hidden");saleCartLines=[];currentSale=null;saleReturns=[];selectedReturn=null;$("salePaymentPanel").classList.add("hidden");$("saleReturnPanel").classList.add("hidden");$("returnPaymentPanel").classList.add("hidden");renderSaleCart();$("saleDraftResult").innerHTML="";$("saleDraftActions").classList.add("hidden");$("newSaleActions").classList.add("hidden");$("cashCountPanel").classList.add("hidden");$("productEditPanel").classList.add("hidden");editingProduct=null;try{await loadSites();await loadCategories();await loadSequence();await loadProducts();await loadLaborCodeConfig();await loadSuppliers();await loadSupplierBills();await loadSupplierPayments();await loadPurchases();await loadExpenses();await loadCashDrawerMovements();}catch(e){message("globalStatus",e.message,true);}});
+$("companySelect").addEventListener("change",async()=>{resetCustomerOrderEditor();resetSupplierBillEditor();resetPurchaseEditor();resetExpenseEditor();companyId=$("companySelect").value;smartReplenishmentRequestToken++;smartReplenishmentByProductId.clear();smartReplenishmentCompanyId="";smartReplenishmentStatusText="";selectedReplenishmentProductIds.clear();renderSmartReplenishmentStatus();renderHeaderCompanyName();resetSiteEditor();resetLocationEditor();selectedSiteId="";renderPurchaseReceiveRecovery();restoreCashDrawerOperator(true);selectedClosing=null;purchaseCartLines=[];renderPurchaseCart();selectedPurchase=null;selectedPurchaseLine=null;$("purchaseReceivePanel").classList.add("hidden");selectedSupplierBill=null;$("supplierPaymentPanel").classList.add("hidden");saleCartLines=[];currentSale=null;saleReturns=[];selectedReturn=null;$("salePaymentPanel").classList.add("hidden");$("saleReturnPanel").classList.add("hidden");$("returnPaymentPanel").classList.add("hidden");renderSaleCart();$("saleDraftResult").innerHTML="";$("saleDraftActions").classList.add("hidden");$("newSaleActions").classList.add("hidden");$("cashCountPanel").classList.add("hidden");$("productEditPanel").classList.add("hidden");editingProduct=null;try{await loadSites();await loadCategories();await loadSequence();await loadProducts();await loadLaborCodeConfig();await loadSuppliers();await loadSupplierBills();await loadSupplierPayments();await loadPurchases();await loadExpenses();await loadCashDrawerMovements();}catch(e){message("globalStatus",e.message,true);}});
 $("reloadCompanies").addEventListener("click",()=>loadCompanies(companyId).catch(e=>message("globalStatus",e.message,true)));
 $("generateCode").addEventListener("click",async()=>{if(!companyId){message("sequenceStatus","請先選擇公司",true);return;}try{const data=await api("/companies/"+companyId+"/product-code-sequence/next",{method:"POST",body:JSON.stringify({prefix:$("productPrefix").value.trim()})});$("productCode").value=data.product_code;await loadSequence();message("sequenceStatus","已產生編號："+data.product_code+"；此號碼已保留，未使用也不會回收。");}catch(err){message("sequenceStatus",err.message,true);}});
 $("saveSequence").addEventListener("click",async()=>{if(!companyId){message("sequenceStatus","請先選擇公司",true);return;}try{const data=await api("/companies/"+companyId+"/product-code-sequence",{method:"PATCH",body:JSON.stringify({next_number:Number($("nextNumber").value),number_width:Number($("numberWidth").value)})});$("nextNumber").value=data.next_number;message("sequenceStatus","編號設定已儲存");}catch(err){message("sequenceStatus",err.message,true);}});
@@ -7311,6 +7355,7 @@ $("inventoryStockSort").addEventListener("change",()=>{
 $("includeZeroStock").addEventListener("change",renderInventoryStock);
 $("replenishmentSearch").addEventListener("input",renderInventoryReplenishmentList);
 $("replenishmentSort").addEventListener("change",renderInventoryReplenishmentList);
+$("refreshSmartReplenishment").addEventListener("click",loadSmartReplenishmentRecommendations);
 $("refreshReplenishment").addEventListener("click",()=>{
  const button=$("refreshReplenishment");button.disabled=true;
  loadInventoryOptions().catch(error=>message("globalStatus","補貨清單更新失敗："+error.message,true)).finally(()=>{button.disabled=false;});
