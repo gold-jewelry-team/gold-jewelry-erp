@@ -51,3 +51,32 @@ test("import handler only populates the local cart and strips UI metadata before
  assert.match(html,/採購幣別已變更；原報價幣別不符/);
  assert.match(html,/lines:purchaseCartLines\.map\(line=>\(\{product_id:line\.product_id/);
 });
+
+test("zero baseline disables alerts and the fill suggestion uses only the selected site's stock",()=>{
+ const start=html.indexOf("function sumInventoryStockByProduct(rows){");
+ const end=html.indexOf("function sortInventoryStockGroups",start);
+ assert.ok(start>=0&&end>start,"inventory stock and replenishment helpers must exist");
+ const context={};
+ vm.createContext(context);
+ vm.runInContext(
+  html.slice(start,end)+
+   ";globalThis.productNeedsRestock=productNeedsRestock;"+
+   "globalThis.buildInventoryReplenishmentRows=buildInventoryReplenishmentRows;",
+  context
+ );
+ const products=[
+  {id:"disabled",product_code:"R-000",name:"停用警戒",is_active:true,reorder_point:"0"},
+  {id:"active",product_code:"R-001",name:"正數補貨",is_active:true,reorder_point:"5"},
+  {id:"inactive",product_code:"R-002",name:"停用商品",is_active:false,reorder_point:"8"}
+ ];
+ const rows=context.buildInventoryReplenishmentRows(products,[
+  {product_id:"active",location_id:"showcase",quantity:"2.000"},
+  {product_id:"another",location_id:"showcase",quantity:"100.000"}
+ ],[]);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].productId,"active");
+ assert.equal(rows[0].suggestedFillQuantity,3);
+ assert.equal(rows[0].isNegativeStock,false);
+ const productMap=new Map(products.map(product=>[product.id,product]));
+ assert.equal(context.productNeedsRestock("disabled",productMap,new Map()),false);
+});
