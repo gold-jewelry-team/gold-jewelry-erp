@@ -25,7 +25,7 @@ from app.models.supplier_payable import SupplierBill, SupplierBillRepairAllocati
 from app.routers import product_master
 
 
-def build_cost_trace_context(*, second_purchase=False, include_return=False):
+def build_cost_trace_context(*, second_purchase=False, include_return=False, include_trade_in=False, repair_after_sale=False):
     engine = create_engine(
         "sqlite+pysqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -165,6 +165,8 @@ def build_cost_trace_context(*, second_purchase=False, include_return=False):
         subtotal=Decimal("1800"),
         card_fee=Decimal("0"),
         final_amount=Decimal("1800"),
+        old_gold_weight=Decimal("0.1000") if include_trade_in else Decimal("0"),
+        adjusted_old_gold_weight=Decimal("0.0950") if include_trade_in else Decimal("0"),
     )
     db.add(sale_line)
     db.flush()
@@ -211,6 +213,9 @@ def build_cost_trace_context(*, second_purchase=False, include_return=False):
         quoted_fee=Decimal("600"),
         agreed_fee=Decimal("450"),
         status="COMPLETED",
+        completed_at=datetime(
+            2026, 12, 19 if repair_after_sale else 17, 4, 0, tzinfo=timezone.utc
+        ),
     )
     customer_line = RepairOrderLine(
         repair_order_id=repair_order.id,
@@ -319,8 +324,8 @@ def test_product_cost_trace_computes_margin_from_recorded_sources_only():
         assert payload["product"]["product_code"] == "COST-G-001"
         assert payload["summary"]["purchase_source_count"] == 1
         assert payload["summary"]["purchase_receipt_count"] == 1
-        assert payload["summary"]["acquisition_cost_per_item"] == "1100.0000000000"
-        assert payload["summary"]["active_repair_cost_total"] == "200.0000000000"
+        assert Decimal(payload["summary"]["acquisition_cost_per_item"]) == Decimal("1100")
+        assert Decimal(payload["summary"]["active_repair_cost_total"]) == Decimal("200")
         assert payload["summary"]["repair_invoice_allocation_count"] == 2
         assert len(payload["repair_costs"]) == 2
         assert {row["bill_no"] for row in payload["repair_costs"]} == {
@@ -332,10 +337,10 @@ def test_product_cost_trace_computes_margin_from_recorded_sources_only():
 
         margin = payload["margin_reference"]
         assert margin["available"] is True
-        assert margin["sales_amount"] == "1800.0000000000"
-        assert margin["acquisition_cost"] == "1100.0000000000"
-        assert margin["repair_cost"] == "200.0000000000"
-        assert margin["estimated_margin"] == "500.0000000000"
+        assert Decimal(margin["sales_amount"]) == Decimal("1800")
+        assert Decimal(margin["acquisition_cost"]) == Decimal("1100")
+        assert Decimal(margin["repair_cost"]) == Decimal("200")
+        assert Decimal(margin["estimated_margin"]) == Decimal("500")
 
         after = TestSession()
         assert after.query(InventoryMovement).count() == movement_count_before
@@ -386,6 +391,51 @@ def test_product_cost_trace_is_company_scoped():
             f"{ids['product_id']}/cost-trace"
         )
         assert response.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+
+def test_product_cost_trace_excludes_repairs_completed_after_the_sale():
+    engine, _TestSession, ids = build_cost_trace_context(repair_after_sale=True)
+    try:
+        client = TestClient(app)
+        response = client.get(
+            f"/companies/{ids['company_id']}/products/"
+            f"{ids['product_id']}/cost-trace"
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["summary"]["active_repair_cost_total"] is not None
+        assert payload["margin_reference"]["available"] is True
+        assert Decimal(payload["margin_reference"]["repair_cost"]) == Decimal("0")
+        assert Decimal(payload["margin_reference"]["estimated_margin"]) == Decimal("700")
+        row = next(
+            row for row in payload["repair_costs"]
+            if row["bill_no"] == "INV-COST-ACTIVE"
+        )
+        assert row["included_in_active_cost"] is True
+        assert row["included_in_margin_reference"] is False
+        assert "銷售完成後" in row["margin_treatment"]
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+def test_product_cost_trace_blocks_margin_when_old_gold_is_traded_in():
+    engine, _TestSession, ids = build_cost_trace_context(include_trade_in=True)
+    try:
+        client = TestClient(app)
+        response = client.get(
+            f"/companies/{ids['company_id']}/products/"
+            f"{ids['product_id']}/cost-trace"
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["margin_reference"]["available"] is False
+        assert "舊金折抵" in payload["margin_reference"]["note"]
+        assert Decimal(payload["sales"][0]["old_gold_weight"]) == Decimal("0.1000")
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
