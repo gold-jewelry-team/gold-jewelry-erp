@@ -102,7 +102,7 @@ async def security_middleware(request: Request, call_next):
     if path in health_paths:
         return await call_next(request)
 
-    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/repairs", "/employee/checkout", "/role-management", "/product-analytics"}:
+    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/repairs", "/employee/checkout", "/role-management", "/product-analytics", "/purchase-effectiveness"}:
         # /employee serves only a static onboarding shell; its API independently
         # validates the HttpOnly Google session and returns only the current user's data.
         return await call_next(request)
@@ -359,6 +359,12 @@ def banking_workspace() -> FileResponse:
 def product_analytics_workspace() -> FileResponse:
     """Serve the company-wide product analytics dashboard; data APIs enforce company permissions."""
     return FileResponse(Path(__file__).parent / "static" / "product_analytics.html")
+
+
+@app.get("/purchase-effectiveness", tags=["workspace"], include_in_schema=False)
+def purchase_effectiveness_workspace() -> FileResponse:
+    """Serve the read-only purchase delivery and supplier effectiveness dashboard."""
+    return FileResponse(Path(__file__).parent / "static" / "purchase_effectiveness.html")
 
 
 @app.get("/reports", tags=["workspace"], include_in_schema=False)
