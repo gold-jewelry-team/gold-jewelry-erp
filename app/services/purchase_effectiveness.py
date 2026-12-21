@@ -44,6 +44,113 @@ def _average_days(values: list[int]) -> str | None:
     return _decimal_text(average)
 
 
+
+def _replenishment_bucket(purchases: list[Purchase]) -> dict:
+    """Compare immutable site-reorder snapshots with draft, ordered and received quantities."""
+    purchase_ids = set()
+    lines = []
+    suggested_total = ZERO
+    ordered_total = ZERO
+    received_total = ZERO
+    remaining_total = ZERO
+    comparable_ordered_total = ZERO
+    comparable_suggested_total = ZERO
+    variance_total = ZERO
+    over_ordered = 0
+    under_ordered = 0
+    matched = 0
+    negative_stock_count = 0
+    known_suggestion_count = 0
+
+    for purchase in purchases:
+        for line in purchase.lines:
+            if line.replenishment_source != "SITE_REORDER_POINT":
+                continue
+            purchase_ids.add(purchase.id)
+            suggested = (
+                Decimal(line.replenishment_suggested_quantity)
+                if line.replenishment_suggested_quantity is not None else None
+            )
+            stock = (
+                Decimal(line.replenishment_stock_quantity)
+                if line.replenishment_stock_quantity is not None else None
+            )
+            reorder_point = (
+                Decimal(line.replenishment_reorder_point)
+                if line.replenishment_reorder_point is not None else None
+            )
+            ordered = Decimal(line.quantity or ZERO)
+            received = Decimal(line.received_quantity or ZERO)
+            remaining = max(ordered - received, ZERO)
+            delta = ordered - suggested if suggested is not None else None
+
+            ordered_total += ordered
+            received_total += received
+            remaining_total += remaining
+            if suggested is not None:
+                known_suggestion_count += 1
+                suggested_total += suggested
+                comparable_suggested_total += suggested
+                comparable_ordered_total += ordered
+                variance_total += delta
+                if delta > ZERO:
+                    over_ordered += 1
+                elif delta < ZERO:
+                    under_ordered += 1
+                else:
+                    matched += 1
+            elif stock is not None and stock < ZERO:
+                negative_stock_count += 1
+
+            lines.append({
+                "purchase_id": str(purchase.id),
+                "purchase_no": purchase.purchase_no,
+                "purchase_status": purchase.status,
+                "product_id": str(line.product_id),
+                "product_code": None,
+                "product_name": None,
+                "snapshot_at": line.replenishment_snapshot_at.isoformat()
+                    if line.replenishment_snapshot_at else None,
+                "stock_quantity": _decimal_text(stock) if stock is not None else None,
+                "reorder_point": _decimal_text(reorder_point) if reorder_point is not None else None,
+                "suggested_quantity": _decimal_text(suggested) if suggested is not None else None,
+                "ordered_quantity": _decimal_text(ordered),
+                "received_quantity": _decimal_text(received),
+                "remaining_quantity": _decimal_text(remaining),
+                "order_vs_suggested_delta": _decimal_text(delta) if delta is not None else None,
+                "negative_stock_blocked": stock is not None and stock < ZERO and suggested is None,
+            })
+
+    fill_rate = (
+        received_total / ordered_total * Decimal("100")
+        if ordered_total > ZERO else ZERO
+    ).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    comparable_order_rate = (
+        comparable_ordered_total / comparable_suggested_total * Decimal("100")
+        if comparable_suggested_total > ZERO else None
+    )
+    return {
+        "purchase_count": len(purchase_ids),
+        "line_count": len(lines),
+        "known_suggestion_line_count": known_suggestion_count,
+        "negative_stock_blocked_line_count": negative_stock_count,
+        "suggested_quantity": _decimal_text(suggested_total),
+        "ordered_quantity": _decimal_text(ordered_total),
+        "received_quantity": _decimal_text(received_total),
+        "remaining_quantity": _decimal_text(remaining_total),
+        "comparable_suggested_quantity": _decimal_text(comparable_suggested_total),
+        "comparable_ordered_quantity": _decimal_text(comparable_ordered_total),
+        "order_vs_suggested_delta": _decimal_text(variance_total),
+        "order_vs_suggested_percent": _decimal_text(comparable_order_rate)
+            if comparable_order_rate is not None else None,
+        "over_ordered_line_count": over_ordered,
+        "under_ordered_line_count": under_ordered,
+        "matched_order_line_count": matched,
+        "receipt_fill_rate_percent": _decimal_text(fill_rate),
+        "lines": lines,
+    }
+
+
 def build_purchase_effectiveness(
     db: Session,
     *,
@@ -57,6 +164,18 @@ def build_purchase_effectiveness(
         .where(
             Purchase.company_id == company_id,
             Purchase.status.in_(TRACKED_PURCHASE_STATUSES),
+            Purchase.order_date >= period_start,
+            Purchase.order_date <= period_end,
+        )
+        .options(selectinload(Purchase.lines))
+        .order_by(Purchase.order_date.desc(), Purchase.created_at.desc(), Purchase.purchase_no.desc())
+    ).all())
+
+    draft_purchases = list(db.scalars(
+        select(Purchase)
+        .where(
+            Purchase.company_id == company_id,
+            Purchase.status == "DRAFT",
             Purchase.order_date >= period_start,
             Purchase.order_date <= period_end,
         )
@@ -190,11 +309,41 @@ def build_purchase_effectiveness(
                 and purchase.expected_date is not None
                 and purchase.expected_date < as_of
             )
+            replenishment_suggested = (
+                Decimal(line.replenishment_suggested_quantity)
+                if line.replenishment_suggested_quantity is not None else None
+            )
+            replenishment_delta = (
+                ordered - replenishment_suggested
+                if line.replenishment_source == "SITE_REORDER_POINT" and replenishment_suggested is not None
+                else None
+            )
             order_lines.append({
                 "purchase_line_id": str(line.id),
                 "product_id": str(line.product_id),
                 "product_code": product.product_code if product else "—",
                 "product_name": product.name if product else "商品資料不存在",
+                "replenishment_source": line.replenishment_source,
+                "replenishment_suggested_quantity": (
+                    _decimal_text(replenishment_suggested)
+                    if replenishment_suggested is not None else None
+                ),
+                "replenishment_stock_quantity": (
+                    _decimal_text(line.replenishment_stock_quantity)
+                    if line.replenishment_stock_quantity is not None else None
+                ),
+                "replenishment_reorder_point": (
+                    _decimal_text(line.replenishment_reorder_point)
+                    if line.replenishment_reorder_point is not None else None
+                ),
+                "replenishment_snapshot_at": (
+                    line.replenishment_snapshot_at.isoformat()
+                    if line.replenishment_snapshot_at else None
+                ),
+                "replenishment_order_delta": (
+                    _decimal_text(replenishment_delta)
+                    if replenishment_delta is not None else None
+                ),
                 "ordered_quantity": _decimal_text(ordered),
                 "received_quantity": _decimal_text(received),
                 "remaining_quantity": _decimal_text(remaining),
@@ -332,8 +481,22 @@ def build_purchase_effectiveness(
         )
     )
 
+    submitted_replenishment = _replenishment_bucket(purchases)
+    draft_replenishment = _replenishment_bucket(draft_purchases)
+
     return {
         "company_id": str(company_id),
+        "replenishment_effectiveness": {
+            "submitted": submitted_replenishment,
+            "drafts": draft_replenishment,
+            "method_note": (
+                "只追蹤本功能上線後建立草稿時保存的本據點正數補貨基準快照。"
+                "建議量是在伺服器建立草稿當下，以該據點所有儲存位置的帳面庫存重新計算；"
+                "若當時為負庫存，建議量保持空白並要求先盤點。"
+                "已送出採購的數量差異以原快照比較；編輯草稿不會改寫原快照。"
+                "舊採購單沒有當時快照，不能回推，故不列入補貨建議成效。"
+            ),
+        },
         "period_start": period_start.isoformat(),
         "period_end": period_end.isoformat(),
         "as_of": datetime.now(TAIPEI).isoformat(),
