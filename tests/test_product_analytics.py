@@ -491,7 +491,14 @@ def test_smart_replenishment_blocks_quantity_suggestion_for_negative_stock():
         assert item["suggested_replenishment_quantity"] is None
         assert smart["summary"]["negative_stock_count"] == 1
         assert smart["summary"]["low_coverage_count"] == 0
-        assert smart["summary"]["below_reorder_point_count"] == 0
+        # Another fixture product is legitimately below its own positive
+        # reorder point; the negative-stock product must not inflate this count.
+        assert smart["summary"]["below_reorder_point_count"] == 1
+        assert all(
+            row["product_code"] != "AN-NEW-001"
+            for row in smart["recommendation_items"]
+            if row["status_code"] == "BELOW_REORDER_POINT"
+        )
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
