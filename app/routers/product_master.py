@@ -1,5 +1,5 @@
 import re
-from datetime import timezone
+from datetime import date, datetime, time, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
@@ -22,9 +22,11 @@ from app.models.storage_location import StorageLocation
 from app.models.supplier import Supplier
 from app.models.product import Product, ProductCategory
 from app.models.product_code_sequence import ProductCodeSequence
-from app.models.repair import RepairOrder, RepairOrderLine
+from app.models.repair import RepairOrder, RepairOrderEvent, RepairOrderLine
 from app.models.sale import Sale, SaleLine
 from app.models.sale_return import SaleReturn, SaleReturnLine
+from app.models.site import Site
+from app.models.stocktake_batch import StocktakeBatch, StocktakeBatchLine
 from app.models.supplier_payable import SupplierBill, SupplierBillRepairAllocation
 from app.routers.schemas.product_master import (
     ProductCategoryCreate, ProductCategoryRead, ProductCategoryUpdate, ProductCreate,
@@ -802,6 +804,483 @@ def get_product_cost_trace(
         if not active_repair_cost_by_currency
         else None
     )
+
+    # Build one chronological view from immutable source documents and the
+    # append-only inventory ledger. A ledger row is never silently matched by
+    # a similar ID or timestamp.
+    timeline: list[dict] = []
+
+    def add_timeline_event(
+        occurred_at,
+        event_type: str,
+        title: str,
+        detail: str = "",
+        *,
+        document_no: str | None = None,
+        site_name: str | None = None,
+        quantity=None,
+        weight=None,
+        weight_unit_code: str | None = None,
+        from_location: str | None = None,
+        to_location: str | None = None,
+        note: str | None = None,
+        source_resolved: bool = True,
+        amount: str | None = None,
+        currency_code: str | None = None,
+    ) -> None:
+        if occurred_at is None:
+            return
+        timeline.append({
+            "occurred_at": occurred_at,
+            "event_type": event_type,
+            "title": title,
+            "document_no": document_no,
+            "site_name": site_name,
+            "detail": detail,
+            "quantity": money(quantity) if quantity is not None else None,
+            "weight": money(weight) if weight is not None else None,
+            "weight_unit_code": weight_unit_code,
+            "from_location": from_location,
+            "to_location": to_location,
+            "note": note,
+            "source_resolved": source_resolved,
+            "amount": amount,
+            "currency_code": currency_code,
+        })
+
+    def timeline_timestamp(value):
+        if isinstance(value, datetime):
+            return as_utc(value)
+        if isinstance(value, date):
+            return datetime.combine(value, time.min, tzinfo=timezone.utc)
+        return datetime.min.replace(tzinfo=timezone.utc)
+
+    product_site_ids = set(db.scalars(
+        select(Site.id).where(Site.company_id == company_id)
+    ).all())
+    location_ids = {
+        location_id
+        for movement in db.scalars(select(InventoryMovement).where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.product_id == product_id,
+        )).all()
+        for location_id in (movement.from_location_id, movement.to_location_id)
+        if location_id is not None
+    }
+    location_rows = []
+    if location_ids:
+        location_rows = db.execute(
+            select(StorageLocation.id, StorageLocation.code, StorageLocation.name)
+            .join(Site, Site.id == StorageLocation.site_id)
+            .where(
+                StorageLocation.id.in_(location_ids),
+                Site.company_id == company_id,
+            )
+        ).all()
+    location_labels = {
+        location_id: " ".join(part for part in (code, name) if part)
+        for location_id, code, name in location_rows
+    }
+    site_rows = db.execute(
+        select(Site.id, Site.name).where(Site.company_id == company_id)
+    ).all()
+    site_labels = {site_id: name for site_id, name in site_rows}
+
+    # The purchase document is a lifecycle milestone; it is not an inventory
+    # receipt. The actual receipt remains a separate movement event below.
+    purchase_document_rows = db.execute(
+        select(Purchase, PurchaseLine, Supplier)
+        .join(
+            PurchaseLine,
+            PurchaseLine.purchase_id == Purchase.id,
+        )
+        .join(
+            Supplier,
+            and_(
+                Supplier.id == Purchase.supplier_id,
+                Supplier.company_id == Purchase.company_id,
+            ),
+        )
+        .where(
+            Purchase.company_id == company_id,
+            PurchaseLine.product_id == product_id,
+        )
+        .order_by(Purchase.created_at.asc(), PurchaseLine.created_at.asc())
+    ).all()
+    purchase_status_labels = {
+        "DRAFT": "草稿",
+        "ORDERED": "已下單",
+        "PARTIALLY_RECEIVED": "部分到貨",
+        "RECEIVED": "已完成入庫",
+        "CANCELLED": "已取消",
+    }
+    seen_purchase_ids: set[UUID] = set()
+    for purchase, purchase_line, supplier in purchase_document_rows:
+        if purchase.id in seen_purchase_ids:
+            continue
+        seen_purchase_ids.add(purchase.id)
+        add_timeline_event(
+            purchase.created_at or purchase.order_date,
+            "purchase_document",
+            "建立採購單",
+            (
+                f"供應商：{supplier.name}｜採購日期：{purchase.order_date}｜"
+                f"狀態：{purchase_status_labels.get(purchase.status, purchase.status)}"
+            ),
+            document_no=purchase.purchase_no,
+            site_name=site_labels.get(purchase.site_id),
+            quantity=purchase_line.quantity,
+        )
+
+    add_timeline_event(
+        product.created_at,
+        "product_created",
+        "建立商品主檔",
+        f"商品編號：{product.product_code}｜條碼：{product.barcode or '未設定'}",
+        source_resolved=True,
+    )
+
+    # Resolve repair items first so both inventory movements and status events
+    # can be attached to the same exact company-owned product line.
+    repair_line_rows = db.execute(
+        select(RepairOrder, RepairOrderLine)
+        .join(
+            RepairOrderLine,
+            and_(
+                RepairOrderLine.repair_order_id == RepairOrder.id,
+                RepairOrderLine.company_id == RepairOrder.company_id,
+            ),
+        )
+        .where(
+            RepairOrder.company_id == company_id,
+            RepairOrderLine.company_id == company_id,
+            RepairOrderLine.ownership_type == "COMPANY",
+            RepairOrderLine.product_id == product_id,
+        )
+    ).all()
+    repair_line_by_id = {
+        line.id: (order, line)
+        for order, line in repair_line_rows
+    }
+
+    repair_event_rows = []
+    repair_line_ids = list(repair_line_by_id)
+    if repair_line_ids:
+        repair_event_rows = db.execute(
+            select(RepairOrderEvent, RepairOrder)
+            .join(
+                RepairOrder,
+                and_(
+                    RepairOrder.id == RepairOrderEvent.repair_order_id,
+                    RepairOrder.company_id == RepairOrderEvent.company_id,
+                ),
+            )
+            .where(
+                RepairOrderEvent.company_id == company_id,
+                RepairOrderEvent.repair_order_line_id.in_(repair_line_ids),
+            )
+            .order_by(RepairOrderEvent.occurred_at.asc(), RepairOrderEvent.id.asc())
+        ).all()
+    repair_event_labels = {
+        "CREATED": "建立維修單",
+        "UPDATED": "更新維修內容",
+        "SEND": "維修送出",
+        "RETURN": "維修返還",
+        "COMPLETE": "維修完成",
+        "CANCEL": "取消維修",
+    }
+    repair_status_labels = {
+        "PENDING_SEND": "待送修",
+        "IN_REPAIR": "維修中",
+        "READY_FOR_PICKUP": "待取回",
+        "COMPLETED": "已完成",
+        "CANCELLED": "已取消",
+    }
+    for event, order in repair_event_rows:
+        pair = repair_line_by_id.get(event.repair_order_line_id)
+        if pair is None or pair[0].id != order.id or order.site_id not in product_site_ids:
+            continue
+        _order, repair_line = pair
+        transition = " → ".join(
+            repair_status_labels.get(value, value)
+            for value in (event.from_status, event.to_status)
+            if value
+        )
+        add_timeline_event(
+            event.occurred_at,
+            "repair_status",
+            repair_event_labels.get(event.event_type, "維修狀態異動"),
+            " · ".join(part for part in (
+                repair_line.requested_work,
+                transition,
+            ) if part),
+            document_no=order.repair_no,
+            site_name=site_labels.get(order.site_id),
+            note=event.note,
+            source_resolved=True,
+        )
+
+    # Keep purchase/sale/return/repair movements tied to their exact detail row.
+    receipt_by_movement_id = {
+        UUID(item["movement_id"]): item
+        for item in purchase_receipts
+    }
+    sale_by_line_id = {
+        line.id: (sale, line)
+        for sale, line in sale_rows
+    }
+    return_by_line_id = {
+        returned_line.id: (returned, returned_line, sale, sale_line)
+        for returned, returned_line, sale, sale_line in return_rows
+    }
+
+    movement_rows = db.scalars(
+        select(InventoryMovement)
+        .where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.product_id == product_id,
+        )
+        .order_by(
+            InventoryMovement.occurred_at.asc(),
+            InventoryMovement.created_at.asc(),
+            InventoryMovement.id.asc(),
+        )
+    ).all()
+    movement_ids = [movement.id for movement in movement_rows]
+    stocktake_by_movement_id = {}
+    if movement_ids:
+        stocktake_rows = db.execute(
+            select(StocktakeBatchLine, StocktakeBatch)
+            .join(
+                StocktakeBatch,
+                and_(
+                    StocktakeBatch.id == StocktakeBatchLine.batch_id,
+                    StocktakeBatch.company_id == StocktakeBatchLine.company_id,
+                ),
+            )
+            .where(
+                StocktakeBatchLine.company_id == company_id,
+                StocktakeBatchLine.product_id == product_id,
+                StocktakeBatchLine.movement_id.in_(movement_ids),
+            )
+        ).all()
+        stocktake_by_movement_id = {
+            line.movement_id: (batch, line)
+            for line, batch in stocktake_rows
+            if line.movement_id is not None
+        }
+
+    movement_type_labels = {
+        "RECEIPT": "採購入庫",
+        "SALE": "銷售出庫",
+        "TRANSFER": "櫃位調撥",
+        "ADJUSTMENT": "盤點／庫存調整",
+        "RETURN": "銷售退貨入庫",
+        "REPAIR_SEND": "送修出庫",
+        "REPAIR_RETURN": "維修返還入庫",
+    }
+    unresolved_movement_count = 0
+    for movement in movement_rows:
+        reference_type = movement.reference_type or ""
+        title = movement_type_labels.get(movement.movement_type, "庫存異動")
+        document_no = None
+        detail = ""
+        source_resolved = False
+        amount = None
+        currency_code = None
+
+        if movement.movement_type == "RECEIPT":
+            receipt = receipt_by_movement_id.get(movement.id)
+            if (
+                receipt is not None
+                and receipt.get("purchase_id")
+                and receipt.get("purchase_no")
+            ):
+                document_no = receipt["purchase_no"]
+                detail = (
+                    f"供應商：{receipt.get('supplier_name') or '未提供'}｜"
+                    f"單位成本：{receipt.get('unit_cost')} {receipt.get('currency_code')}"
+                )
+                currency_code = receipt.get("currency_code")
+                source_resolved = True
+            else:
+                title = "入庫異動（來源待核對）"
+                detail = "有庫存入庫流水，但沒有找到可核對的採購明細。"
+
+        elif movement.movement_type == "SALE" and reference_type == "SALE_LINE":
+            pair = sale_by_line_id.get(movement.reference_id)
+            if pair is not None and pair[0].site_id == movement.site_id:
+                sale, line = pair
+                document_no = sale.sale_no
+                detail = (
+                    f"銷售狀態：{sale.status}｜明細 {line.line_no}｜"
+                    f"銷售小計：{money(line.subtotal)} {sale.currency_code}"
+                )
+                amount = money(line.subtotal)
+                currency_code = sale.currency_code
+                source_resolved = True
+            else:
+                title = "銷售出庫（來源待核對）"
+                detail = "有銷售出庫流水，但沒有找到完全相符的銷售明細。"
+
+        elif movement.movement_type == "RETURN" and reference_type == "SALE_RETURN_LINE":
+            pair = return_by_line_id.get(movement.reference_id)
+            if pair is not None and pair[0].site_id == movement.site_id:
+                returned, return_line, sale, sale_line = pair
+                document_no = returned.return_no
+                detail = (
+                    f"原銷售：{sale.sale_no}｜沖回："
+                    f"{money(abs(Decimal(return_line.settlement_reversal_amount or 0)))} {returned.currency_code}"
+                )
+                amount = money(abs(Decimal(return_line.settlement_reversal_amount or 0)))
+                currency_code = returned.currency_code
+                source_resolved = True
+            else:
+                title = "退貨入庫（來源待核對）"
+                detail = "有退貨入庫流水，但沒有找到完全相符的退貨明細。"
+
+        elif movement.movement_type in {"REPAIR_SEND", "REPAIR_RETURN"} and reference_type == "REPAIR_ORDER_LINE":
+            pair = repair_line_by_id.get(movement.reference_id)
+            expected_movement_id = None
+            if pair is not None:
+                expected_movement_id = (
+                    pair[1].send_movement_id
+                    if movement.movement_type == "REPAIR_SEND"
+                    else pair[1].return_movement_id
+                )
+            if (
+                pair is not None
+                and pair[0].site_id == movement.site_id
+                and expected_movement_id == movement.id
+            ):
+                order, line = pair
+                document_no = order.repair_no
+                detail = line.requested_work
+                source_resolved = True
+            else:
+                title = "維修庫存異動（來源待核對）"
+                detail = "有維修相關庫存流水，但沒有找到完全相符的店內維修明細。"
+
+        elif movement.movement_type == "TRANSFER":
+            source_resolved = reference_type in {"MANUAL_TRANSFER", ""}
+            detail = "手動調撥流水；來源與目的儲位以本筆庫存流水為準。"
+            if not source_resolved:
+                title = "調撥異動（來源待核對）"
+
+        elif movement.movement_type == "ADJUSTMENT":
+            if reference_type == "STOCKTAKE":
+                stocktake = stocktake_by_movement_id.get(movement.id)
+                if stocktake is not None:
+                    batch, line = stocktake
+                    title = "盤點差異調整"
+                    document_no = f"盤點批次 {str(batch.id)[:8]}"
+                    detail = (
+                        f"{line.location_code_snapshot}｜帳面 {money(line.expected_quantity)}，"
+                        f"實盤 {money(line.actual_quantity)}，差異 {money(line.variance_quantity)}"
+                    )
+                    source_resolved = True
+                else:
+                    title = "盤點調整（批次來源待核對）"
+                    detail = "找到盤點調整流水，但沒有找到完全相符的盤點批次明細。"
+            elif reference_type == "MANUAL_ADJUSTMENT":
+                title = "人工庫存調整"
+                detail = "人工庫存調整流水。"
+                source_resolved = True
+            else:
+                title = "庫存調整（來源待核對）"
+                detail = "此筆調整沒有可識別的盤點或人工調整來源。"
+
+        else:
+            title = "庫存異動（來源待核對）"
+            detail = "保留原始庫存流水，但目前沒有對應的來源解析規則。"
+
+        if not source_resolved:
+            unresolved_movement_count += 1
+        from_label = location_labels.get(movement.from_location_id)
+        to_label = location_labels.get(movement.to_location_id)
+        direction = (
+            f"由 {from_label or '未記錄位置'} 移至 {to_label or '未記錄位置'}"
+            if movement.movement_type == "TRANSFER"
+            else f"來源：{from_label}" if from_label
+            else f"目的：{to_label}" if to_label
+            else ""
+        )
+        add_timeline_event(
+            movement.occurred_at,
+            "inventory_movement",
+            title,
+            "｜".join(part for part in (detail, direction) if part),
+            document_no=document_no,
+            site_name=site_labels.get(movement.site_id),
+            quantity=movement.quantity,
+            weight=movement.weight,
+            weight_unit_code=movement.weight_unit_code,
+            from_location=from_label,
+            to_location=to_label,
+            note=movement.note,
+            source_resolved=source_resolved,
+            amount=amount,
+            currency_code=currency_code,
+        )
+
+    # Supplier-bill allocations are separate financial events; they do not
+    # replace the send/return inventory movements or imply that the bill was paid.
+    for order, line, allocation, bill, supplier in repair_rows:
+        add_timeline_event(
+            bill.bill_date,
+            "repair_supplier_bill",
+            "維修供應商帳單分攤",
+            f"{line.requested_work}｜供應商：{supplier.name}｜帳單狀態：{bill.status}",
+            document_no=f"{order.repair_no}／{bill.bill_no}",
+            site_name=site_labels.get(order.site_id),
+            amount=money(allocation.amount),
+            currency_code=bill.currency_code,
+            source_resolved=True,
+        )
+
+    for sale, line in sale_rows:
+        if sale.status != "COMPLETED":
+            add_timeline_event(
+                sale.completed_at or sale.created_at,
+                "sale_document",
+                "銷售單狀態異動",
+                f"狀態：{sale.status}｜明細 {line.line_no}",
+                document_no=sale.sale_no,
+                site_name=site_labels.get(sale.site_id),
+                amount=money(line.subtotal),
+                currency_code=sale.currency_code,
+                source_resolved=True,
+            )
+
+    for returned, return_line, sale, sale_line in return_rows:
+        has_return_movement = any(
+            movement.movement_type == "RETURN"
+            and movement.reference_type == "SALE_RETURN_LINE"
+            and movement.reference_id == return_line.id
+            for movement in movement_rows
+        )
+        if not has_return_movement:
+            add_timeline_event(
+                returned.created_at,
+                "sale_return_document",
+                "銷售退貨單",
+                f"原銷售：{sale.sale_no}｜退貨金額："
+                f"{money(abs(Decimal(return_line.settlement_reversal_amount or 0)))} {returned.currency_code}",
+                document_no=returned.return_no,
+                site_name=site_labels.get(returned.site_id),
+                amount=money(abs(Decimal(return_line.settlement_reversal_amount or 0))),
+                currency_code=returned.currency_code,
+                source_resolved=True,
+            )
+
+    timeline.sort(
+        key=lambda item: (
+            timeline_timestamp(item["occurred_at"]),
+            item.get("document_no") or "",
+            item.get("title") or "",
+        ),
+        reverse=True,
+    )
     return {
         "product": {
             "id": str(product.id),
@@ -837,4 +1316,15 @@ def get_product_cost_trace(
         "purchase_receipts": purchase_receipts,
         "repair_costs": repair_costs,
         "sales": sales,
+        "timeline": timeline,
+        "timeline_meta": {
+            "inventory_movement_count": len(movement_rows),
+            "repair_status_event_count": len(repair_event_rows),
+            "timeline_event_count": len(timeline),
+            "unresolved_movement_count": unresolved_movement_count,
+            "note": (
+                "時間軸依已保存的單據、維修事件與庫存流水排列；"
+                "來源未能精確連結的舊流水會明確標示待核對，不會推測單號。"
+            ),
+        },
     }

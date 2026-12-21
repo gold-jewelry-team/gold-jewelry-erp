@@ -150,8 +150,8 @@ def test_company_id_is_extracted_only_from_scoped_paths():
         ("/companies/{company_id}/inventory/stock", "GET", ["products.view"]),
         ("/companies/{company_id}/inventory/movements", "GET", ["products.view"]),
         ("/companies/{company_id}/products/{product_id}/cost-trace", "GET", [
-            "purchases.view", "repairs.view", "sales.view", "sales_returns.view",
-            "supplier_payables.view", "suppliers.view",
+            "inventory.view", "purchases.view", "repairs.view", "sales.view",
+            "sales_returns.view", "supplier_payables.view", "suppliers.view",
         ]),
     ],
 )
@@ -415,12 +415,13 @@ def test_bank_statement_csv_preview_uses_read_only_permissions():
 
 
 
-def test_product_cost_trace_requires_all_six_source_views_at_all_scope(db):
+def test_product_cost_trace_requires_all_seven_source_views_at_all_scope(db):
     company, _user, _membership, token = seed_member(db, role="OWNER")
     role = db.query(CompanyRole).filter_by(
         company_id=company.id, code="OWNER"
     ).one()
     codes = (
+        "inventory.view",
         "purchases.view",
         "repairs.view",
         "sales.view",

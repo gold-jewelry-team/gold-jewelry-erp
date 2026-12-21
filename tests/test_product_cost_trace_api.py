@@ -15,11 +15,12 @@ from app.models.company import Company
 from app.models.inventory import InventoryMovement
 from app.models.product import Product
 from app.models.purchase import Purchase, PurchaseLine
-from app.models.repair import RepairOrder, RepairOrderLine
+from app.models.repair import RepairOrder, RepairOrderEvent, RepairOrderLine
 from app.models.sale import Sale, SaleLine
 from app.models.sale_return import SaleReturn, SaleReturnLine
 from app.models.site import Site
 from app.models.storage_location import StorageLocation
+from app.models.stocktake_batch import StocktakeBatch, StocktakeBatchLine
 from app.models.supplier import Supplier
 from app.models.supplier_payable import SupplierBill, SupplierBillRepairAllocation
 from app.routers import product_master
@@ -437,6 +438,292 @@ def test_product_cost_trace_blocks_margin_when_old_gold_is_traded_in():
         assert payload["margin_reference"]["available"] is False
         assert "舊金折抵" in payload["margin_reference"]["note"]
         assert Decimal(payload["sales"][0]["old_gold_weight"]) == Decimal("0.1000")
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+
+def test_product_lifecycle_timeline_includes_inventory_and_repair_history_read_only():
+    engine, TestSession, ids = build_cost_trace_context()
+    try:
+        db = TestSession()
+        product = db.get(Product, ids["product_id"])
+        company = db.get(Company, ids["company_id"])
+        site = db.query(Site).filter_by(company_id=company.id).one()
+        source_location = db.query(StorageLocation).filter_by(
+            site_id=site.id, code="SHOW"
+        ).one()
+        sale, sale_line = db.query(Sale, SaleLine).join(
+            SaleLine, SaleLine.sale_id == Sale.id
+        ).filter(Sale.company_id == company.id).one()
+        repair_order, repair_line = db.query(RepairOrder, RepairOrderLine).join(
+            RepairOrderLine, RepairOrderLine.repair_order_id == RepairOrder.id
+        ).filter(
+            RepairOrder.company_id == company.id,
+            RepairOrderLine.product_id == product.id,
+        ).one()
+
+        safe_location = StorageLocation(
+            site_id=site.id,
+            code="SAFE",
+            name="保險櫃",
+            location_type="SAFE",
+        )
+        db.add(safe_location)
+        db.flush()
+
+        sale_movement = InventoryMovement(
+            company_id=company.id,
+            site_id=site.id,
+            product_id=product.id,
+            movement_type="SALE",
+            from_location_id=source_location.id,
+            quantity=Decimal("1"),
+            weight=Decimal("1.1000"),
+            weight_unit_code="QIAN",
+            reference_type="SALE_LINE",
+            reference_id=sale_line.id,
+            occurred_at=datetime(2026, 12, 18, 4, 0, tzinfo=timezone.utc),
+        )
+        transfer_movement = InventoryMovement(
+            company_id=company.id,
+            site_id=site.id,
+            product_id=product.id,
+            movement_type="TRANSFER",
+            from_location_id=source_location.id,
+            to_location_id=safe_location.id,
+            quantity=Decimal("1"),
+            weight=Decimal("1.1000"),
+            weight_unit_code="QIAN",
+            reference_type="MANUAL_TRANSFER",
+            reference_id=uuid4(),
+            occurred_at=datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc),
+            note="展示櫃移至保險櫃",
+        )
+        adjustment_movement = InventoryMovement(
+            company_id=company.id,
+            site_id=site.id,
+            product_id=product.id,
+            movement_type="ADJUSTMENT",
+            to_location_id=source_location.id,
+            quantity=Decimal("1"),
+            weight=Decimal("1.1000"),
+            weight_unit_code="QIAN",
+            reference_type="MANUAL_ADJUSTMENT",
+            reference_id=uuid4(),
+            occurred_at=datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc),
+            note="人工盤點補入",
+        )
+        stocktake_movement = InventoryMovement(
+            company_id=company.id,
+            site_id=site.id,
+            product_id=product.id,
+            movement_type="ADJUSTMENT",
+            to_location_id=source_location.id,
+            quantity=Decimal("1"),
+            weight=Decimal("1.1000"),
+            weight_unit_code="QIAN",
+            reference_type="STOCKTAKE",
+            reference_id=uuid4(),
+            occurred_at=datetime(2026, 12, 16, 10, 0, tzinfo=timezone.utc),
+            note="盤點差異",
+        )
+        repair_send_movement = InventoryMovement(
+            company_id=company.id,
+            site_id=site.id,
+            product_id=product.id,
+            movement_type="REPAIR_SEND",
+            from_location_id=source_location.id,
+            quantity=Decimal("1"),
+            weight=Decimal("1.1000"),
+            weight_unit_code="QIAN",
+            reference_type="REPAIR_ORDER_LINE",
+            reference_id=repair_line.id,
+            occurred_at=datetime(2026, 12, 16, 11, 0, tzinfo=timezone.utc),
+        )
+        repair_return_movement = InventoryMovement(
+            company_id=company.id,
+            site_id=site.id,
+            product_id=product.id,
+            movement_type="REPAIR_RETURN",
+            to_location_id=source_location.id,
+            quantity=Decimal("1"),
+            weight=Decimal("1.1000"),
+            weight_unit_code="QIAN",
+            reference_type="REPAIR_ORDER_LINE",
+            reference_id=repair_line.id,
+            occurred_at=datetime(2026, 12, 17, 8, 0, tzinfo=timezone.utc),
+        )
+        unresolved_movement = InventoryMovement(
+            company_id=company.id,
+            site_id=site.id,
+            product_id=product.id,
+            movement_type="ADJUSTMENT",
+            to_location_id=source_location.id,
+            quantity=Decimal("1"),
+            weight=Decimal("1.1000"),
+            weight_unit_code="QIAN",
+            reference_type="LEGACY_UNKNOWN",
+            reference_id=uuid4(),
+            occurred_at=datetime(2026, 12, 15, 10, 0, tzinfo=timezone.utc),
+            note="歷史來源欄位不足",
+        )
+        db.add_all([
+            sale_movement,
+            transfer_movement,
+            adjustment_movement,
+            stocktake_movement,
+            repair_send_movement,
+            repair_return_movement,
+            unresolved_movement,
+        ])
+        db.flush()
+
+        repair_line.send_movement_id = repair_send_movement.id
+        repair_line.return_movement_id = repair_return_movement.id
+        db.add_all([
+            RepairOrderEvent(
+                repair_order_id=repair_order.id,
+                repair_order_line_id=repair_line.id,
+                company_id=company.id,
+                event_type="CREATED",
+                to_status="PENDING_SEND",
+                occurred_at=datetime(2026, 12, 16, 4, 0, tzinfo=timezone.utc),
+                note="收件建立",
+            ),
+            RepairOrderEvent(
+                repair_order_id=repair_order.id,
+                repair_order_line_id=repair_line.id,
+                company_id=company.id,
+                event_type="SEND",
+                from_status="PENDING_SEND",
+                to_status="IN_REPAIR",
+                occurred_at=datetime(2026, 12, 16, 11, 0, tzinfo=timezone.utc),
+                note="送交合作廠商",
+            ),
+            RepairOrderEvent(
+                repair_order_id=repair_order.id,
+                repair_order_line_id=repair_line.id,
+                company_id=company.id,
+                event_type="RETURN",
+                from_status="IN_REPAIR",
+                to_status="READY_FOR_PICKUP",
+                occurred_at=datetime(2026, 12, 17, 8, 0, tzinfo=timezone.utc),
+                note="維修返店",
+            ),
+            RepairOrderEvent(
+                repair_order_id=repair_order.id,
+                repair_order_line_id=repair_line.id,
+                company_id=company.id,
+                event_type="COMPLETE",
+                from_status="READY_FOR_PICKUP",
+                to_status="COMPLETED",
+                occurred_at=datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc),
+                note="驗收完成",
+            ),
+        ])
+
+        batch = StocktakeBatch(
+            company_id=company.id,
+            site_id=site.id,
+            idempotency_key=uuid4(),
+            request_fingerprint="a" * 64,
+            applied_count=1,
+            adjustment_count=1,
+            no_change_count=0,
+            completed_at=datetime(2026, 12, 16, 10, 0, tzinfo=timezone.utc),
+        )
+        db.add(batch)
+        db.flush()
+        db.add(StocktakeBatchLine(
+            batch_id=batch.id,
+            company_id=company.id,
+            product_id=product.id,
+            location_id=source_location.id,
+            product_code_snapshot=product.product_code,
+            product_name_snapshot=product.name,
+            location_code_snapshot=source_location.code,
+            location_name_snapshot=source_location.name,
+            expected_quantity=Decimal("0"),
+            actual_quantity=Decimal("1"),
+            variance_quantity=Decimal("1"),
+            expected_net_weight=Decimal("1.1000"),
+            expected_weight_unit_code="QIAN",
+            idempotency_key=uuid4(),
+            movement_id=stocktake_movement.id,
+            note="盤點差異",
+        ))
+        db.commit()
+
+        expected_movement_count = db.query(InventoryMovement).filter_by(
+            company_id=company.id, product_id=product.id
+        ).count()
+        expected_repair_event_count = db.query(RepairOrderEvent).filter_by(
+            company_id=company.id, repair_order_line_id=repair_line.id
+        ).count()
+        db.close()
+
+        client = TestClient(app)
+        response = client.get(
+            f"/companies/{ids['company_id']}/products/"
+            f"{ids['product_id']}/cost-trace"
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        timeline = payload["timeline"]
+        titles = [item["title"] for item in timeline]
+
+        assert "建立商品主檔" in titles
+        assert "建立採購單" in titles
+        assert "採購入庫" in titles
+        assert "銷售出庫" in titles
+        assert "櫃位調撥" in titles
+        assert "人工庫存調整" in titles
+        assert "盤點差異調整" in titles
+        assert "送修出庫" in titles
+        assert "維修返還入庫" in titles
+        assert "建立維修單" in titles
+        assert "維修送出" in titles
+        assert "維修返還" in titles
+        assert "維修完成" in titles
+        assert "維修供應商帳單分攤" in titles
+
+        transfer = next(item for item in timeline if item["title"] == "櫃位調撥")
+        assert transfer["source_resolved"] is True
+        assert "展示櫃" in transfer["from_location"]
+        assert "保險櫃" in transfer["to_location"]
+
+        receipt = next(item for item in timeline if item["title"] == "採購入庫")
+        assert receipt["document_no"] == "PO-COST-001"
+        sale_event = next(item for item in timeline if item["title"] == "銷售出庫")
+        assert sale_event["document_no"] == "SO-COST-001"
+        repair_send = next(item for item in timeline if item["title"] == "送修出庫")
+        assert repair_send["document_no"] == "RP-COST-001"
+
+        stocktake = next(item for item in timeline if item["title"] == "盤點差異調整")
+        assert stocktake["source_resolved"] is True
+        assert "盤點批次" in stocktake["document_no"]
+
+        unresolved = next(
+            item for item in timeline
+            if item["title"] == "庫存調整（來源待核對）"
+        )
+        assert unresolved["source_resolved"] is False
+        assert payload["timeline_meta"]["unresolved_movement_count"] == 1
+        assert payload["timeline_meta"]["inventory_movement_count"] == expected_movement_count
+        assert payload["timeline_meta"]["repair_status_event_count"] == expected_repair_event_count
+        assert payload["timeline_meta"]["timeline_event_count"] == len(timeline)
+
+        # The lifecycle endpoint is strictly read-only.
+        after = TestSession()
+        assert after.query(InventoryMovement).filter_by(
+            company_id=company.id, product_id=product.id
+        ).count() == expected_movement_count
+        assert after.query(RepairOrderEvent).filter_by(
+            company_id=company.id, repair_order_line_id=repair_line.id
+        ).count() == expected_repair_event_count
+        after.close()
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
