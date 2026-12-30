@@ -153,6 +153,10 @@
       <div id="productResults" class="results"><div class="empty">輸入關鍵字後搜尋正式商品，也可以直接手動估價。</div></div>
       <div class="grid" style="margin-top:13px">
         <div class="field full">
+          <label for="customerName">客戶稱呼（列印用，選填）</label>
+          <input id="customerName" maxlength="80" placeholder="例如：王小姐">
+        </div>
+        <div class="field full">
           <label for="itemName">商品／款式名稱</label>
           <input id="itemName" maxlength="120" placeholder="例如：黃金戒指、項鍊（可自行輸入）">
         </div>
@@ -560,6 +564,12 @@
           rows.push(["折算後舊金重量",result.adjusted_old_weight+" "+unitLabel(result.weight_unit_code)]);
           rows.push(["舊金折抵","－ NT$ "+money(result.trade_in_credit)]);
         }
+        const paymentLabels={CASH:"現金／轉帳",CARD:"全額刷卡",MIXED:"刷卡＋現金"};
+        rows.push(["付款方式",paymentLabels[result.payment_method]||"現金／轉帳"]);
+        if(result.payment_method==="MIXED"){
+          rows.push(["刷卡金額","NT$ "+money(result.card_amount)]);
+          rows.push(["現金金額","NT$ "+money(result.cash_amount)]);
+        }
         if(result.card_fee!=="0"){
           rows.push(["刷卡手續費","NT$ "+money(result.card_fee)]);
         }
@@ -668,6 +678,7 @@
         paymentFields();
         $("productResults").innerHTML='<div class="empty">輸入關鍵字後搜尋正式商品，也可以直接手動估價。</div>';
         showQuoteWaiting("請先輸入商品重量與工錢。",false);
+        scheduleQuote();
       });
       paymentFields();
       loadWorkspace();
