@@ -184,6 +184,7 @@ def test_owner_login_can_manage_real_roles_and_member_assignments():
 
             # Change a permission on the existing STAFF role through the real API.
             page.goto(f"{base_url}/role-management", wait_until="domcontentloaded")
+            assert page.locator("#logoutButton").is_visible()
             page.locator(
                 f"#company option[value='{seeded['company_id']}']"
             ).wait_for(state="attached")
@@ -272,6 +273,15 @@ def test_owner_login_can_manage_real_roles_and_member_assignments():
                 ))
                 assert grant is not None and grant.is_allowed is True
                 assert grant.data_scope == "ALL"
+
+            # Both management pages expose a visible way to end the
+            # administrator session. Clicking it clears the session cookie.
+            page.goto(f"{base_url}/member-management", wait_until="domcontentloaded")
+            logout_button = page.get_by_role("button", name="登出")
+            assert logout_button.is_visible()
+            logout_button.click()
+            page.wait_for_url("**/login")
+            assert page.request.get(f"{base_url}/auth/me").status == 401
 
             assert not page_errors, page_errors
             browser.close()
