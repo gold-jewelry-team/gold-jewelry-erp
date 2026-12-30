@@ -184,7 +184,7 @@ def test_owner_login_can_manage_real_roles_and_member_assignments():
 
             # Change a permission on the existing STAFF role through the real API.
             page.goto(f"{base_url}/role-management", wait_until="domcontentloaded")
-            assert page.locator("#logoutButton").is_visible()
+            page.locator("#logoutButton").wait_for(state="visible")
             page.locator(
                 f"#company option[value='{seeded['company_id']}']"
             ).wait_for(state="attached")
