@@ -237,6 +237,7 @@
       let currentPrices={SELL:null,BUY:null};
       let quoteTimer=null;
       let quoteController=null;
+      let quoteRequestVersion=0;
 
       function setStatus(id,messageText,isError){
         const element=$(id);
@@ -389,6 +390,11 @@
       }
       function renderQuote(result){
         currentQuote=result;
+        currentPrices={
+          SELL:{price_value:result.sell_price_value,unit_code:result.sell_price_unit_code,currency_code:"TWD",effective_at:result.sell_price_effective_at},
+          BUY:{price_value:result.buy_price_value,unit_code:result.buy_price_unit_code,currency_code:"TWD",effective_at:result.buy_price_effective_at}
+        };
+        showPriceBoard();
         $("printButton").disabled=false;
         const amount=Math.abs(Number(result.final_amount));
         const isRefund=result.settlement_direction==="STORE_REFUNDS";
@@ -435,10 +441,16 @@
         else setStatus("quoteStatus","",false);
       }
       function scheduleQuote(){
+        quoteRequestVersion+=1;
         clearTimeout(quoteTimer);
-        quoteTimer=setTimeout(requestQuote,350);
+        if(quoteController)quoteController.abort();
+        currentQuote=null;
+        $("printButton").disabled=true;
+        $("quoteState").textContent="重新計算中…";
+        $("totalCaption").textContent="輸入內容已變更，正在重新計算。";
+        quoteTimer=setTimeout(()=>requestQuote(quoteRequestVersion),350);
       }
-      async function requestQuote(){
+      async function requestQuote(requestVersion){
         if(quoteController)quoteController.abort();
         const siteId=$("site").value;
         const weightText=$("weight").value.trim();
@@ -492,10 +504,10 @@
         $("quoteState").textContent="正在核算…";
         try{
           const result=await fetchJson(base+"/gold-prices/quote?"+query.toString(),{signal:quoteController.signal});
-          if(result.site_id!==$("site").value)return;
+          if(requestVersion!==quoteRequestVersion||result.site_id!==$("site").value)return;
           renderQuote(result);
         }catch(error){
-          if(error.name==="AbortError")return;
+          if(error.name==="AbortError"||requestVersion!==quoteRequestVersion)return;
           showQuoteWaiting(error.message||"目前無法完成報價。",true);
         }
       }
@@ -593,7 +605,7 @@
         showQuoteWaiting("據點變更，正在更新金價…",false);
         loadPrices().catch(error=>setStatus("pageStatus",error.message,true));
       });
-      ["weight","weightUnit","laborFee","oldGoldWeight","tradeSource","tradeRatio","paymentMethod","cardAmount","itemName","itemSize"].forEach(id=>{
+      ["weight","weightUnit","laborFee","oldGoldWeight","tradeRatio","paymentMethod","cardAmount"].forEach(id=>{
         $(id).addEventListener("input",()=>{
           if(id==="paymentMethod")paymentFields();
           scheduleQuote();
