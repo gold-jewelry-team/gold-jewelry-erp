@@ -165,6 +165,15 @@ def test_owner_login_can_manage_real_roles_and_member_assignments():
             denied_role_api = guest.request.get(f"{base_url}/admin/api/companies")
             assert denied_role_api.status == 401
 
+            # Keep the member-management shortcut hidden from a guest or
+            # Google-only session while the administrator session is absent.
+            guest.goto(f"{base_url}/app", wait_until="domcontentloaded")
+            guest.locator("#memberManagementShortcut").wait_for(state="attached")
+            guest.wait_for_function(
+                "() => !document.getElementById('memberManagementShortcut').classList.contains('is-visible')"
+            )
+            assert guest.locator("#memberManagementShortcut").is_hidden()
+
             # The separate member-management page remains administrator-only.
             denied_member_page = guest.goto(
                 f"{base_url}/member-management",
@@ -181,6 +190,11 @@ def test_owner_login_can_manage_real_roles_and_member_assignments():
             me = page.request.get(f"{base_url}/auth/me")
             assert me.status == 200
             assert me.json()["role"] == "administrator"
+
+            # The home dashboard shows the member-management shortcut only
+            # after the administrator session has been verified.
+            page.locator("#memberManagementShortcut").wait_for(state="visible")
+            assert page.locator("#memberManagementShortcut").get_attribute("href") == "/member-management"
 
             # Change a permission on the existing STAFF role through the real API.
             page.goto(f"{base_url}/role-management", wait_until="domcontentloaded")
