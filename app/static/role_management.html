@@ -7,7 +7,7 @@
 <title>角色與權限｜黃金珠寶 ERP</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f5f2;color:#202720;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif}
-header{background:#202522;color:#fff;padding:18px 16px}.header-row{max-width:900px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px}.back-link{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 12px;border:1px solid #ffffff55;border-radius:9px;color:#fff;text-decoration:none;font-size:13px;font-weight:650;white-space:nowrap}.back-link:focus-visible{outline:3px solid #b7d8bd;outline-offset:2px}header h1{font-size:20px;margin:0 0 4px}header p{font-size:12px;color:#cbd3cd;margin:0}
+header{background:#202522;color:#fff;padding:18px 16px}.header-row{max-width:900px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px}.back-link{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 12px;border:1px solid #ffffff55;border-radius:9px;color:#fff;text-decoration:none;font-size:13px;font-weight:650;white-space:nowrap}.header-actions{display:flex;align-items:center;gap:8px}.logout-button{min-height:40px;padding:8px 14px;border:1px solid #ffffff70;border-radius:9px;background:#fff;color:#263b30;font-weight:750;white-space:nowrap}.back-link:focus-visible{outline:3px solid #b7d8bd;outline-offset:2px}header h1{font-size:20px;margin:0 0 4px}header p{font-size:12px;color:#cbd3cd;margin:0}
 main{max-width:900px;margin:auto;padding:16px;display:grid;gap:14px}.panel,.permission{background:#fff;border:1px solid #e1e6e1;border-radius:14px;padding:15px}
 h2{font-size:16px;margin:0 0 10px}.hint,.meta{font-size:12px;color:#657067;line-height:1.6}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -20,7 +20,7 @@ button{font:inherit;min-height:42px;border:0;border-radius:9px;padding:8px 14px;
 .permission input[type=checkbox]{width:20px;height:20px;min-height:20px}
 .permission select{min-width:110px}
 .empty{padding:20px;text-align:center;color:#68736b;font-size:13px}
-@media(max-width:560px){.header-row{align-items:flex-start;flex-direction:column}.back-link{width:100%}.permission{grid-template-columns:minmax(0,1fr) auto}.permission select{grid-column:1/-1;width:100%}.selectors select{width:100%}.selectors>*{flex:1 1 100%}}
+@media(max-width:560px){.header-row{align-items:flex-start;flex-direction:column}.back-link{width:100%}.header-actions{width:100%}.header-actions>*{flex:1}.logout-button{width:100%}.permission{grid-template-columns:minmax(0,1fr) auto}.permission select{grid-column:1/-1;width:100%}.selectors select{width:100%}.selectors>*{flex:1 1 100%}}
 </style>
 <link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -31,7 +31,7 @@ button{font:inherit;min-height:42px;border:0;border-radius:9px;padding:8px 14px;
   <link rel="apple-touch-icon" href="/pwa-icon-192.png">
 </head>
 <body>
-<header><div class="header-row"><div><h1>角色與權限管理</h1><p>設定每間公司的自訂角色，以及查看、新增、修改、作廢和資料範圍</p></div><a class="back-link" href="/app">← 返回門市工作台</a></div></header>
+<header><div class="header-row"><div><h1>角色與權限管理</h1><p>設定每間公司的自訂角色，以及查看、新增、修改、作廢和資料範圍</p></div><div class="header-actions"><a class="back-link" href="/app">← 返回門市工作台</a><button class="logout-button" id="adminLogoutButton" type="button">登出</button></div></div></header>
 <aside class="bunny-page-guide" data-scene="permissions" role="note" aria-label="道奇兔店長小提醒"><span class="bunny-page-guide-art"><svg viewBox="0 0 100 100" role="img" aria-label="黑白道奇兔店長"><ellipse cx="38" cy="24" rx="11" ry="24" fill="#252729" transform="rotate(-13 38 24)"/><ellipse cx="64" cy="23" rx="10" ry="23" fill="#fff" stroke="#d7d8d2" stroke-width="2" transform="rotate(12 64 23)"/><path d="M29 24q8-5 15 1" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="62" rx="34" ry="29" fill="#fff" stroke="#d7d8d2" stroke-width="2"/><path d="M22 51q2-19 25-18 14 0 20 13 3 8-3 14-11 9-26 5-14-3-16-14Z" fill="#252729"/><path d="M58 38q16-9 28 6 9 11 0 22-9 10-22 3-9-5-7-17Z" fill="#252729"/><ellipse cx="40" cy="60" rx="5" ry="6" fill="#252729"/><ellipse cx="69" cy="60" rx="5" ry="6" fill="#252729"/><circle cx="41.5" cy="58" r="1.8" fill="#fff"/><circle cx="70.5" cy="58" r="1.8" fill="#fff"/><ellipse cx="55" cy="72" rx="5" ry="3.5" fill="#e8a9a4"/><path d="M55 75q-5 6-10 1m10-1q5 6 10 1" fill="none" stroke="#8b7771" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="27" cy="78" rx="10" ry="5" fill="#fff" stroke="#d7d8d2" stroke-width="1.5"/><ellipse cx="75" cy="78" rx="10" ry="5" fill="#fff" stroke="#d7d8d2" stroke-width="1.5"/><path d="m83 17 3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#e4c16e"/></svg><svg class="bunny-page-guide-prop" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 27 7v8q0 9-11 14Q5 24 5 15V7z" fill="#edf4ed" stroke="#6e8c72" stroke-width="1.8" stroke-linejoin="round"/><rect x="11" y="14" width="10" height="8" rx="2" fill="#e8d39b" stroke="#9a8048" stroke-width="1.4"/><path d="M13 14v-2a3 3 0 0 1 6 0v2" fill="none" stroke="#6e8c72" stroke-width="1.6" stroke-linecap="round"/></svg></span><span class="bunny-page-guide-copy"><strong>權限小管家提醒你</strong><span>調整角色前，先確認功能權限與資料可見範圍。</span></span><span class="bunny-page-guide-sparkle" aria-hidden="true">✦</span></aside>
 
 <main>
@@ -84,6 +84,18 @@ roleSelect.addEventListener("change",loadSelectedRole);
 document.getElementById("reload").addEventListener("click",()=>loadRoles(roleSelect.value));
 saveButton.addEventListener("click",async()=>{if(!currentRole)return;saveButton.disabled=true;try{const updated=await api("/roles/"+currentRole.id+"/permissions",{method:"PUT",body:JSON.stringify({permissions:roleRows.map(p=>({code:p.code,is_allowed:p.is_allowed,data_scope:p.data_scope||"OWN"}))})});currentRole=updated;roleRows=updated.permissions.map(p=>({...p}));renderPermissions();notice("權限設定已儲存。");}catch(e){notice(e.message,true);}finally{saveButton.disabled=false;}});
 document.getElementById("create-form").addEventListener("submit",async event=>{event.preventDefault();const companyId=companySelect.value;if(!companyId){notice("請先選擇公司。",true);return;}try{const role=await api("/companies/"+companyId+"/roles",{method:"POST",body:JSON.stringify({code:document.getElementById("new-code").value.trim(),name:document.getElementById("new-name").value.trim()})});document.getElementById("new-code").value="";document.getElementById("new-name").value="";notice("自訂角色已建立，預設沒有任何授權。");await loadRoles(role.id);}catch(e){notice(e.message,true);}});
+document.getElementById("adminLogoutButton").addEventListener("click",async()=>{
+ const button=document.getElementById("adminLogoutButton");
+ button.disabled=true;button.textContent="登出中…";
+ try{
+  const response=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",cache:"no-store"});
+  if(!response.ok)throw new Error("登出失敗，請確認網路後再試一次。");
+  window.location.replace("/login");
+ }catch(error){
+  button.disabled=false;button.textContent="登出";
+  setNotice(error.message||"登出失敗，請稍後再試。",true);
+ }
+});
 loadCompanies();
 </script>
   <script src="/pwa.js" defer></script>
