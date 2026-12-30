@@ -277,7 +277,7 @@ def test_owner_login_can_manage_real_roles_and_member_assignments():
             # Both management pages expose a visible way to end the
             # administrator session. Clicking it clears the session cookie.
             page.goto(f"{base_url}/member-management", wait_until="domcontentloaded")
-            logout_button = page.get_by_role("button", name="登出")
+            logout_button = page.locator("#logoutButton")
             assert logout_button.is_visible()
             logout_button.click()
             page.wait_for_url("**/login")
