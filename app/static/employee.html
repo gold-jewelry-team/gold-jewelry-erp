@@ -184,7 +184,7 @@
           features.push({label:"銷售結帳",view:"checkout"});
         }
         // Quick quotation is intentionally read-only: product and current gold-price views only.
-        if(hasAllView("products.view") && hasAllView("gold_prices.view")){
+        if(checkoutHasAllGrant("products.view") && checkoutHasAllGrant("gold_prices.view")){
           features.push({label:"快速報價",view:"quote"});
         }
 
