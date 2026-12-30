@@ -42,7 +42,7 @@ test("紙本報價單標示金價試算時間及正式成交重新核價提醒",
 });
 
 test("快速報價頁的內嵌 JavaScript 可正常解析", () => {
-  const scripts = [...quotePage.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+  const scripts = [...quotePage.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length > 0, "missing inline page script");
   scripts.forEach((match, index) => {
     new vm.Script(match[1], { filename: "employee_quote_inline_" + index + ".js" });
