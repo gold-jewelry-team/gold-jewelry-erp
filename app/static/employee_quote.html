@@ -613,6 +613,12 @@
       function chooseCompany(memberships){
         const picker=$("companyPicker");
         picker.replaceChildren();
+        const placeholder=document.createElement("option");
+        placeholder.value="";
+        placeholder.textContent="請選擇公司";
+        placeholder.disabled=true;
+        placeholder.selected=true;
+        picker.append(placeholder);
         memberships.forEach(item=>{
           const option=document.createElement("option");
           option.value=item.company_id;
