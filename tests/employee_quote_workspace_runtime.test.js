@@ -48,3 +48,19 @@ test("快速報價頁的內嵌 JavaScript 可正常解析", () => {
     new vm.Script(match[1], { filename: "employee_quote_inline_" + index + ".js" });
   });
 });
+
+test("岳母只有快速報價兩項全公司唯讀權限時，登入後直接進入報價頁", () => {
+  assert.match(employeeHome, /function isQuickQuoteOnlyMembership\(item\)/);
+  assert.match(employeeHome, /activeMemberships\.length===1&&isQuickQuoteOnlyMembership\(activeMemberships\[0\]\)/);
+  assert.match(employeeHome, /window\.location\.replace\("\/employee\/quote\?company_id="/);
+  assert.match(employeeHome, /allowed\.length!==2/);
+});
+
+test("快速報價 PWA 使用獨立捷徑，開啟時可自行辨識公司", () => {
+  assert.match(quotePage, /href="\/employee\/quote\/manifest\.webmanifest"/);
+  assert.match(quotePage, /let companyId=params\.get\("company_id"\)\|\|""/);
+  assert.match(quotePage, /function hasQuoteAccess\(item\)/);
+  assert.match(quotePage, /function chooseCompany\(memberships\)/);
+  assert.match(quotePage, /id="companyPicker"/);
+  assert.match(main, /employee_quote\.webmanifest/);
+});
