@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -76,26 +77,26 @@ def test_read_only_quote_uses_canonical_sales_pricing_and_never_creates_transact
 
         cash = client.get(quote_url, params={**common, "payment_method": "CASH"})
         assert cash.status_code == 200, cash.text
-        assert cash.json()["base_amount"] == "24800"
-        assert cash.json()["subtotal"] == "24800"
-        assert cash.json()["card_fee"] == "0"
-        assert cash.json()["final_amount"] == "24800"
+        assert Decimal(cash.json()["base_amount"]) == Decimal("24800")
+        assert Decimal(cash.json()["subtotal"]) == Decimal("24800")
+        assert Decimal(cash.json()["card_fee"]) == Decimal("0")
+        assert Decimal(cash.json()["final_amount"]) == Decimal("24800")
         assert cash.json()["settlement_direction"] == "CUSTOMER_PAYS"
 
         card = client.get(quote_url, params={**common, "payment_method": "CARD"})
         assert card.status_code == 200, card.text
-        assert card.json()["card_fee"] == "1240.00"
-        assert card.json()["final_amount"] == "26040"
+        assert Decimal(card.json()["card_fee"]) == Decimal("1240")
+        assert Decimal(card.json()["final_amount"]) == Decimal("26040")
 
         mixed = client.get(
             quote_url,
             params={**common, "payment_method": "MIXED", "card_amount": "10000"},
         )
         assert mixed.status_code == 200, mixed.text
-        assert mixed.json()["card_amount"] == "10000"
-        assert mixed.json()["cash_amount"] == "14800"
-        assert mixed.json()["card_fee"] == "500"
-        assert mixed.json()["final_amount"] == "25300"
+        assert Decimal(mixed.json()["card_amount"]) == Decimal("10000")
+        assert Decimal(mixed.json()["cash_amount"]) == Decimal("14800")
+        assert Decimal(mixed.json()["card_fee"]) == Decimal("500")
+        assert Decimal(mixed.json()["final_amount"]) == Decimal("25300")
 
         local_trade_in = client.get(
             quote_url,
@@ -106,8 +107,8 @@ def test_read_only_quote_uses_canonical_sales_pricing_and_never_creates_transact
             },
         )
         assert local_trade_in.status_code == 200, local_trade_in.text
-        assert local_trade_in.json()["adjusted_old_weight"] == "1.25"
-        assert local_trade_in.json()["subtotal"] == "9800"
+        assert Decimal(local_trade_in.json()["adjusted_old_weight"]) == Decimal("1.25")
+        assert Decimal(local_trade_in.json()["subtotal"]) == Decimal("9800")
 
         external_trade_in = client.get(
             quote_url,
@@ -119,8 +120,8 @@ def test_read_only_quote_uses_canonical_sales_pricing_and_never_creates_transact
             },
         )
         assert external_trade_in.status_code == 200, external_trade_in.text
-        assert external_trade_in.json()["adjusted_old_weight"] == "1.26"
-        assert external_trade_in.json()["subtotal"] == "9680.00"
+        assert Decimal(external_trade_in.json()["adjusted_old_weight"]) == Decimal("1.26")
+        assert Decimal(external_trade_in.json()["subtotal"]) == Decimal("9680")
 
         missing_site = client.get(
             quote_url,
