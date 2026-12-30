@@ -41,7 +41,8 @@ def test_read_only_quote_uses_canonical_sales_pricing_and_never_creates_transact
                 company_id=company.id, code="OLD", name="停用據點", is_active=False
             )
             session.add(inactive_site)
-            company_id, site_id = company.id, site.id
+            session.flush()
+            company_id, site_id, inactive_site_id = company.id, site.id, inactive_site.id
             session.commit()
 
         client = TestClient(app)
@@ -125,7 +126,7 @@ def test_read_only_quote_uses_canonical_sales_pricing_and_never_creates_transact
 
         missing_site = client.get(
             quote_url,
-            params={**common, "site_id": str(inactive_site.id)},
+            params={**common, "site_id": str(inactive_site_id)},
         )
         assert missing_site.status_code == 404
 
