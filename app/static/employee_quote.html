@@ -530,7 +530,7 @@
         const doc='<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>商品報價單</title><style>'+
           'body{font-family:Arial,"Noto Sans TC",sans-serif;color:#252b26;padding:28px;max-width:760px;margin:auto}h1{text-align:center;font-size:25px;margin:0 0 6px}.sub{text-align:center;color:#666;font-size:12px;margin:0 0 24px}.meta{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #bbb;padding:10px 0;margin-bottom:14px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #bbb;padding:10px;text-align:left;font-size:14px}th{width:34%;background:#f5f5f0}.total{margin:22px 0 12px;padding:18px;border:2px solid #777;text-align:center}.total small{display:block;font-size:13px}.total strong{display:block;font-size:30px;margin-top:5px}.note{font-size:12px;line-height:1.7;color:#555;margin-top:18px}.signature{display:flex;justify-content:space-between;margin-top:40px;font-size:12px}@media print{body{padding:0}button{display:none}}'+
           '</style></head><body><h1>商品報價單</h1><p class="sub">'+escapeText($("companyName").textContent)+' · '+escapeText($("site").selectedOptions[0]?.textContent||"")+'</p>'+
-          '<div class="meta"><span>報價日期："+escapeText(when)+'</span><span>客戶：'+escapeText(customer||"現場客人")+'</span></div>'+
+          '<div class="meta"><span>報價日期：'+escapeText(when)+'+'</span><span>客戶：'+escapeText(customer||"現場客人")+'</span></div>'+
           '<table><tbody>'+tableRows+'</tbody></table>'+
           '<div class="total"><small>'+escapeText(label)+'</small><strong>NT$ '+money(finalAmount)+'</strong></div>'+
           '<p class="note">本報價依列印時有效金價估算，實際成交金額以成交時系統有效金價及現場確認之商品重量、工錢與折抵條件重新核算。本報價單不是正式銷售憑證。</p>'+
