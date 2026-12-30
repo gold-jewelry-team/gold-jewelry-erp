@@ -243,3 +243,84 @@ def test_purchase_effectiveness_page_is_registered():
     response = client.get("/purchase-effectiveness")
     assert response.status_code == 200
     assert "採購到貨追蹤" in response.text
+
+
+def test_purchase_effectiveness_api_filters_selected_site_and_rejects_foreign_site():
+    engine, (company_id, today) = _purchase_effectiveness_context()
+    db = sessionmaker(bind=engine)()
+    try:
+        source_purchase = db.query(Purchase).filter(
+            Purchase.purchase_no == "PO-PARTIAL"
+        ).one()
+        source_product_id = source_purchase.lines[0].product_id
+        branch = Site(company_id=company_id, code="BRANCH", name="分店")
+        db.add(branch)
+        db.flush()
+        branch_purchase = Purchase(
+            company_id=company_id,
+            site_id=branch.id,
+            supplier_id=source_purchase.supplier_id,
+            purchase_no="PO-BRANCH",
+            order_date=today - timedelta(days=2),
+            expected_date=None,
+            status="ORDERED",
+            currency_code="TWD",
+        )
+        db.add(branch_purchase)
+        db.flush()
+        db.add(PurchaseLine(
+            purchase_id=branch_purchase.id,
+            product_id=source_product_id,
+            quantity=Decimal("5"),
+            received_quantity=Decimal("0"),
+            unit_cost=Decimal("8000"),
+            cost_labor_fee=Decimal("0"),
+        ))
+        other_company = Company(code=f"OTHER-{uuid4().hex[:8]}", name="其他公司")
+        db.add(other_company)
+        db.flush()
+        foreign_site = Site(
+            company_id=other_company.id, code="OTHER", name="其他公司據點"
+        )
+        db.add(foreign_site)
+        db.commit()
+        branch_id = branch.id
+        foreign_site_id = foreign_site.id
+    finally:
+        db.close()
+
+    try:
+        client = TestClient(app)
+        params = {
+            "period_start": (today - timedelta(days=30)).isoformat(),
+            "period_end": today.isoformat(),
+        }
+        all_response = client.get(
+            f"/companies/{company_id}/purchases/effectiveness", params=params
+        )
+        assert all_response.status_code == 200, all_response.text
+        all_result = all_response.json()
+        assert all_result["summary"]["purchase_count"] == 3
+        assert Decimal(all_result["summary"]["ordered_quantity"]) == Decimal("11")
+        assert len(all_result["sites"]) == 2
+
+        branch_response = client.get(
+            f"/companies/{company_id}/purchases/effectiveness",
+            params={**params, "site_id": str(branch_id)},
+        )
+        assert branch_response.status_code == 200, branch_response.text
+        branch_result = branch_response.json()
+        assert branch_result["summary"]["purchase_count"] == 1
+        assert Decimal(branch_result["summary"]["ordered_quantity"]) == Decimal("5")
+        assert [row["purchase_no"] for row in branch_result["purchase_orders"]] == ["PO-BRANCH"]
+        assert branch_result["replenishment_effectiveness"]["submitted"]["purchase_count"] == 0
+        assert any(site["id"] == str(branch_id) for site in branch_result["sites"])
+
+        foreign_response = client.get(
+            f"/companies/{company_id}/purchases/effectiveness",
+            params={**params, "site_id": str(foreign_site_id)},
+        )
+        assert foreign_response.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

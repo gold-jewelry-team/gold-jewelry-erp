@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.db.session import SessionLocal
 from app.models.company import Company
 from app.models.purchase import Purchase
+from app.models.site import Site
 from app.routers.schemas.purchasing import PurchaseActionResult, PurchaseCreate, PurchaseRead, PurchaseReceive
 from app.services.purchase_effectiveness import build_purchase_effectiveness
 from app.services.purchasing import (
@@ -78,17 +79,23 @@ def get_purchase_effectiveness(
     company_id: UUID,
     period_start: date = Query(...),
     period_end: date = Query(...),
+    site_id: UUID | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     """Read-only purchase delivery and supplier performance report."""
     if db.get(Company, company_id) is None:
         raise HTTPException(status_code=404, detail="找不到指定公司。")
+    if site_id is not None and db.scalar(
+        select(Site.id).where(Site.id == site_id, Site.company_id == company_id)
+    ) is None:
+        raise HTTPException(status_code=404, detail="找不到指定公司據點。")
     if period_end < period_start:
         raise HTTPException(status_code=422, detail="結束日期不可早於開始日期。")
     if (period_end - period_start).days > 1825:
         raise HTTPException(status_code=422, detail="查詢期間不可超過五年，請縮小日期範圍。")
     return build_purchase_effectiveness(
-        db, company_id=company_id, period_start=period_start, period_end=period_end
+        db, company_id=company_id, period_start=period_start, period_end=period_end,
+        site_id=site_id,
     )
 
 

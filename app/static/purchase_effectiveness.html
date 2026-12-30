@@ -18,7 +18,7 @@ main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:13px}
 .panel{background:#fffefa;border:1px solid #e8e2d5;border-radius:16px;padding:15px;box-shadow:0 3px 14px #2f392d0e;min-width:0}
 h2{font-size:16px;margin:0 0 11px;color:#354b3c}
 .sub{font-size:12px;color:#707a72;margin:-4px 0 12px;line-height:1.65}
-.filters{display:grid;grid-template-columns:minmax(180px,1.4fr) repeat(2,minmax(140px,1fr)) auto;gap:9px;align-items:end}
+.filters{display:grid;grid-template-columns:minmax(180px,1.2fr) minmax(150px,1fr) repeat(2,minmax(130px,1fr)) auto;gap:9px;align-items:end}
 label{display:block;font-size:12px;font-weight:750;color:#536158;margin:0 0 5px}
 select,input{width:100%;min-height:44px;border:1px solid #d8ded6;border-radius:10px;padding:8px 10px;background:#fffefa;color:#25332b;font:inherit;font-size:15px}
 .actions{display:flex;gap:7px;flex-wrap:wrap}
@@ -76,7 +76,7 @@ td strong{color:#294b39}
  main{padding:11px;gap:11px}
  .panel{padding:13px;border-radius:14px}
  .filters{grid-template-columns:1fr 1fr}
- .filters .company-field,.filters .actions{grid-column:1/-1}
+ .filters .company-field,.filters .site-field,.filters .actions{grid-column:1/-1}
  .filters .actions button{flex:1}
  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  .metric{padding:10px}
@@ -110,6 +110,7 @@ td strong{color:#294b39}
   <h2>查詢條件</h2>
   <div class="filters">
    <div class="company-field"><label for="company">公司</label><select id="company"><option value="">載入公司中…</option></select></div>
+   <div class="site-field"><label for="site">據點</label><select id="site"><option value="">全部據點</option></select></div>
    <div><label for="start">下單開始日</label><input id="start" type="date"></div>
    <div><label for="end">下單結束日</label><input id="end" type="date"></div>
    <div class="actions"><button class="secondary" id="last12" type="button">近 12 個月</button><button id="query" type="button">查詢追蹤</button></div>
@@ -181,6 +182,14 @@ async function loadCompanies(){
   setStatus("目前帳號尚未取得採購、供應商、商品及庫存的全公司檢視權限，請聯絡公司管理者。",true);
  }
 }
+function renderSiteOptions(rows,selected=""){
+ const sites=Array.isArray(rows)?rows:[];
+ $("site").innerHTML='<option value="">全部據點</option>'+sites.map(site=>{
+  const label=(site.code?site.code+" · ":"")+site.name+(site.is_active?"":"（停用）");
+  return '<option value="'+esc(site.id)+'">'+esc(label)+'</option>';
+ }).join("");
+ if(selected&&sites.some(site=>site.id===selected))$("site").value=selected;
+}
 function renderSummary(data){
  const s=data.summary||{};
  $("summaryCards").innerHTML=[
@@ -244,15 +253,17 @@ function renderOrders(rows){
  }).join("");
 }
 async function queryReport(){
- const company=$("company").value,start=$("start").value,end=$("end").value;
+ const company=$("company").value,site=$("site").value,start=$("start").value,end=$("end").value;
  if(!company||!start||!end){setStatus("請選擇公司及完整下單日期區間。",true);return;}
  if(end<start){setStatus("結束日期不可早於開始日期。",true);return;}
  const button=$("query");button.disabled=true;const token=++state.requestToken;
  setStatus("正在整理採購單、供應商與驗收入庫流水…");
  try{
   const q=new URLSearchParams({period_start:start,period_end:end});
+  if(site)q.set("site_id",site);
   const data=await api("/companies/"+encodeURIComponent(company)+"/purchases/effectiveness?"+q.toString());
-  if(token!==state.requestToken||company!==$("company").value)return;
+  if(token!==state.requestToken||company!==$("company").value||site!==$("site").value)return;
+  renderSiteOptions(data.sites||[],site);
   state.report=data;renderSummary(data);renderReplenishmentEffectiveness(data.replenishment_effectiveness||{});renderSuppliers(data.supplier_performance||[]);renderOrders(data.purchase_orders||[]);
   setStatus("查詢完成。資料截至 "+new Date(data.as_of).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})+"；本頁為唯讀報表，不會下單、驗收或修改庫存。");
  }catch(error){if(token===state.requestToken)setStatus(error.message,true);}
@@ -260,7 +271,8 @@ async function queryReport(){
 }
 $("query").addEventListener("click",queryReport);
 $("last12").addEventListener("click",()=>{last12();queryReport();});
-$("company").addEventListener("change",()=>{state.report=null;state.requestToken++;$("summaryCards").innerHTML='<div class="empty">重新查詢後顯示統計</div>';$("replenishmentCards").innerHTML='<div class="empty">重新查詢後顯示補貨建議追蹤</div>';$("replenishmentDraftNote").textContent="重新查詢後顯示草稿追蹤。";$("replenishmentDraftList").innerHTML='<div class="empty">重新查詢後顯示未送出草稿</div>';$("supplierList").innerHTML='<div class="empty">重新查詢後顯示供應商表現</div>';$("purchaseList").innerHTML='<div class="empty">重新查詢後顯示採購單</div>';});
+$("site").addEventListener("change",()=>{if($("company").value)queryReport();});
+$("company").addEventListener("change",()=>{$("site").innerHTML='<option value="">全部據點</option>';state.report=null;state.requestToken++;$("summaryCards").innerHTML='<div class="empty">重新查詢後顯示統計</div>';$("replenishmentCards").innerHTML='<div class="empty">重新查詢後顯示補貨建議追蹤</div>';$("replenishmentDraftNote").textContent="重新查詢後顯示草稿追蹤。";$("replenishmentDraftList").innerHTML='<div class="empty">重新查詢後顯示未送出草稿</div>';$("supplierList").innerHTML='<div class="empty">重新查詢後顯示供應商表現</div>';$("purchaseList").innerHTML='<div class="empty">重新查詢後顯示採購單</div>';});
 (async()=>{try{last12();await loadCompanies();if($("company").value)await queryReport();}catch(error){setStatus(error.message,true);}})();
 </script>
 <script src="/pwa.js" defer></script>
