@@ -85,7 +85,7 @@
       .actions{grid-template-columns:1fr}
     }
   </style>
-  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="manifest" href="/employee/quote/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -95,7 +95,7 @@
 <body>
   <header class="quote-header">
     <div class="header-inner">
-      <a class="back-link" href="/employee">← 回員工工作區</a>
+      <a class="back-link" id="employeeBackLink" href="/employee">← 回員工工作區</a>
       <div class="header-title">
         <div class="header-mark" aria-hidden="true">🧮</div>
         <div>
@@ -136,6 +136,10 @@
       <div class="identity">
         <div><strong id="displayName">正在確認登入…</strong><div class="muted" id="companyName">正在載入公司資料</div></div>
         <span class="pill">只報價・不扣庫存</span>
+      </div>
+      <div class="field hidden" id="companyPickerWrap">
+        <label for="companyPicker">選擇公司</label>
+        <select id="companyPicker"><option value="">請選擇公司</option></select>
       </div>
       <div class="field">
         <label for="site">報價據點</label>
@@ -263,8 +267,8 @@
       "use strict";
       const $=id=>document.getElementById(id);
       const params=new URLSearchParams(window.location.search);
-      const companyId=params.get("company_id")||"";
-      const base="/companies/"+encodeURIComponent(companyId);
+      let companyId=params.get("company_id")||"";
+      let base=companyId?"/companies/"+encodeURIComponent(companyId):"";
       let membership=null;
       let sites=[];
       let selectedProduct=null;
@@ -599,19 +603,59 @@
         printWindow.focus();
         setTimeout(()=>printWindow.print(),250);
       }
+      function hasQuoteAccess(item){
+        const grants=new Map((item?.permissions||[]).map(grant=>[grant.code,grant]));
+        return ["products.view","gold_prices.view"].every(code=>{
+          const grant=grants.get(code);
+          return Boolean(grant&&grant.is_allowed===true&&grant.data_scope==="ALL");
+        });
+      }
+      function chooseCompany(memberships){
+        const picker=$("companyPicker");
+        picker.replaceChildren();
+        const placeholder=document.createElement("option");
+        placeholder.value="";
+        placeholder.textContent="請選擇公司";
+        placeholder.disabled=true;
+        placeholder.selected=true;
+        picker.append(placeholder);
+        memberships.forEach(item=>{
+          const option=document.createElement("option");
+          option.value=item.company_id;
+          option.textContent=item.company_name||"未命名公司";
+          picker.append(option);
+        });
+        $("companyPickerWrap").classList.remove("hidden");
+        setStatus("pageStatus","此帳號有多間公司可報價，請先選擇公司。",false);
+      }
       async function loadWorkspace(){
-        if(!companyId){
-          setStatus("pageStatus","缺少公司資訊，請回員工工作區重新進入快速報價。",true);
-          return;
-        }
         try{
           const workspace=await fetchJson("/auth/google/workspace");
           $("displayName").textContent=workspace.user?.display_name||"已登入成員";
-          membership=(workspace.memberships||[]).find(item=>item.company_id===companyId)||null;
+          const eligible=(workspace.memberships||[]).filter(item=>item.status==="ACTIVE"&&hasQuoteAccess(item));
+          if(!companyId){
+            if(eligible.length===1){
+              membership=eligible[0];
+              companyId=membership.company_id;
+              base="/companies/"+encodeURIComponent(companyId);
+            }else if(eligible.length>1){
+              chooseCompany(eligible);
+              return;
+            }else{
+              setStatus("pageStatus","此帳號尚未取得快速報價所需的商品與金價唯讀權限，請聯絡管理者設定。",true);
+              return;
+            }
+          }else{
+            membership=eligible.find(item=>item.company_id===companyId)||null;
+          }
           if(!membership||membership.status!=="ACTIVE"){
-            setStatus("pageStatus","此帳號尚未取得這間公司的有效成員資格。",true);
+            setStatus("pageStatus","此帳號尚未取得這間公司的有效成員資格或報價權限。",true);
             return;
           }
+          const allowed=(membership.permissions||[]).filter(grant=>grant.is_allowed===true);
+          const quoteOnly=allowed.length===2&&hasQuoteAccess(membership);
+          $("employeeBackLink").classList.toggle("hidden",quoteOnly);
+          $("companyPickerWrap").classList.add("hidden");
           $("companyName").textContent=membership.company_name||"公司工作區";
           if(!hasAllView("products.view")||!hasAllView("gold_prices.view")){
             setStatus("pageStatus","快速報價需要「商品查看」及「金價查看」的全公司唯讀權限，請聯絡管理者設定。",true);
@@ -640,6 +684,10 @@
       $("searchButton").addEventListener("click",searchProducts);
       $("productSearch").addEventListener("keydown",event=>{
         if(event.key==="Enter"){event.preventDefault();searchProducts();}
+      });
+      $("companyPicker").addEventListener("change",()=>{
+        const selected=$("companyPicker").value;
+        if(selected)window.location.replace("/employee/quote?company_id="+encodeURIComponent(selected));
       });
       $("site").addEventListener("change",()=>{
         currentQuote=null;

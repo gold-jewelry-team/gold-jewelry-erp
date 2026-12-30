@@ -259,6 +259,16 @@
         data.memberships.forEach(item=>list.append(renderCompany(item)));
       }
     }
+    function isQuickQuoteOnlyMembership(item){
+      if(!item||item.status!=="ACTIVE")return false;
+      const allowed=(item.permissions||[]).filter(grant=>grant.is_allowed===true);
+      if(allowed.length!==2)return false;
+      const grants=new Map(allowed.map(grant=>[grant.code,grant]));
+      return ["products.view","gold_prices.view"].every(code=>{
+        const grant=grants.get(code);
+        return Boolean(grant&&grant.data_scope==="ALL");
+      });
+    }
     async function loadWorkspace(){
       $("refresh").disabled=true;
       $("companyList").replaceChildren(node("div","loading","正在載入公司資料…"));
@@ -270,6 +280,11 @@
           return;
         }
         if(!response.ok)throw new Error(data.detail||"無法載入員工工作區。");
+        const activeMemberships=(data.memberships||[]).filter(item=>item.status==="ACTIVE");
+        if(activeMemberships.length===1&&isQuickQuoteOnlyMembership(activeMemberships[0])){
+          window.location.replace("/employee/quote?company_id="+encodeURIComponent(activeMemberships[0].company_id));
+          return;
+        }
         render(data);
       }catch(error){
         $("companyList").replaceChildren(node("div","empty",error.message||"載入失敗，請重新整理。"));

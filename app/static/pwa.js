@@ -6,19 +6,23 @@
   const ua = window.navigator.userAgent || "";
   const isIOS = /iPad|iPhone|iPod/.test(ua)
     || (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
+  const installName = document.querySelector('link[rel="manifest"]')?.getAttribute("href")?.includes("/employee/quote/")
+    ? "快速報價"
+    : "黃金珠寶 ERP";
+  const installVerb = installName === "快速報價" ? "安裝快速報價" : "安裝 ERP";
 
   if (!standalone) {
     const banner = document.createElement("aside");
     banner.className = "pwa-install-banner";
     banner.setAttribute("role", "region");
-    banner.setAttribute("aria-label", "安裝黃金珠寶 ERP");
+    banner.setAttribute("aria-label", installVerb);
     banner.setAttribute("aria-live", "polite");
     banner.hidden = true;
 
     const copy = document.createElement("div");
     copy.className = "pwa-install-copy";
     const title = document.createElement("strong");
-    title.textContent = "安裝 ERP 到手機主畫面";
+    title.textContent = installName === "快速報價" ? "安裝快速報價到手機主畫面" : "安裝 ERP 到手機主畫面";
     const hint = document.createElement("span");
     hint.textContent = isIOS
       ? "使用 Safari 的分享功能，選擇「加入主畫面」。"
@@ -28,8 +32,8 @@
     const button = document.createElement("button");
     button.type = "button";
     button.className = "pwa-install-button";
-    button.textContent = "安裝 ERP";
-    button.setAttribute("aria-label", "將黃金珠寶 ERP 安裝到主畫面");
+    button.textContent = installVerb;
+    button.setAttribute("aria-label", installVerb+"到主畫面");
 
     const style = document.createElement("style");
     style.textContent = [
@@ -77,9 +81,9 @@
         const dialog = document.createElement("dialog");
         dialog.className = "pwa-install-dialog";
         const dialogTitle = document.createElement("strong");
-        dialogTitle.textContent = "將 ERP 加入主畫面";
+        dialogTitle.textContent = "將"+installName+"加入主畫面";
         const message = document.createElement("p");
-        message.textContent = "請使用 Safari 開啟本系統，點選「分享」圖示，再選擇「加入主畫面」。完成後就能像 App 一樣從桌面啟動。";
+        message.textContent = "請使用 Safari 開啟本系統，點選「分享」圖示，再選擇「加入主畫面」。完成後就能直接開啟"+installName+"。";
         const close = document.createElement("button");
         close.type = "button";
         close.textContent = "知道了";

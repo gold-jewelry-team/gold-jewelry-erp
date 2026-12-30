@@ -20,6 +20,19 @@ def test_pwa_manifest_is_public_and_installable():
     assert all(icon["src"].startswith("/pwa-icon") for icon in manifest["icons"])
 
 
+def test_quote_only_pwa_manifest_starts_directly_at_quote_workspace():
+    response = TestClient(app).get("/employee/quote/manifest.webmanifest")
+    assert response.status_code == 200
+    manifest = response.json()
+    assert manifest["name"] == "銀樓快速報價"
+    assert manifest["short_name"] == "快速報價"
+    assert manifest["id"] == "/employee/quote"
+    assert manifest["start_url"] == "/employee/quote"
+    assert manifest["scope"] == "/"
+    assert manifest["display"] == "standalone"
+    assert {icon["sizes"] for icon in manifest["icons"]} >= {"192x192", "512x512"}
+
+
 def test_pwa_service_worker_is_public_and_not_cacheable_by_http_cache():
     response = TestClient(app).get("/service-worker.js")
     assert response.status_code == 200
@@ -81,6 +94,7 @@ def test_pwa_public_routes_are_registered_exactly_once():
     ]
     for path in (
         "/manifest.webmanifest",
+        "/employee/quote/manifest.webmanifest",
         "/service-worker.js",
         "/pwa.js",
         "/pwa-icon.svg",

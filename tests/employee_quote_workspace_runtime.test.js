@@ -48,3 +48,43 @@ test("快速報價頁的內嵌 JavaScript 可正常解析", () => {
     new vm.Script(match[1], { filename: "employee_quote_inline_" + index + ".js" });
   });
 });
+
+test("岳母只有快速報價兩項全公司唯讀權限時，登入後直接進入報價頁", () => {
+  assert.match(employeeHome, /function isQuickQuoteOnlyMembership\(item\)/);
+  assert.match(employeeHome, /activeMemberships\.length===1&&isQuickQuoteOnlyMembership\(activeMemberships\[0\]\)/);
+  assert.match(employeeHome, /window\.location\.replace\("\/employee\/quote\?company_id="/);
+  assert.match(employeeHome, /allowed\.length!==2/);
+});
+
+test("快速報價 PWA 使用獨立捷徑，開啟時可自行辨識公司", () => {
+  assert.match(quotePage, /href="\/employee\/quote\/manifest\.webmanifest"/);
+  assert.match(quotePage, /let companyId=params\.get\("company_id"\)\|\|""/);
+  assert.match(quotePage, /function hasQuoteAccess\(item\)/);
+  assert.match(quotePage, /function chooseCompany\(memberships\)/);
+  assert.match(quotePage, /id="companyPicker"/);
+  assert.match(main, /employee_quote\.webmanifest/);
+});
+
+test("快速報價獨立安裝提示會顯示自己的 App 名稱", () => {
+  const pwaScript = fs.readFileSync("app/static/pwa.js", "utf8");
+  assert.match(pwaScript, /includes\("\/employee\/quote\/"\)/);
+  assert.match(pwaScript, /"快速報價"/);
+  assert.match(pwaScript, /"安裝快速報價"/);
+});
+
+test("快速報價專用權限只在剛好兩項全公司唯讀授權時自動跳轉", () => {
+  const helper = employeeHome.match(/function isQuickQuoteOnlyMembership\(item\)\s*\{[\s\S]*?\n    \}/);
+  assert.ok(helper, "missing quote-only membership helper");
+  const isQuoteOnly = vm.runInNewContext("(" + helper[0] + ")");
+  const valid = {
+    status: "ACTIVE",
+    permissions: [
+      {code:"products.view",is_allowed:true,data_scope:"ALL"},
+      {code:"gold_prices.view",is_allowed:true,data_scope:"ALL"}
+    ]
+  };
+  assert.equal(isQuoteOnly(valid), true);
+  assert.equal(isQuoteOnly({...valid,permissions:[...valid.permissions,{code:"inventory.view",is_allowed:true,data_scope:"OWN"}]}), false);
+  assert.equal(isQuoteOnly({...valid,permissions:[{...valid.permissions[0],data_scope:"OWN"},valid.permissions[1]]}), false);
+  assert.equal(isQuoteOnly({...valid,status:"PENDING"}), false);
+});
