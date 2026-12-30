@@ -333,6 +333,8 @@ button.secondary{background:#edf2ed;color:#315b46;border-color:#dce6dc}
 #homeDashboard .home-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 #homeDashboard .home-actions a.home-action{text-decoration:none}
 #homeDashboard .home-action{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:14px;min-height:112px;padding:14px;border:1px solid #e7e7df;border-radius:16px;background:rgba(255,255,255,.92);color:#304237;text-align:left;box-shadow:0 3px 10px rgba(36,48,39,.035);transition:transform .15s,border-color .15s,box-shadow .15s}
+#homeDashboard .home-action.admin-only-shortcut{display:none!important}
+#homeDashboard .home-action.admin-only-shortcut.is-visible{display:flex!important}
 #homeDashboard .home-action:active{transform:scale(.98)}
 #homeDashboard .home-action:hover{border-color:#c9aa72;box-shadow:0 7px 18px rgba(36,48,39,.08)}
 #homeDashboard .home-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#f5efe2;font-size:20px}
@@ -1519,6 +1521,7 @@ button.secondary:disabled{opacity:.42}
     <a class="home-action home-action-primary" href="/gold-material" aria-label="金料收受與舊金折抵"><span class="home-icon">⚖️</span><span><strong>金料收受／折抵</strong><small>收受金料、舊金折抵與足金餘額</small></span></a>
     <button class="home-action home-action-primary" type="button" data-home-target="goldPricePanel"><span class="home-icon">🪙</span><span><strong>今日金價</strong><small>查看或更新買進、賣出價格</small></span></button>
     <button class="home-action home-action-primary" type="button" data-home-target="dailyClosingPanel"><span class="home-icon">📊</span><span><strong>打烊結帳</strong><small>核對營業額、收付款與現金</small></span></button>
+    <a id="memberManagementShortcut" class="home-action home-action-primary admin-only-shortcut" href="/member-management" aria-label="成員管理"><span class="home-icon">👥</span><span><strong>成員管理</strong><small>核准 Google 成員、指派公司與角色</small></span></a>
   </div>
   <details class="home-more">
     <summary><strong>其他功能與查詢</strong><small>客訂、退貨、商品建檔、帳款、銀行與報表</small></summary>
@@ -7612,6 +7615,16 @@ $("inventoryTransferForm").addEventListener("submit",async event=>{
 $("searchButton").addEventListener("click",()=>loadProducts().catch(e=>message("globalStatus",e.message,true)));
 $("search").addEventListener("keydown",e=>{if(e.key==="Enter")loadProducts().catch(err=>message("globalStatus",err.message,true));});
 loadCompanies().catch(e=>message("globalStatus",e.message,true));
+(function(){
+ const shortcut=document.getElementById("memberManagementShortcut");
+ if(!shortcut)return;
+ fetch("/auth/me",{credentials:"same-origin",cache:"no-store"})
+  .then(response=>{
+   if(response.ok)shortcut.classList.add("is-visible");
+   else shortcut.classList.remove("is-visible");
+  })
+  .catch(()=>shortcut.classList.remove("is-visible"));
+})();
 (function(){
  const nav=document.getElementById("quickNav");
  const loading=nav.querySelector("[data-nav-loading]");
