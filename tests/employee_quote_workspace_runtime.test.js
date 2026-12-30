@@ -41,6 +41,14 @@ test("紙本報價單標示金價試算時間及正式成交重新核價提醒",
   assert.match(quotePage, /不是正式銷售憑證/);
 });
 
+test("快速報價頁固定顯示登出按鈕，並呼叫伺服器 Google 登出 API", () => {
+  assert.match(quotePage, /id="logoutButton"/);
+  assert.match(quotePage, /aria-label="登出目前 Google 帳號"/);
+  assert.match(quotePage, /fetch\("\/auth\/google\/logout",\s*\{/);
+  assert.match(quotePage, /method:"POST",credentials:"same-origin",cache:"no-store"/);
+  assert.match(quotePage, /window\.location\.replace\("\/login\?logged_out=1"\)/);
+});
+
 test("快速報價頁的內嵌 JavaScript 可正常解析", () => {
   const scripts = [...quotePage.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length > 0, "missing inline page script");
