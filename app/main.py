@@ -102,7 +102,7 @@ async def security_middleware(request: Request, call_next):
     if path in health_paths:
         return await call_next(request)
 
-    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/repairs", "/employee/checkout", "/role-management", "/product-analytics", "/purchase-effectiveness"}:
+    if path in {"/login", "/theme.css", "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/pwa-icon.svg", "/pwa-icon-192.png", "/pwa-icon-512.png", "/offline", "/employee", "/employee/catalog", "/employee/sales", "/employee/purchases", "/employee/payables", "/employee/customer-orders", "/employee/repairs", "/employee/checkout", "/employee/quote", "/role-management", "/product-analytics", "/purchase-effectiveness"}:
         # /employee serves only a static onboarding shell; its API independently
         # validates the HttpOnly Google session and returns only the current user's data.
         return await call_next(request)
@@ -342,6 +342,12 @@ def employee_repairs_workspace() -> FileResponse:
 def employee_sales_checkout_workspace() -> FileResponse:
     """Serve the permission-gated employee sales checkout shell."""
     return FileResponse(Path(__file__).parent / "static" / "employee_checkout.html")
+
+
+@app.get("/employee/quote", tags=["workspace"], include_in_schema=False)
+def employee_quote_workspace() -> FileResponse:
+    """Serve the read-only quick quotation workspace for approved Google members."""
+    return FileResponse(Path(__file__).parent / "static" / "employee_quote.html")
 
 
 @app.get("/app", tags=["workspace"], include_in_schema=False)

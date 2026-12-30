@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f6f2e8">
+  <meta name="robots" content="noindex,nofollow">
+  <title>銀樓 ERP｜快速報價</title>
+  <link rel="stylesheet" href="/theme.css?v=mobile-comfort-20261204a">
+  <style>
+    :root{color-scheme:light}
+    *{box-sizing:border-box}
+    body{margin:0;background:#f6f4ee;color:#26332b;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+    .quote-header{background:linear-gradient(135deg,#fffaf0,#edf4ed);border-bottom:1px solid #e6dfcf;padding:16px 18px}
+    .header-inner,.quote-main{width:min(100%,820px);margin:0 auto}
+    .back-link{display:inline-flex;align-items:center;min-height:40px;color:#526b59;text-decoration:none;font-weight:750;font-size:14px}
+    .header-title{display:flex;align-items:center;gap:12px;margin-top:4px}
+    .header-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:16px;background:#f1e2bc;color:#7c5a22;font-size:25px;flex:none}
+    h1{font-size:clamp(22px,5vw,29px);line-height:1.2;margin:0;color:#293d31}
+    .header-sub{margin:5px 0 0;color:#657168;font-size:13px;line-height:1.5}
+    .quote-main{padding:14px;display:grid;gap:13px}
+    .panel{background:#fff;border:1px solid #e5e5dc;border-radius:18px;padding:16px;box-shadow:0 3px 14px #3543330d;min-width:0}
+    .panel h2{font-size:17px;margin:0 0 12px;color:#304638}
+    .step{display:inline-grid;place-items:center;width:27px;height:27px;border-radius:9px;background:#eaf1e9;color:#315b46;font-size:13px;margin-right:6px}
+    .muted{font-size:12px;color:#69746b;line-height:1.6}
+    .status{min-height:22px;margin-top:8px;font-size:13px;line-height:1.6;color:#4d6552}
+    .status.error{color:#a83226}
+    .identity{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+    .identity strong{font-size:15px}
+    .pill{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;background:#f4eddd;color:#80622c;font-size:12px;font-weight:800}
+    label{display:block;font-size:14px;font-weight:750;color:#4b5b4f;margin:0 0 6px}
+    input,select{width:100%;min-height:49px;border:1px solid #cfd8ce;border-radius:12px;padding:11px 12px;background:#fff;color:#26332b;font:inherit;font-size:16px}
+    input:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid #9ab69d;outline-offset:2px}
+    input::placeholder{color:#9aa39a}
+    .field{min-width:0}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+    .full{grid-column:1/-1}
+    .search-row{display:flex;gap:8px}
+    .search-row input{min-width:0;flex:1}
+    button{min-height:47px;border:0;border-radius:12px;padding:10px 15px;background:#315941;color:white;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
+    button.secondary{background:#edf2eb;color:#31513b;border:1px solid #dce6db}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    .results{display:grid;gap:7px;margin-top:9px}
+    .product-result{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:60px;background:#fbfcf9;color:#26332b;border:1px solid #e2e8df;text-align:left;padding:10px 12px}
+    .product-result span{min-width:0}
+    .product-result strong{display:block;font-size:14px;overflow-wrap:anywhere}
+    .product-result small{display:block;color:#6b766c;font-size:12px;margin-top:3px;line-height:1.5}
+    .product-result b{font-size:12px;color:#53715a;white-space:nowrap}
+    .price-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+    .price-tile{padding:10px 12px;border:1px solid #e8e5d8;background:#fbfaf5;border-radius:12px;min-width:0}
+    .price-tile small{display:block;color:#73796f;font-size:12px}
+    .price-tile strong{display:block;color:#3c4d3f;font-size:20px;font-variant-numeric:tabular-nums;margin-top:3px;overflow-wrap:anywhere}
+    .price-updated{margin-top:7px;color:#7a8178;font-size:11px}
+    .trade-card{background:#fffdf8;border-color:#ebe1cb}
+    .trade-switch{display:flex;align-items:center;gap:10px;min-height:42px;margin:0;color:#705a2d;font-size:15px}
+    .trade-switch input{width:22px;min-height:22px;height:22px;margin:0;accent-color:#896b35}
+    .trade-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+    .total-panel{border:2px solid #dfe9dc;background:linear-gradient(145deg,#fbfdf9,#f2f7ef)}
+    .total-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .total-heading h2{margin:0}
+    .total-amount{font-size:clamp(30px,8vw,42px);font-weight:900;letter-spacing:.2px;line-height:1.2;color:#2e6546;font-variant-numeric:tabular-nums;margin:10px 0 3px;overflow-wrap:anywhere}
+    .total-caption{font-size:13px;font-weight:800;color:#536b57}
+    .breakdown{display:grid;gap:7px;margin-top:14px;padding-top:12px;border-top:1px solid #dce7d8}
+    .breakdown-row{display:flex;justify-content:space-between;gap:12px;font-size:14px;line-height:1.5}
+    .breakdown-row span:first-child{color:#667268}
+    .breakdown-row strong{font-variant-numeric:tabular-nums;text-align:right}
+    .breakdown-row.emphasis{font-size:15px;font-weight:850;color:#355c42}
+    .quote-note{margin-top:10px;padding:10px 12px;border-radius:11px;background:#f4f5ef;color:#657067;font-size:12px;line-height:1.65}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:13px}
+    .actions button{min-height:52px}
+    .safety-note{display:flex;gap:10px;align-items:flex-start;color:#59685d;font-size:12px;line-height:1.65}
+    .safety-note span:first-child{font-size:20px;line-height:1}
+    .empty{padding:14px 10px;text-align:center;background:#fafbf8;border:1px dashed #dfe5db;border-radius:12px;color:#7a837a;font-size:13px;line-height:1.6}
+    .hidden{display:none!important}
+    @media(max-width:540px){
+      .quote-header{padding:12px 14px}
+      .quote-main{padding:10px;gap:10px}
+      .panel{padding:13px;border-radius:15px}
+      .grid,.trade-fields{grid-template-columns:1fr}
+      .full{grid-column:auto}
+      .search-row{flex-direction:column}
+      .search-row button{width:100%}
+      .product-result{align-items:flex-start}
+      .product-result b{white-space:normal;text-align:right}
+      .actions{grid-template-columns:1fr}
+    }
+  </style>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="/pwa-icon-192.png">
+</head>
+<body>
+  <header class="quote-header">
+    <div class="header-inner">
+      <a class="back-link" href="/employee">← 回員工工作區</a>
+      <div class="header-title">
+        <div class="header-mark" aria-hidden="true">🧮</div>
+        <div>
+          <h1>快速報價</h1>
+          <p class="header-sub">輸入重量與工錢，金額由系統自動計算，不用再手算。</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <aside class="bunny-page-guide" data-scene="quote" role="note" aria-label="道奇兔店長報價提醒">
+    <span class="bunny-page-guide-art">
+      <svg viewBox="0 0 100 100" role="img" aria-label="黑白道奇兔店長">
+        <ellipse cx="38" cy="24" rx="11" ry="24" fill="#252729" transform="rotate(-13 38 24)"/>
+        <ellipse cx="64" cy="23" rx="10" ry="23" fill="#fff" stroke="#d7d8d2" stroke-width="2" transform="rotate(12 64 23)"/>
+        <path d="M29 24q8-5 15 1" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <ellipse cx="50" cy="62" rx="34" ry="29" fill="#fff" stroke="#d7d8d2" stroke-width="2"/>
+        <path d="M22 51q2-19 25-18 14 0 20 13 3 8-3 14-11 9-26 5-14-3-16-14Z" fill="#252729"/>
+        <path d="M58 38q16-9 28 6 9 11 0 22-9 10-22 3-9-5-7-17Z" fill="#252729"/>
+        <ellipse cx="40" cy="60" rx="5" ry="6" fill="#252729"/><ellipse cx="69" cy="60" rx="5" ry="6" fill="#252729"/>
+        <circle cx="41.5" cy="58" r="1.8" fill="#fff"/><circle cx="70.5" cy="58" r="1.8" fill="#fff"/>
+        <ellipse cx="55" cy="72" rx="5" ry="3.5" fill="#e8a9a4"/>
+        <path d="M55 75q-5 6-10 1m10-1q5 6 10 1" fill="none" stroke="#8b7771" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="m83 17 3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#e4c16e"/>
+      </svg>
+      <svg class="bunny-page-guide-prop" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="11" fill="#f8f0d9" stroke="#b88b3e" stroke-width="2"/>
+        <circle cx="16" cy="16" r="6.5" fill="none" stroke="#d3ad61" stroke-width="2"/>
+        <path d="M9 16h14M16 9v14" stroke="#8e6b35" stroke-width="1.2" opacity=".7"/>
+      </svg>
+    </span>
+    <span class="bunny-page-guide-copy"><strong>報價前先確認重量、工錢與舊金來源</strong><span>金額由系統依目前有效金價計算；列印前請核對商品資料，正式成交會再次核價。</span></span>
+    <span class="bunny-page-guide-sparkle" aria-hidden="true">✦</span>
+  </aside>
+
+  <main class="quote-main">
+    <section class="panel" aria-label="登入與金價資訊">
+      <div class="identity">
+        <div><strong id="displayName">正在確認登入…</strong><div class="muted" id="companyName">正在載入公司資料</div></div>
+        <span class="pill">只報價・不扣庫存</span>
+      </div>
+      <div class="field">
+        <label for="site">報價據點</label>
+        <select id="site" disabled><option value="">正在載入據點…</option></select>
+      </div>
+      <div class="price-board" id="priceBoard">
+        <div class="price-tile"><small>目前賣出金價（每錢）</small><strong>載入中…</strong></div>
+        <div class="price-tile"><small>目前買進金價（每錢）</small><strong>載入中…</strong></div>
+      </div>
+      <div class="price-updated" id="priceUpdated">金價時間尚未確認</div>
+      <div id="pageStatus" class="status" role="status" aria-live="polite">正在確認帳號權限…</div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">1</span>選商品或輸入款式</h2>
+      <p class="muted">可以輸入商品編號、條碼或名稱搜尋。若有條碼掃描器，也可直接掃進搜尋欄。</p>
+      <div class="search-row">
+        <input id="productSearch" type="search" autocomplete="off" placeholder="商品編號／條碼／商品名稱" aria-label="搜尋商品">
+        <button type="button" id="searchButton">搜尋商品</button>
+      </div>
+      <div id="productResults" class="results"><div class="empty">輸入關鍵字後搜尋正式商品，也可以直接手動估價。</div></div>
+      <div class="grid" style="margin-top:13px">
+        <div class="field full">
+          <label for="customerName">客戶稱呼（列印用，選填）</label>
+          <input id="customerName" maxlength="80" placeholder="例如：王小姐">
+        </div>
+        <div class="field full">
+          <label for="itemName">商品／款式名稱</label>
+          <input id="itemName" maxlength="120" placeholder="例如：黃金戒指、項鍊（可自行輸入）">
+        </div>
+        <div class="field">
+          <label for="itemSize">尺寸／長度（選填）</label>
+          <input id="itemSize" maxlength="40" placeholder="例如：16號、1.6尺">
+        </div>
+        <div class="field">
+          <label for="weight">商品重量</label>
+          <input id="weight" type="number" min="0.0001" step="0.0001" inputmode="decimal" placeholder="請輸入重量">
+        </div>
+        <div class="field">
+          <label for="weightUnit">重量單位</label>
+          <select id="weightUnit">
+            <option value="QIAN">錢</option>
+            <option value="GRAM">公克</option>
+            <option value="TAEL">兩</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="laborFee">工錢（元）</label>
+          <input id="laborFee" type="number" min="0" step="1" inputmode="decimal" value="0">
+        </div>
+      </div>
+      <div class="quote-note">選取正式商品會自動帶入商品重量、單位與預設工錢；本次報價可依實際款式修改，不會改動商品主檔。</div>
+    </section>
+
+    <section class="panel trade-card">
+      <h2><span class="step">2</span>舊金折抵（沒有舊金就不用勾）</h2>
+      <label class="trade-switch" for="tradeEnabled">
+        <input id="tradeEnabled" type="checkbox">
+        <span>這次有客戶提供舊金折抵</span>
+      </label>
+      <div id="tradeFields" class="trade-fields hidden">
+        <div class="field">
+          <label for="oldGoldWeight">客戶舊金重量</label>
+          <input id="oldGoldWeight" type="number" min="0.0001" step="0.0001" inputmode="decimal" placeholder="請輸入舊金重量">
+        </div>
+        <div class="field">
+          <label for="tradeSource">舊金來源</label>
+          <select id="tradeSource">
+            <option value="">請選擇來源</option>
+            <option value="LOCAL">本店舊金（100%）</option>
+            <option value="EXTERNAL">外店舊金（預設 95%）</option>
+          </select>
+        </div>
+        <div class="field hidden" id="tradeRatioField">
+          <label for="tradeRatio">外店折算比例（%）</label>
+          <input id="tradeRatio" type="number" min="0.01" max="100" step="0.01" value="95" inputmode="decimal">
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">3</span>付款方式</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="paymentMethod">付款方式試算</label>
+          <select id="paymentMethod">
+            <option value="CASH">現金／轉帳（不加價）</option>
+            <option value="CARD">全額刷卡（加 5%）</option>
+            <option value="MIXED">刷卡＋現金</option>
+          </select>
+        </div>
+        <div class="field hidden" id="cardAmountField">
+          <label for="cardAmount">刷卡金額（元）</label>
+          <input id="cardAmount" type="number" min="0" step="1" inputmode="numeric" placeholder="輸入刷卡金額">
+        </div>
+      </div>
+      <div class="muted" id="paymentHint">金額依選擇的付款方式計算；刷卡部分加收 5% 手續費。</div>
+    </section>
+
+    <section class="panel total-panel">
+      <div class="total-heading">
+        <h2>報價結果</h2>
+        <span class="pill" id="quoteState">等待輸入</span>
+      </div>
+      <div id="totalAmount" class="total-amount">NT$ —</div>
+      <div id="totalCaption" class="total-caption">請先輸入商品重量與工錢</div>
+      <div id="breakdown" class="breakdown">
+        <div class="empty">輸入完成後，這裡會顯示金額明細。</div>
+      </div>
+      <div class="quote-note" id="quoteFreshness">正式成交時，系統會依成交當下有效金價重新核算；本頁只產生報價，不會建立銷售單或扣庫存。</div>
+      <div class="actions">
+        <button type="button" id="printButton" disabled>🖨️ 列印報價單</button>
+        <button type="button" id="clearButton" class="secondary">清空重新報價</button>
+      </div>
+      <div class="status" id="quoteStatus" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="panel">
+      <div class="safety-note"><span aria-hidden="true">🐰</span><span><strong>報價小提醒</strong><br>請在列印前再核對一次商品重量、工錢及舊金來源。報價不會儲存客人資料，也不會變更庫存、銷售或收付款紀錄。</span></div>
+    </section>
+  </main>
+
+  <script>
+    (function(){
+      "use strict";
+      const $=id=>document.getElementById(id);
+      const params=new URLSearchParams(window.location.search);
+      const companyId=params.get("company_id")||"";
+      const base="/companies/"+encodeURIComponent(companyId);
+      let membership=null;
+      let sites=[];
+      let selectedProduct=null;
+      let currentQuote=null;
+      let currentPrices={SELL:null,BUY:null};
+      let quoteTimer=null;
+      let quoteController=null;
+      let quoteRequestVersion=0;
+
+      function setStatus(id,messageText,isError){
+        const element=$(id);
+        element.textContent=messageText;
+        element.classList.toggle("error",Boolean(isError));
+      }
+      function escapeHtml(value){
+        return String(value===null||value===undefined?"":value)
+          .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+          .replace(/>/g,"&gt;").replace(/"/g,"&quot;")
+          .replace(/'/g,"&#39;");
+      }
+      function money(value){
+        const number=Number(value);
+        if(!Number.isFinite(number))return "—";
+        return Math.abs(number).toLocaleString("zh-TW",{maximumFractionDigits:0});
+      }
+      function unitLabel(code){
+        return ({QIAN:"錢",GRAM:"公克",TAEL:"兩"})[code]||code||"";
+      }
+      function formatDate(value){
+        if(!value)return "時間未提供";
+        const date=new Date(value);
+        if(Number.isNaN(date.getTime()))return "時間未提供";
+        return new Intl.DateTimeFormat("zh-TW",{
+          timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",
+          hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+        }).format(date);
+      }
+      async function fetchJson(path,options){
+        const response=await fetch(path,Object.assign({
+          credentials:"same-origin",cache:"no-store"
+        },options||{}));
+        const data=await response.json().catch(()=>({}));
+        if(response.status===401){
+          window.location.replace("/login");
+          throw new Error("登入已失效，請重新登入。");
+        }
+        if(!response.ok){
+          throw new Error(data.detail||"資料讀取失敗（"+response.status+"）。");
+        }
+        return data;
+      }
+      function hasAllView(code){
+        const grant=(membership?.permissions||[]).find(item=>item.code===code);
+        return Boolean(grant&&grant.is_allowed===true&&grant.data_scope==="ALL");
+      }
+      function showPriceBoard(){
+        const sell=currentPrices.SELL,buy=currentPrices.BUY;
+        function perQian(row){
+          if(!row)return null;
+          const grams={
+            QIAN:3.75,GRAM:1,TAEL:37.5,
+            TWD_PER_QIAN:3.75,TWD_PER_GRAM:1,TWD_PER_TAEL:37.5
+          };
+          const divisor=grams[row.unit_code];
+          if(!divisor)return null;
+          return Number(row.price_value)*3.75/divisor;
+        }
+        const sellQian=perQian(sell),buyQian=perQian(buy);
+        $("priceBoard").innerHTML=
+          '<div class="price-tile"><small>目前賣出金價（每錢）</small><strong>'+
+          (sellQian===null?"尚未設定":"NT$ "+money(sellQian))+'</strong></div>'+
+          '<div class="price-tile"><small>目前買進金價（每錢）</small><strong>'+
+          (buyQian===null?"尚未設定":"NT$ "+money(buyQian))+'</strong></div>';
+        const latest=[sell?.effective_at,buy?.effective_at].filter(Boolean).sort().pop();
+        $("priceUpdated").textContent=latest?"金價生效時間："+formatDate(latest):"尚未取得有效金價";
+      }
+      async function loadPrices(){
+        const siteId=$("site").value;
+        if(!siteId)return;
+        const suffix="?site_id="+encodeURIComponent(siteId);
+        const rows=await Promise.all([
+          fetchJson(base+"/gold-prices/effective"+suffix+"&price_type=SELL"),
+          fetchJson(base+"/gold-prices/effective"+suffix+"&price_type=BUY")
+        ]);
+        currentPrices={SELL:rows[0],BUY:rows[1]};
+        showPriceBoard();
+        scheduleQuote();
+      }
+      function renderProductResults(rows){
+        const box=$("productResults");
+        box.replaceChildren();
+        if(!rows.length){
+          const empty=document.createElement("div");
+          empty.className="empty";
+          empty.textContent="沒有找到符合的正式商品。可以直接在下方輸入商品名稱、重量與工錢估價。";
+          box.append(empty);
+          return;
+        }
+        rows.forEach(product=>{
+          const button=document.createElement("button");
+          button.type="button";
+          button.className="product-result";
+          const info=document.createElement("span");
+          const strong=document.createElement("strong");
+          strong.textContent=(product.product_code||"商品")+" · "+(product.name||"未命名商品");
+          const small=document.createElement("small");
+          small.textContent="淨重 "+product.net_weight+" "+unitLabel(product.weight_unit_code)+" · 工錢 NT$ "+money(product.labor_fee)+(product.chain_length?" · 尺寸 "+product.chain_length:"");
+          info.append(strong,small);
+          const choose=document.createElement("b");
+          choose.textContent="帶入報價 →";
+          button.append(info,choose);
+          button.addEventListener("click",()=>selectProduct(product));
+          box.append(button);
+        });
+      }
+      async function searchProducts(){
+        const query=$("productSearch").value.trim();
+        if(!query){
+          setStatus("pageStatus","請輸入商品編號、條碼或名稱再搜尋。",true);
+          $("productSearch").focus();
+          return;
+        }
+        $("searchButton").disabled=true;
+        $("productResults").innerHTML='<div class="empty">正在搜尋正式商品…</div>';
+        try{
+          const result=await fetchJson(base+"/products?"+new URLSearchParams({q:query,limit:"40"}).toString());
+          renderProductResults(result);
+          setStatus("pageStatus","商品搜尋完成。選取商品後可再調整本次報價重量及工錢。",false);
+        }catch(error){
+          setStatus("pageStatus",error.message,true);
+          renderProductResults([]);
+        }finally{$("searchButton").disabled=false;}
+      }
+      function selectProduct(product){
+        selectedProduct=product;
+        $("itemName").value=product.name||"";
+        $("itemSize").value=product.chain_length||"";
+        $("weight").value=product.net_weight===null?"":String(product.net_weight);
+        $("weightUnit").value=product.weight_unit_code||"QIAN";
+        $("laborFee").value=product.labor_fee===null?"0":String(product.labor_fee);
+        $("productSearch").value=product.product_code||product.name||"";
+        $("productResults").replaceChildren();
+        const note=document.createElement("div");
+        note.className="empty";
+        note.textContent="已帶入："+(product.product_code||"")+" "+(product.name||"")+"。請核對重量與工錢。";
+        $("productResults").append(note);
+        setStatus("pageStatus","已帶入商品資料；本次修改只用於報價，不會改動商品主檔。",false);
+        scheduleQuote();
+      }
+      function paymentFields(){
+        const method=$("paymentMethod").value;
+        $("cardAmountField").classList.toggle("hidden",method!=="MIXED");
+        $("paymentHint").textContent=method==="CARD"
+          ?"全額刷卡按商品折抵後金額加收 5% 手續費。"
+          :method==="MIXED"
+            ?"請輸入刷卡金額；未刷卡的差額自動列為現金，只有刷卡部分加收 5%。"
+            :"現金／轉帳不加收刷卡手續費。";
+      }
+      function renderQuote(result){
+        currentQuote=result;
+        currentPrices={
+          SELL:{price_value:result.sell_price_value,unit_code:result.sell_price_unit_code,currency_code:"TWD",effective_at:result.sell_price_effective_at},
+          BUY:{price_value:result.buy_price_value,unit_code:result.buy_price_unit_code,currency_code:"TWD",effective_at:result.buy_price_effective_at}
+        };
+        showPriceBoard();
+        $("printButton").disabled=false;
+        const amount=Math.abs(Number(result.final_amount));
+        const isRefund=result.settlement_direction==="STORE_REFUNDS";
+        $("totalAmount").textContent="NT$ "+money(amount);
+        $("totalCaption").textContent=isRefund?"本店需找補給客人":result.settlement_direction==="ZERO"?"本次報價金額為零":"預估客人應付金額";
+        $("quoteState").textContent="已由系統核算";
+        const rows=[
+          ["商品金額（含工錢）","NT$ "+money(result.base_amount)],
+          ["舊金折抵","－ NT$ "+money(result.trade_in_credit)],
+          ["折抵後金額","NT$ "+money(result.subtotal)]
+        ];
+        if(result.payment_method==="MIXED"){
+          rows.push(["刷卡金額","NT$ "+money(result.card_amount)]);
+          rows.push(["現金金額","NT$ "+money(result.cash_amount)]);
+        }
+        rows.push(["刷卡手續費","NT$ "+money(result.card_fee)]);
+        rows.push([isRefund?"本店找補金額":"最後報價金額","NT$ "+money(result.final_amount)]);
+        $("breakdown").replaceChildren();
+        rows.forEach((row,index)=>{
+          const line=document.createElement("div");
+          line.className="breakdown-row"+(index===rows.length-1?" emphasis":"");
+          const label=document.createElement("span");
+          label.textContent=row[0];
+          const value=document.createElement("strong");
+          value.textContent=row[1];
+          line.append(label,value);
+          $("breakdown").append(line);
+        });
+        $("quoteFreshness").textContent=
+          "本次使用賣出金價 NT$ "+money(result.sell_rate)+"／"+unitLabel(result.weight_unit_code)+
+          "、買進金價 NT$ "+money(result.buy_rate)+"／"+unitLabel(result.weight_unit_code)+
+          "；試算時間："+formatDate(result.priced_at)+
+          "。正式成交仍會依成交當下有效金價重新核算。";
+        setStatus("quoteStatus","報價已完成，可以列印紙本給客人。",false);
+      }
+      function showQuoteWaiting(messageText,isError){
+        currentQuote=null;
+        $("printButton").disabled=true;
+        $("totalAmount").textContent="NT$ —";
+        $("totalCaption").textContent=messageText;
+        $("quoteState").textContent=isError?"請檢查資料":"等待輸入";
+        $("breakdown").innerHTML='<div class="empty">'+escapeHtml(messageText)+'</div>';
+        if(isError)setStatus("quoteStatus",messageText,true);
+        else setStatus("quoteStatus","",false);
+      }
+      function scheduleQuote(){
+        quoteRequestVersion+=1;
+        clearTimeout(quoteTimer);
+        if(quoteController)quoteController.abort();
+        currentQuote=null;
+        $("printButton").disabled=true;
+        $("quoteState").textContent="重新計算中…";
+        $("totalCaption").textContent="輸入內容已變更，正在重新計算。";
+        quoteTimer=setTimeout(()=>requestQuote(quoteRequestVersion),350);
+      }
+      async function requestQuote(requestVersion){
+        if(quoteController)quoteController.abort();
+        const siteId=$("site").value;
+        const weightText=$("weight").value.trim();
+        const laborText=$("laborFee").value.trim();
+        if(!siteId||!weightText||!laborText){
+          showQuoteWaiting("請輸入商品重量與工錢，系統就會自動計算。",false);
+          return;
+        }
+        const weight=Number(weightText),labor=Number(laborText);
+        if(!Number.isFinite(weight)||weight<=0||!Number.isFinite(labor)||labor<0){
+          showQuoteWaiting("重量必須大於 0，工錢不可小於 0。",true);
+          return;
+        }
+        const tradeEnabled=$("tradeEnabled").checked;
+        const oldText=$("oldGoldWeight").value.trim();
+        const source=$("tradeSource").value;
+        if(tradeEnabled&&(!oldText||!Number.isFinite(Number(oldText))||Number(oldText)<=0)){
+          showQuoteWaiting("已勾選舊金折抵，請輸入大於 0 的舊金重量。",true);
+          return;
+        }
+        if(tradeEnabled&&!source){
+          showQuoteWaiting("請選擇舊金來源：本店或外店。",true);
+          return;
+        }
+        const ratioText=$("tradeRatio").value.trim();
+        const ratio=Number(ratioText||"95");
+        if(tradeEnabled&&source==="EXTERNAL"&&(!Number.isFinite(ratio)||ratio<=0||ratio>100)){
+          showQuoteWaiting("外店折算比例必須大於 0 且不可超過 100%。",true);
+          return;
+        }
+        const method=$("paymentMethod").value;
+        const query=new URLSearchParams({
+          site_id:siteId,
+          new_weight:weightText,
+          weight_unit_code:$("weightUnit").value,
+          labor_fee:laborText,
+          old_gold_weight:tradeEnabled?oldText:"0",
+          trade_in_ratio:String(ratio/100),
+          payment_method:method
+        });
+        if(tradeEnabled)query.set("trade_in_source",source);
+        if(method==="MIXED"){
+          const cardText=$("cardAmount").value.trim();
+          if(!cardText){
+            showQuoteWaiting("請輸入刷卡金額，系統會自動算出現金差額。",false);
+            return;
+          }
+          query.set("card_amount",cardText);
+        }
+        quoteController=new AbortController();
+        $("quoteState").textContent="正在核算…";
+        try{
+          const result=await fetchJson(base+"/gold-prices/quote?"+query.toString(),{signal:quoteController.signal});
+          if(requestVersion!==quoteRequestVersion||result.site_id!==$("site").value)return;
+          renderQuote(result);
+        }catch(error){
+          if(error.name==="AbortError"||requestVersion!==quoteRequestVersion)return;
+          showQuoteWaiting(error.message||"目前無法完成報價。",true);
+        }
+      }
+      function escapeText(value){return escapeHtml(value);}
+      function printQuote(){
+        if(!currentQuote)return;
+        const result=currentQuote;
+        const customer=$("customerName")?$("customerName").value.trim():"";
+        const itemName=$("itemName").value.trim()||"臨時估價";
+        const itemSize=$("itemSize").value.trim();
+        const finalAmount=Math.abs(Number(result.final_amount));
+        const label=result.settlement_direction==="STORE_REFUNDS"?"本店找補客人":"客人應付金額";
+        const when=formatDate(result.priced_at);
+        const rows=[
+          ["商品／款式",itemName],
+          ["尺寸／長度",itemSize||"—"],
+          ["商品重量",result.weight+" "+unitLabel(result.weight_unit_code)],
+          ["工錢","NT$ "+money(result.labor_fee)],
+          ["賣出金價","NT$ "+money(result.sell_rate)+"／"+unitLabel(result.weight_unit_code)],
+          ["買進金價","NT$ "+money(result.buy_rate)+"／"+unitLabel(result.weight_unit_code)]
+        ];
+        if(result.trade_in_enabled){
+          rows.push(["舊金重量",result.old_gold_weight+" "+unitLabel(result.weight_unit_code)]);
+          rows.push(["舊金來源",result.trade_in_source==="LOCAL"?"本店 100%":"外店 "+(Number(result.trade_in_ratio)*100)+"%"]);
+          rows.push(["折算後舊金重量",result.adjusted_old_weight+" "+unitLabel(result.weight_unit_code)]);
+          rows.push(["舊金折抵","－ NT$ "+money(result.trade_in_credit)]);
+        }
+        const paymentLabels={CASH:"現金／轉帳",CARD:"全額刷卡",MIXED:"刷卡＋現金"};
+        rows.push(["付款方式",paymentLabels[result.payment_method]||"現金／轉帳"]);
+        if(result.payment_method==="MIXED"){
+          rows.push(["刷卡金額","NT$ "+money(result.card_amount)]);
+          rows.push(["現金金額","NT$ "+money(result.cash_amount)]);
+        }
+        if(result.card_fee!=="0"){
+          rows.push(["刷卡手續費","NT$ "+money(result.card_fee)]);
+        }
+        const tableRows=rows.map(row=>"<tr><th>"+escapeText(row[0])+"</th><td>"+escapeText(row[1])+"</td></tr>").join("");
+        const doc='<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>商品報價單</title><style>'+
+          'body{font-family:Arial,"Noto Sans TC",sans-serif;color:#252b26;padding:28px;max-width:760px;margin:auto}h1{text-align:center;font-size:25px;margin:0 0 6px}.sub{text-align:center;color:#666;font-size:12px;margin:0 0 24px}.meta{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #bbb;padding:10px 0;margin-bottom:14px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #bbb;padding:10px;text-align:left;font-size:14px}th{width:34%;background:#f5f5f0}.total{margin:22px 0 12px;padding:18px;border:2px solid #777;text-align:center}.total small{display:block;font-size:13px}.total strong{display:block;font-size:30px;margin-top:5px}.note{font-size:12px;line-height:1.7;color:#555;margin-top:18px}.signature{display:flex;justify-content:space-between;margin-top:40px;font-size:12px}@media print{body{padding:0}button{display:none}}'+
+          '</style></head><body><h1>商品報價單</h1><p class="sub">'+escapeText($("companyName").textContent)+' · '+escapeText($("site").selectedOptions[0]?.textContent||"")+'</p>'+
+          '<div class="meta"><span>報價日期：'+escapeText(when)+'</span><span>客戶：'+escapeText(customer||"現場客人")+'</span></div>'+
+          '<table><tbody>'+tableRows+'</tbody></table>'+
+          '<div class="total"><small>'+escapeText(label)+'</small><strong>NT$ '+money(finalAmount)+'</strong></div>'+
+          '<p class="note">本報價依列印時有效金價估算，實際成交金額以成交時系統有效金價及現場確認之商品重量、工錢與折抵條件重新核算。本報價單不是正式銷售憑證。</p>'+
+          '<div class="signature"><span>報價人簽名：________________</span><span>客戶確認：________________</span></div></body></html>';
+        const printWindow=window.open("","_blank","width=820,height=900");
+        if(!printWindow){
+          setStatus("quoteStatus","瀏覽器封鎖列印視窗，請允許此網站開啟彈出視窗後再試。",true);
+          return;
+        }
+        printWindow.document.open();
+        printWindow.document.write(doc);
+        printWindow.document.close();
+        printWindow.focus();
+        setTimeout(()=>printWindow.print(),250);
+      }
+      async function loadWorkspace(){
+        if(!companyId){
+          setStatus("pageStatus","缺少公司資訊，請回員工工作區重新進入快速報價。",true);
+          return;
+        }
+        try{
+          const workspace=await fetchJson("/auth/google/workspace");
+          $("displayName").textContent=workspace.user?.display_name||"已登入成員";
+          membership=(workspace.memberships||[]).find(item=>item.company_id===companyId)||null;
+          if(!membership||membership.status!=="ACTIVE"){
+            setStatus("pageStatus","此帳號尚未取得這間公司的有效成員資格。",true);
+            return;
+          }
+          $("companyName").textContent=membership.company_name||"公司工作區";
+          if(!hasAllView("products.view")||!hasAllView("gold_prices.view")){
+            setStatus("pageStatus","快速報價需要「商品查看」及「金價查看」的全公司唯讀權限，請聯絡管理者設定。",true);
+            return;
+          }
+          sites=await fetchJson(base+"/gold-prices/sites");
+          if(!sites.length){
+            setStatus("pageStatus","目前公司沒有啟用中的報價據點。",true);
+            return;
+          }
+          $("site").replaceChildren();
+          sites.forEach(site=>{
+            const option=document.createElement("option");
+            option.value=site.id;
+            option.textContent=site.name+"（"+site.code+"）";
+            $("site").append(option);
+          });
+          $("site").disabled=false;
+          setStatus("pageStatus","帳號權限確認完成。此頁只能報價與列印，不會建立交易。",false);
+          await loadPrices();
+        }catch(error){
+          setStatus("pageStatus",error.message||"目前無法確認帳號權限。",true);
+        }
+      }
+
+      $("searchButton").addEventListener("click",searchProducts);
+      $("productSearch").addEventListener("keydown",event=>{
+        if(event.key==="Enter"){event.preventDefault();searchProducts();}
+      });
+      $("site").addEventListener("change",()=>{
+        currentQuote=null;
+        showQuoteWaiting("據點變更，正在更新金價…",false);
+        loadPrices().catch(error=>setStatus("pageStatus",error.message,true));
+      });
+      ["weight","weightUnit","laborFee","oldGoldWeight","tradeRatio","paymentMethod","cardAmount"].forEach(id=>{
+        $(id).addEventListener("input",()=>{
+          if(id==="paymentMethod")paymentFields();
+          scheduleQuote();
+        });
+        $(id).addEventListener("change",()=>{
+          if(id==="paymentMethod")paymentFields();
+          scheduleQuote();
+        });
+      });
+      $("tradeEnabled").addEventListener("change",()=>{
+        $("tradeFields").classList.toggle("hidden",!$("tradeEnabled").checked);
+        scheduleQuote();
+      });
+      $("tradeSource").addEventListener("change",()=>{
+        $("tradeRatioField").classList.toggle("hidden",$("tradeSource").value!=="EXTERNAL");
+        scheduleQuote();
+      });
+      $("printButton").addEventListener("click",printQuote);
+      $("clearButton").addEventListener("click",()=>{
+        selectedProduct=null;
+        $("productSearch").value="";
+        $("itemName").value="";
+        $("itemSize").value="";
+        $("weight").value="";
+        $("weightUnit").value="QIAN";
+        $("laborFee").value="0";
+        $("tradeEnabled").checked=false;
+        $("tradeFields").classList.add("hidden");
+        $("oldGoldWeight").value="";
+        $("tradeSource").value="";
+        $("tradeRatio").value="95";
+        $("tradeRatioField").classList.add("hidden");
+        $("paymentMethod").value="CASH";
+        $("cardAmount").value="";
+        paymentFields();
+        $("productResults").innerHTML='<div class="empty">輸入關鍵字後搜尋正式商品，也可以直接手動估價。</div>';
+        showQuoteWaiting("請先輸入商品重量與工錢。",false);
+        scheduleQuote();
+      });
+      paymentFields();
+      loadWorkspace();
+    })();
+  </script>
+  <script src="/pwa.js" defer></script>
+</body>
+</html>
