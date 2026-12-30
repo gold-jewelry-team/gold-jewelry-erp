@@ -50,6 +50,7 @@ self.addEventListener("fetch", (event) => {
   /* Only explicitly approved, non-personal static assets may use Cache Storage. */
   const cacheablePaths = new Set([
     "/manifest.webmanifest",
+    "/employee/quote/manifest.webmanifest",
     "/pwa.js",
     "/pwa-icon.svg",
     "/pwa-icon-192.png",
