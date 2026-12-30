@@ -169,6 +169,7 @@ def build_purchase_effectiveness(
     company_id: UUID,
     period_start: date,
     period_end: date,
+    site_id: UUID | None = None,
 ) -> dict:
     """Aggregate submitted purchase orders without writing to any business table."""
     purchases = list(db.scalars(
@@ -178,6 +179,7 @@ def build_purchase_effectiveness(
             Purchase.status.in_(TRACKED_PURCHASE_STATUSES),
             Purchase.order_date >= period_start,
             Purchase.order_date <= period_end,
+            *([Purchase.site_id == site_id] if site_id is not None else []),
         )
         .options(selectinload(Purchase.lines))
         .order_by(Purchase.order_date.desc(), Purchase.created_at.desc(), Purchase.purchase_no.desc())
@@ -190,6 +192,7 @@ def build_purchase_effectiveness(
             Purchase.status == "DRAFT",
             Purchase.order_date >= period_start,
             Purchase.order_date <= period_end,
+            *([Purchase.site_id == site_id] if site_id is not None else []),
         )
         .options(selectinload(Purchase.lines))
         .order_by(Purchase.order_date.desc(), Purchase.created_at.desc(), Purchase.purchase_no.desc())
@@ -502,6 +505,17 @@ def build_purchase_effectiveness(
 
     return {
         "company_id": str(company_id),
+        "sites": [
+            {
+                "id": str(site.id),
+                "code": site.code,
+                "name": site.name,
+                "is_active": bool(site.is_active),
+            }
+            for site in db.scalars(
+                select(Site).where(Site.company_id == company_id).order_by(Site.code)
+            ).all()
+        ],
         "replenishment_effectiveness": {
             "submitted": submitted_replenishment,
             "drafts": draft_replenishment,
