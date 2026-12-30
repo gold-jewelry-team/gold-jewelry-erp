@@ -150,4 +150,4 @@ def test_employee_quick_quote_is_served_as_a_shell_and_requires_workspace_api_se
     assert "/auth/google/workspace" in page.text
     assert "/gold-prices/quote" in page.text
     assert "列印報價單" in page.text
-    assert "建立銷售單" not in page.text
+    assert "確認要成交" not in page.text
