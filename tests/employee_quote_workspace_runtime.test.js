@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 
 const quotePage = fs.readFileSync("app/static/employee_quote.html", "utf8");
 const employeeHome = fs.readFileSync("app/static/employee.html", "utf8");
@@ -38,4 +39,12 @@ test("紙本報價單標示金價試算時間及正式成交重新核價提醒",
   assert.match(quotePage, /報價日期：/);
   assert.match(quotePage, /正式成交仍會依成交當下有效金價重新核算/);
   assert.match(quotePage, /不是正式銷售憑證/);
+});
+
+test("快速報價頁的內嵌 JavaScript 可正常解析", () => {
+  const scripts = [...quotePage.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+  assert.ok(scripts.length > 0, "missing inline page script");
+  scripts.forEach((match, index) => {
+    new vm.Script(match[1], { filename: "employee_quote_inline_" + index + ".js" });
+  });
 });
