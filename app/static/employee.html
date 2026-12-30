@@ -183,6 +183,10 @@
         if(checkoutPermissions.every(checkoutHasAllGrant)){
           features.push({label:"銷售結帳",view:"checkout"});
         }
+        // Quick quotation is intentionally read-only: product and current gold-price views only.
+        if(hasAllView("products.view") && hasAllView("gold_prices.view")){
+          features.push({label:"快速報價",view:"quote"});
+        }
 
         if(features.length){
           card.append(node("div","feature-title","可使用功能"));
@@ -201,6 +205,8 @@
               link.href="/employee/repairs?company_id="+encodeURIComponent(item.company_id);
             }else if(feature.view==="checkout"){
               link.href="/employee/checkout?company_id="+encodeURIComponent(item.company_id);
+            }else if(feature.view==="quote"){
+              link.href="/employee/quote?company_id="+encodeURIComponent(item.company_id);
             }else{
               link.href="/employee/catalog?company_id="+encodeURIComponent(item.company_id)+"&view="+feature.view;
             }
