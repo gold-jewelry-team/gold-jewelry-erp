@@ -14,6 +14,9 @@
     .quote-header{background:linear-gradient(135deg,#fffaf0,#edf4ed);border-bottom:1px solid #e6dfcf;padding:16px 18px}
     .header-inner,.quote-main{width:min(100%,820px);margin:0 auto}
     .back-link{display:inline-flex;align-items:center;min-height:40px;color:#526b59;text-decoration:none;font-weight:750;font-size:14px}
+    .header-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .logout-button{min-height:40px;padding:8px 15px;border:1px solid #dfd2b8;border-radius:999px;background:#fffaf0;color:#765523;font-size:14px;font-weight:850;white-space:nowrap}
+    .logout-button:disabled{opacity:.55;cursor:wait}
     .header-title{display:flex;align-items:center;gap:12px;margin-top:4px}
     .header-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:16px;background:#f1e2bc;color:#7c5a22;font-size:25px;flex:none}
     h1{font-size:clamp(22px,5vw,29px);line-height:1.2;margin:0;color:#293d31}
@@ -95,7 +98,10 @@
 <body>
   <header class="quote-header">
     <div class="header-inner">
-      <a class="back-link" id="employeeBackLink" href="/employee">← 回員工工作區</a>
+      <div class="header-actions">
+        <a class="back-link" id="employeeBackLink" href="/employee">← 回員工工作區</a>
+        <button class="logout-button" type="button" id="logoutButton" aria-label="登出目前 Google 帳號">登出</button>
+      </div>
       <div class="header-title">
         <div class="header-mark" aria-hidden="true">🧮</div>
         <div>
@@ -688,6 +694,22 @@
       $("companyPicker").addEventListener("change",()=>{
         const selected=$("companyPicker").value;
         if(selected)window.location.replace("/employee/quote?company_id="+encodeURIComponent(selected));
+      });
+      $("logoutButton").addEventListener("click",async()=>{
+        const button=$("logoutButton");
+        button.disabled=true;
+        button.textContent="登出中…";
+        try{
+          const response=await fetch("/auth/google/logout",{
+            method:"POST",credentials:"same-origin",cache:"no-store"
+          });
+          if(!response.ok)throw new Error("登出失敗，請確認網路後再試一次。");
+          window.location.replace("/login?logged_out=1");
+        }catch(error){
+          button.disabled=false;
+          button.textContent="登出";
+          setStatus("pageStatus",error.message||"登出失敗，請稍後再試。",true);
+        }
       });
       $("site").addEventListener("change",()=>{
         currentQuote=null;
