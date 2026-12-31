@@ -182,6 +182,11 @@ def test_owner_login_can_manage_real_roles_and_member_assignments():
             assert me.status == 200
             assert me.json()["role"] == "administrator"
 
+            # The home dashboard shows the member-management shortcut only
+            # after the administrator session has been verified.
+            page.locator("#memberManagementShortcut").wait_for(state="visible")
+            assert page.locator("#memberManagementShortcut").get_attribute("href") == "/member-management"
+
             # Change a permission on the existing STAFF role through the real API.
             page.goto(f"{base_url}/role-management", wait_until="domcontentloaded")
             page.locator("#logoutButton").wait_for(state="visible")
