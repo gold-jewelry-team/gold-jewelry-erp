@@ -13,7 +13,7 @@ def test_home_dashboard_prioritizes_six_daily_tasks_and_folds_secondary_tools():
     start = html.index('<div class="home-actions">')
     end = html.index("</div>", start)
     primary_actions = html[start:end]
-    assert primary_actions.count("home-action-primary") == 6
+    assert primary_actions.count('class="home-action home-action-primary"') == 6
     for label in (
         "開始銷售",
         "查商品／庫存",
