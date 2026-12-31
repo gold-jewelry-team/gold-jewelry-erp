@@ -776,23 +776,26 @@ def test_mobile_repair_status_quick_filters_and_enter_search(static_server):
         expect(filters.get_by_role("button", name="維修中")).to_have_attribute("aria-pressed", "false")
 
         page.locator("#searchInput").fill("快捷篩選測試顧客")
-        page.locator("#searchInput").press("Enter")
-        latest_list_call = next(
-            call for call in reversed(state["calls"])
-            if call["method"] == "GET" and call["path"] == f"/companies/{COMPANY_ID}/repairs"
-        )
-        query = parse_qs(latest_list_call["query"])
+        with page.expect_request(
+            lambda request: request.method == "GET"
+            and f"/companies/{COMPANY_ID}/repairs?" in request.url
+            and "q=" in urlparse(request.url).query
+        ) as search_request:
+            page.locator("#searchInput").press("Enter")
+        query = parse_qs(urlparse(search_request.value.url).query)
         assert query["q"] == ["快捷篩選測試顧客"]
         assert query["status"] == ["COMPLETED"]
 
-        filters.get_by_role("button", name="全部").click()
+        with page.expect_request(
+            lambda request: request.method == "GET"
+            and f"/companies/{COMPANY_ID}/repairs?" in request.url
+            and "q=" in urlparse(request.url).query
+            and "status=" not in urlparse(request.url).query
+        ) as all_status_request:
+            filters.get_by_role("button", name="全部").click()
         expect(page.locator("#statusFilter")).to_have_value("")
         expect(filters.get_by_role("button", name="全部")).to_have_attribute("aria-pressed", "true")
-        latest_list_call = next(
-            call for call in reversed(state["calls"])
-            if call["method"] == "GET" and call["path"] == f"/companies/{COMPANY_ID}/repairs"
-        )
-        query = parse_qs(latest_list_call["query"])
+        query = parse_qs(urlparse(all_status_request.value.url).query)
         assert "status" not in query
         assert query["q"] == ["快捷篩選測試顧客"]
         assert not page_errors, page_errors
